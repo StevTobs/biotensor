@@ -21,12 +21,13 @@ XSS_NAME = '<img src=x onerror="window.__xss=1">Sample XSS Org'
 
 
 def _browser(p):
+    errors = []
     for channel in ("msedge", "chrome"):
         try:
             return p.chromium.launch(channel=channel, headless=True)
-        except Exception:  # noqa: BLE001 - try the next installed browser
-            continue
-    pytest.skip("no Edge or Chrome installed")
+        except Exception as exc:  # noqa: BLE001 - try the next installed browser
+            errors.append(f"{channel}: {type(exc).__name__}")
+    pytest.skip(f"no Edge or Chrome installed ({'; '.join(errors)})")
 
 
 @pytest.fixture

@@ -1,6 +1,8 @@
 # BIOTENSOR AI FORGE — Master Blueprint
 
-**ฉบับ 0.1 · เอกสารตั้งต้นสำหรับจัดขอบเขตผลิตภัณฑ์และเริ่มพัฒนา**
+**ฉบับ 0.2 (2026-12-13) · BT-01.03.01 · เอกสารตั้งต้นสำหรับจัดขอบเขตผลิตภัณฑ์และเริ่มพัฒนา**
+
+เอกสารประกอบ: [Feature Matrix](FEATURE_MATRIX.md) · [Commercial License Agreement](COMMERCIAL_LICENSE_AGREEMENT.md) · [AI License Review](AI_LICENSE_REVIEW.md) · [Architecture](ARCHITECTURE.md) + [architecture/](architecture/README.md) · [Development Standard](DEVELOPMENT_STANDARD.md) · [Brand Guideline](../07-SHARED/brand-assets/BRAND_GUIDELINE.md) · [Design System](../07-SHARED/design-system/DESIGN_SYSTEM.md)
 
 ## 1. เป้าหมาย
 
@@ -73,10 +75,17 @@ TGTS ควรบันทึกเวอร์ชันโมเดลและ
 
 ## 7. เรื่องที่ต้องตัดสินใจก่อนล็อกสเปก
 
-- ตารางฟีเจอร์ Lite / Pro วันเริ่มนับอายุสิทธิ์ และพฤติกรรมของโปรแกรมหลังหมดอายุ
-- รูปแบบแพ็กเกจโมเดลและแพลตฟอร์มเป้าหมายชุดแรกของ Runtime
-- เกณฑ์ตรวจรับของ TGTS และวิธีเก็บตัวอย่างอ้างอิงในฟาร์ม
-- ความสัมพันธ์ระหว่าง TGTS กับ Runtime หลังทดสอบกับระบบ Edge ที่ใช้อยู่
-- โดเมน เว็บไซต์ปลายทาง และช่องทางเผยแพร่ตัวติดตั้ง
+| เรื่อง | สถานะ | อยู่ที่ |
+|---|---|---|
+| ตารางฟีเจอร์ Lite / Professional / Enterprise | อนุมัติฉบับ 0.1 | [FEATURE_MATRIX.md](FEATURE_MATRIX.md) |
+| วันเริ่มนับสิทธิ์, พฤติกรรมหลังหมดอายุ, Grace Period, ย้ายเครื่อง, ใช้โมเดล Lite เชิงพาณิชย์, Air-gapped, Runtime Free ต้อง Activate หรือไม่ | รอตัดสินใจ D-01–D-10 | FEATURE_MATRIX §4 |
+| ชื่อนิติบุคคล, ระยะรับประกัน, เพดานความรับผิด, กฎหมายที่ใช้ | รอตัดสินใจ + นักกฎหมาย | COMMERCIAL_LICENSE_AGREEMENT §15 |
+| Ultralytics Enterprise License, Hailo, น้ำหนักจาก ImageNet | รอตัดสินใจ L-01–L-03 | AI_LICENSE_REVIEW §4 |
+| Technology Stack | ข้อเสนอ T-01–T-05 | [architecture/TECH_STACK.md](architecture/TECH_STACK.md) §4 |
+| รูปแบบแพ็กเกจโมเดล | ร่าง `.btpkg` format 1.0 | [model-package.schema.json](../07-SHARED/api-contracts/model-package.schema.json) |
+| แพลตฟอร์มเป้าหมายชุดแรกของ Runtime | ข้อเสนอ Windows x64 → Ubuntu → Jetson / Hailo | [architecture/RUNTIME_ARCHITECTURE.md](architecture/RUNTIME_ARCHITECTURE.md) §5 |
+| เกณฑ์ตรวจรับของ TGTS และวิธีเก็บตัวอย่างอ้างอิงในฟาร์ม | ยังไม่เริ่ม | BT-07 |
+| ความสัมพันธ์ระหว่าง TGTS กับ Runtime | ยังไม่เริ่ม ต้องทดสอบกับ Edge ที่ใช้อยู่ก่อน | BT-07 |
+| โดเมน เว็บไซต์ปลายทาง ช่องทางเผยแพร่ตัวติดตั้ง | ยังไม่เริ่ม | BT-02 / BT-10 |
 
 อัปเดต Master Blueprint เมื่อขอบเขตผลิตภัณฑ์ จุดเชื่อมต่อ หรือลำดับส่งมอบเปลี่ยน รายละเอียดการพัฒนาให้อัปเดตใน Blueprint ของส่วนที่รับผิดชอบ

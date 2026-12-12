@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biotensor.ai/schemas/license-lease/1.json",
+  "title": "BIOTENSOR License Lease",
+  "description": "Signed offline lease issued by the License Server (BT-01.03.10). The signature covers the RFC 8785 canonical JSON of every field except 'signature'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "lease_id", "license_id", "activation_id", "product", "edition", "entitlements", "device", "issued_at", "server_time", "refresh_after", "expires_at", "license_expires_at", "key_id", "signature"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "lease_id": { "type": "string", "format": "uuid" },
+    "license_id": { "type": "string", "format": "uuid" },
+    "activation_id": { "type": "string", "format": "uuid" },
+    "organization": { "type": "string", "maxLength": 200 },
+    "product": { "enum": ["vision-forge", "vision-runtime"] },
+    "edition": { "enum": ["lite", "professional", "enterprise", "runtime-pro"] },
+    "entitlements": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(forge|runtime)\\.[a-z0-9_]+\\.[a-z0-9_]+$" },
+      "additionalProperties": { "type": ["boolean", "integer"] }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fingerprint", "public_key"],
+      "properties": {
+        "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 hex of salted machine identifiers" },
+        "public_key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "Ed25519 public key, base64url without padding" },
+        "label": { "type": "string", "maxLength": 100 }
+      }
+    },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "server_time": { "type": "string", "format": "date-time" },
+    "refresh_after": { "type": "string", "format": "date-time" },
+    "expires_at": { "type": "string", "format": "date-time" },
+    "license_expires_at": { "type": ["string", "null"], "format": "date-time", "description": "null for lifetime licenses" },
+    "key_id": { "type": "string", "pattern": "^[a-z0-9-]{3,40}$" },
+    "signature": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$", "description": "Ed25519 signature, base64url without padding" }
+  }
+}

@@ -1,40 +1,84 @@
 # Architecture
 
-**สถานะ: ร่าง** — ภาพรวมจาก Master Blueprint รายละเอียดเชิงเทคนิค (Tech stack, Database, API, Auth) ยังต้องตัดสินใจ
+**รหัสงาน:** BT-01.03.02 System Architecture, BT-01.03.03 Repository Structure · **ฉบับ:** 0.2 (2026-12-13) · **สถานะ:** ร่าง รออนุมัติ
 
-## ระบบและการเชื่อมต่อ
+เอกสารรายหัวข้อของ BT-01.03 อยู่ใน [architecture/](architecture/README.md) Stack ที่ใช้ดู [architecture/TECH_STACK.md](architecture/TECH_STACK.md) (ข้อเสนอ รออนุมัติ)
+
+## 1. ภาพรวมระบบ
 
 ```text
-                 ┌─────────────────┐
-  ผู้ใช้ ───────▶ │  01-WEBSITE     │ ── ลงทะเบียน / ดาวน์โหลด ──┐
-                 └─────────────────┘                            ▼
-                                                     ┌──────────────────────┐
-                                                     │ 02-LICENSE-MANAGER   │
-                                                     └──────────▲───────────┘
-                                                                │ เปิดใช้งานออนไลน์ /
-                                                                │ ตรวจสิทธิ์ในเครื่อง
-  ┌─────────────────┐   Model / Deployment Package   ┌──────────┴──────────┐
-  │ 04-VISION-      │ ◀───────────────────────────── │ 03-VISION-FORGE     │
-  │ RUNTIME         │                                │ (Desktop, Lite/Pro) │
-  └─────────────────┘                                └─────────────────────┘
+                         ┌──────────────────────────── Cloud (BIOTENSOR) ─────────────────────────────┐
+  ผู้สนใจ ──HTTPS──▶ │  01-WEBSITE (Astro)  ──ลงทะเบียน / ดาวน์โหลด──▶  02-LICENSE-MANAGER (FastAPI)   │
+                         │                                                    │  PostgreSQL               │
+  ทีม BIOTENSOR ─HTTPS─▶ │  06-BUSINESS-CONSOLE (React) ──Admin API──────────▶│                          │
+                         └────────────────────────────────────────────────────┼──────────────────────────┘
+                                                                              │ HTTPS: Activate / ตรวจรายเดือน
+                                                                              │ (ไม่มี Dataset / ภาพ / โมเดล)
+                         ┌──────────────────────────── เครื่องลูกค้า (On-Premise) ─▼────────────────────────┐
+                         │  03-VISION-FORGE                                                                 │
+                         │   ┌──────────────────────┐  JSON-RPC (stdio)  ┌───────────────────────────────┐  │
+                         │   │ UI: Electron + React │ ◀────────────────▶ │ AI Engine: Python + PyTorch    │  │
+                         │   │ License client       │                    │ Dataset / Train / Eval / Export│  │
+                         │   └──────────────────────┘                    └──────────────┬────────────────┘  │
+                         │        Project = SQLite + โฟลเดอร์ไฟล์ (ข้อมูลอยู่ในเครื่องเสมอ)  │ Model Package   │
+                         │                                                              ▼ (.btpkg ลงลายเซ็น)│
+                         │  04-VISION-RUNTIME (Python + ONNX Runtime)  ── กล้อง / ไฟล์ → ผล inference ──▶ ระบบลูกค้า │
+                         └──────────────────────────────────────────────────────────────────────────────────┘
 
-  06-BUSINESS-CONSOLE ── จัดการลูกค้า / License / Version / Download
-  05-TGTS (โปรเจกต์แยก) ── Edge → Server → Web
-  09-ENTERPRISE-PROJECTS ── BCM (Center Manager) / BEM (Edge Manager)
+  05-TGTS (โปรเจกต์แยก)  Edge → Server → Web  · เชื่อมผ่าน contract ใน 07-SHARED/api-contracts/ เท่านั้น
+  09-ENTERPRISE-PROJECTS  BCM / BEM และงานรายลูกค้า ใช้ Runtime + Model Package เดียวกัน
 ```
 
-## จุดเชื่อมต่อ
+## 2. ขอบเขตความรับผิดชอบ
 
-ดูตารางในหัวข้อ 3 ของ [BIOTENSOR_MASTER_BLUEPRINT.md](BIOTENSOR_MASTER_BLUEPRINT.md) contract ที่ตกลงแล้วเก็บใน `07-SHARED/api-contracts/`
+| ระบบ | รับผิดชอบ | ไม่รับผิดชอบ |
+|---|---|---|
+| Website | แนะนำผลิตภัณฑ์, ลงทะเบียน Email, หน้า Download | ออก License (เรียก License API) |
+| License Manager | ผู้ใช้, Email verification, License, Activation, Lease, Device, Entitlement, Audit | เก็บข้อมูลลูกค้าที่เป็นภาพหรือโมเดล |
+| Vision Forge | Project, Dataset, Annotation, Training, Evaluation, Workflow, Export | ส่งข้อมูลขึ้น Cloud |
+| Vision Runtime | โหลด Model Package, ตรวจความสมบูรณ์, inference, API (Pro) | Training |
+| Business Console | หน้าจอ Admin / ลูกค้าบน License Manager API | มีฐานข้อมูลของตัวเอง |
+| 07-SHARED | Brand, Design System, API contract, shared SDK (ตรวจลายเซ็น, Model Package reader) | ตรรกะเฉพาะระบบ |
 
-## Deployment ปัจจุบัน
+## 3. หลักสถาปัตยกรรม
 
-`08-INFRASTRUCTURE/docker-compose.yml`: `gateway` (nginx, port 80) → `website` (nginx static) — ยังไม่มี HTTPS
+1. **Local-first:** Dataset, ภาพ และโมเดลของลูกค้าอยู่ในเครื่องลูกค้า สิ่งที่ส่งขึ้น Cloud มีเพียงข้อมูลสิทธิ์และ Telemetry แบบ Opt-in
+2. **Contract-first:** ระบบคุยกันผ่าน contract ใน `07-SHARED/api-contracts/` เท่านั้น เปลี่ยน contract ต้องอัปเดตทุกฝั่งใน PR เดียว
+3. **Codebase เดียวทุก Edition:** ฟีเจอร์เปิด / ปิดด้วย Entitlement จาก License ไม่แยก build
+4. **ตรวจสอบได้:** License Lease และ Model Package ลงลายเซ็น Ed25519 ตรวจได้แบบ Offline
+5. **ล้มอย่างปลอดภัย:** Engine แยก process, Training มี Checkpoint, ข้อผิดพลาดมีรหัสตาม [ERROR / LOGGING standard](DEVELOPMENT_STANDARD.md)
 
-## ต้องตัดสินใจ
+## 4. โครงสร้าง Repository (BT-01.03.03)
 
-- [ ] Technology Stack ของ Desktop App, License Server, Runtime
-- [ ] Database Schema และ API Inventory
-- [ ] Authentication / License Architecture
-- [ ] รูปแบบ Model Package และแพลตฟอร์มแรกของ Runtime
-- [ ] ความสัมพันธ์ TGTS กับ Runtime
+Monorepo เดียว ([github.com/StevTobs/biotensor](https://github.com/StevTobs/biotensor)) ยกเว้น TGTS ที่อยู่ repo แยก
+
+```text
+BIOTENSOR-Workspace/
+├── 00-MASTER/                 # BT-01 Blueprint, Roadmap, Checklist, มาตรฐาน, สถาปัตยกรรม
+│   └── architecture/          #   เอกสาร BT-01.03.xx
+├── 01-WEBSITE/                # BT-02 Astro
+├── 02-LICENSE-MANAGER/        # BT-03
+│   ├── server/                #   FastAPI app (app/, tests/, alembic/)
+│   └── docs/
+├── 03-VISION-FORGE/           # BT-04
+│   ├── app/                   #   Electron + React (src/main, src/renderer)
+│   ├── engine/                #   Python AI Engine (biotensor_engine/, tests/)
+│   └── docs/
+├── 04-VISION-RUNTIME/         # BT-05 runtime/, tests/, docs/
+├── 05-TGTS/                   # BT-07 เอกสารจุดเชื่อมต่อเท่านั้น
+├── 06-BUSINESS-CONSOLE/       # BT-08 React SPA
+├── 07-SHARED/                 # BT-09
+│   ├── api-contracts/         #   OpenAPI / JSON Schema (source of truth)
+│   ├── brand-assets/          #   โลโก้ ไอคอน Brand Guideline
+│   ├── design-system/         #   tokens, components
+│   └── shared-sdk/            #   python/ (lease + package verify), ts/
+├── 08-INFRASTRUCTURE/         # BT-10 docker-compose, gateway, runbooks
+├── 09-ENTERPRISE-PROJECTS/    # BT-11
+└── .github/workflows/         # CI/CD
+```
+
+กติกา: โฟลเดอร์ย่อย (`server/`, `app/`, `engine/`, `runtime/`) สร้างเมื่อเริ่มงานของ Step นั้น ไม่สร้างโฟลเดอร์ว่างล่วงหน้า แต่ละระบบมี `README.md` (วิธีรัน), `docs/*_BLUEPRINT.md` (ขอบเขต) และ `Dockerfile` ถ้าเป็น service
+
+## 5. Deployment ปัจจุบัน
+
+`08-INFRASTRUCTURE/docker-compose.yml`: `gateway` (nginx, port 80) → `website` (nginx static) · ยังไม่มี HTTPS / Domain / License Server

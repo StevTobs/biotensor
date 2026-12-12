@@ -37,7 +37,7 @@ TGTS ควรบันทึกเวอร์ชันโมเดลและ
 
 - **ชื่อบนเว็บไซต์** ใช้ BIOTENSOR AI FORGE เป็นแบรนด์หลัก ใช้ Vision Forge, Vision Runtime และ TGTS เป็นชื่อผลิตภัณฑ์
 - **โลโก้หลัก** ใช้ตัว B แบบคาลิเบรต ซึ่งมีขีดสเกล กรอบเอียง และจุดอ้างอิงสีมิ้นต์ เก็บไฟล์ต้นฉบับใน `07-SHARED/brand-assets/logo/` และสำเนาสำหรับเว็บใน `01-WEBSITE/public/brand/`
-- **สีหลัก** Deep Ink `#0B1220` และ Mint `#39E6B0` ใช้ Soft White `#F4F7F6` และ Steel Blue `#64748B` เป็นสีประกอบ
+- **สีหลัก** Deep Ink `#070E19` และ Mint `#39E6B0` ใช้ Soft White `#F4F7F6`, Blue `#4C83FF` และ Steel `#91A0B5` เป็นสีประกอบ (ค่าจริงอยู่ใน `07-SHARED/design-system/tokens/tokens.json` ดู [Brand Guideline](../07-SHARED/brand-assets/BRAND_GUIDELINE.md))
 - **หน้าเว็บแรก** เริ่มจาก Landing Page, รายการผลิตภัณฑ์ และหน้ารายละเอียด Forge/TGTS เปิดหน้า Download เมื่อมีตัวติดตั้งและข้อมูลเวอร์ชันพร้อม
 - **ภาพประกอบ** ใช้ภาพจากการทำงานของผลิตภัณฑ์ เช่น ภาพปลาทับทิมกับเส้นวัด หรือหน้าฝึกและประเมินโมเดล พร้อมระบุเมื่อเป็นภาพจำลอง
 

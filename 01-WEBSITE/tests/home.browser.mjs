@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 
 const root = resolve('dist');
-const evidence = resolve('docs/evidence/BT-02.01.03');
+const evidence = resolve('docs/evidence/BT-02.01');
 await mkdir(evidence, { recursive: true });
 const mime = {
   '.html': 'text/html',
@@ -16,6 +16,8 @@ const mime = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
+  '.xml': 'application/xml',
+  '.txt': 'text/plain',
 };
 const server = createServer(async (req, res) => {
   try {
@@ -78,7 +80,19 @@ try {
     '/products/',
     '/products/vision-forge/',
     '/products/tgts/',
+    '/solutions/',
+    '/solutions/agriculture-aquaculture/',
+    '/solutions/manufacturing/',
+    '/solutions/quality-inspection/',
+    '/docs/',
+    '/contact/',
   ];
+  const shots = {
+    '/': 'home',
+    '/products/': 'products',
+    '/solutions/': 'solutions',
+    '/contact/': 'contact',
+  };
   for (const language of ['en', 'th']) {
     await page.goto(base);
     await page.evaluate(
@@ -114,11 +128,17 @@ try {
         assert.equal(state.headings, 1);
         assert.equal(state.lang, language);
         results.viewports.push({ route, language, width, ...state });
-        if (route === '/' && [390, 1440].includes(width)) {
+        const shotRoute = route === '/' || language === 'en';
+        if (shots[route] && shotRoute && [390, 1440].includes(width)) {
           await page.screenshot({
             path: resolve(
               evidence,
-              (width === 390 ? 'mobile' : 'desktop') + '-' + language + '.png',
+              shots[route] +
+                '-' +
+                (width === 390 ? 'mobile' : 'desktop') +
+                '-' +
+                language +
+                '.png',
             ),
             fullPage: true,
           });
@@ -126,14 +146,17 @@ try {
       }
     }
   }
-  await page.goto(base);
-  const links = await page
-    .locator('a[href]')
-    .evaluateAll((els) => [
-      ...new Set(els.map((el) => el.getAttribute('href'))),
-    ]);
+  const links = new Set();
+  for (const route of routes) {
+    await page.goto(base + route);
+    for (const href of await page
+      .locator('a[href]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('href')))) {
+      links.add(new URL(href, base + route).href);
+    }
+  }
   for (const href of links) {
-    const url = new URL(href, base);
+    const url = new URL(href);
     assert.equal(url.origin, base, 'Unexpected external link');
     const response = await page.request.get(url.href);
     assert.equal(response.status(), 200, href);
@@ -141,8 +164,46 @@ try {
       await page.goto(url.href);
       assert.equal(await page.locator(url.hash).count(), 1, href);
     }
-    results.links.push({ href, status: response.status() });
+    results.links.push({ href: url.pathname + url.hash, status: 200 });
   }
+  for (const path of ['/sitemap.xml', '/robots.txt', '/404.html']) {
+    const response = await page.request.get(base + path);
+    assert.equal(response.status(), 200, path);
+  }
+  const sitemap = await (await page.request.get(base + '/sitemap.xml')).text();
+  for (const route of routes) {
+    assert.ok(sitemap.includes('https://www.biotensor.tech' + route), route);
+  }
+  for (const route of routes) {
+    await page.goto(base + route);
+    assert.equal(
+      await page.locator('link[rel=canonical]').getAttribute('href'),
+      'https://www.biotensor.tech' + route,
+    );
+  }
+  for (const route of [
+    '/products/',
+    '/products/vision-forge/',
+    '/products/tgts/',
+  ]) {
+    await page.goto(base + route);
+    const statuses = await page
+      .locator('.availability')
+      .evaluateAll((els) => els.map((el) => el.dataset.availability));
+    assert.ok(statuses.length > 0, route);
+    assert.ok(
+      statuses.every((s) => s === 'Coming Soon'),
+      route,
+    );
+  }
+  await page.goto(base + '/contact/');
+  assert.match(
+    await page.locator('#contact').innerText(),
+    /not available|ยังไม่เปิดรับ/,
+  );
+  results.checks.push(
+    'All internal links on 10 routes, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
+  );
   await page.goto(base);
   assert.equal(await page.locator('.product-card').count(), 4);
   assert.deepEqual(

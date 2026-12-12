@@ -1,0 +1,21 @@
+---
+import Text from './LocalizedText.astro';
+import { common } from '../content/site';
+import type { Localized } from '../content/site';
+interface Props {
+  title: Localized;
+  note: Localized;
+}
+const { title, note } = Astro.props;
+---
+
+<section class="section dark-section" aria-labelledby="cta-title">
+  <div class="container">
+    <p class="eyebrow">Contact Sales</p>
+    <h2 id="cta-title"><Text text={title} /></h2>
+    <p class="lead"><Text text={note} /></p>
+    <a class="button button-primary" href="/contact/"
+      ><Text text={common.contactSales} /><span aria-hidden="true">↗</span></a
+    >
+  </div>
+</section>

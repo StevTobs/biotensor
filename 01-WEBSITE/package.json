@@ -8,7 +8,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "lint": "node tools/sync-tokens.mjs --check && prettier --check src/components src/content src/pages/index.astro src/layouts src/styles/global.css src/styles/home.css tests tools",
+    "lint": "node tools/sync-tokens.mjs --check && prettier --check src/components src/content src/pages src/layouts src/styles/global.css src/styles/home.css src/styles/pages.css tests tools",
     "test": "node tests/home.browser.mjs"
   },
   "dependencies": {

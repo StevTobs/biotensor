@@ -11,10 +11,15 @@ interface Props {
 
 const { title, description } = Astro.props;
 const pathname = Astro.url.pathname;
+const canonical = new URL(pathname, Astro.site).href;
+const fullTitle = `${title} · BIOTENSOR AI FORGE`;
+const isActive = (href: string) =>
+  href === '/' ? pathname === '/' : pathname.startsWith(href);
 const navItems = [
   { href: '/', en: 'Home', th: 'หน้าแรก' },
   { href: '/products/', en: 'Products', th: 'ผลิตภัณฑ์' },
-  { href: '/#solutions', en: 'Solutions', th: 'โซลูชัน' },
+  { href: '/solutions/', en: 'Solutions', th: 'โซลูชัน' },
+  { href: '/docs/', en: 'Docs', th: 'เอกสาร' },
   { href: '/#about', en: 'About', th: 'เกี่ยวกับเรา' },
 ];
 ---
@@ -25,6 +30,14 @@ const navItems = [
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="BIOTENSOR AI FORGE" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta name="theme-color" content="#070e19" />
+    <link rel="sitemap" href="/sitemap.xml" />
     {
       [thaiRegular, thaiMedium, thaiSemibold].map((href) => (
         <link
@@ -41,7 +54,7 @@ const navItems = [
       type="image/svg+xml"
       href="/brand/biotensor-ai-forge-mark.svg"
     />
-    <title>{title} · BIOTENSOR AI FORGE</title>
+    <title>{fullTitle}</title>
   </head>
   <body>
     <a class="skip-link" href="#main-content"
@@ -65,8 +78,8 @@ const navItems = [
           {
             navItems.map((item) => (
               <a
-                class:list={{ active: pathname === item.href }}
-                aria-current={pathname === item.href ? 'page' : undefined}
+                class:list={{ active: isActive(item.href) }}
+                aria-current={isActive(item.href) ? 'page' : undefined}
                 href={item.href}
               >
                 <span data-i18n data-en={item.en} data-th={item.th}>
@@ -83,7 +96,7 @@ const navItems = [
             type="button"
             aria-label="Switch language">ไทย</button
           >
-          <a class="button button-small button-primary" href="/#contact"
+          <a class="button button-small button-primary" href="/contact/"
             ><span data-i18n data-en="Contact Sales" data-th="ติดต่อฝ่ายขาย"
               >Contact Sales</span
             >
@@ -117,7 +130,7 @@ const navItems = [
           >
           <a href="/products/vision-forge/">Vision Forge</a>
           <a href="/products/tgts/">TGTS</a>
-          <a href="/#solutions"
+          <a href="/solutions/"
             ><span data-i18n data-en="Solutions" data-th="โซลูชัน"
               >Solutions</span
             ></a
@@ -127,13 +140,15 @@ const navItems = [
               >Company</span
             ></a
           >
-          <a href="/#contact">Contact Sales</a>
-          <span
-            class="pending-page"
-            data-i18n
-            data-en="Documentation · Coming soon"
-            data-th="เอกสาร · อยู่ระหว่างจัดเตรียม"
-            >Documentation · Coming soon</span
+          <a href="/contact/"
+            ><span data-i18n data-en="Contact Sales" data-th="ติดต่อฝ่ายขาย"
+              >Contact Sales</span
+            ></a
+          >
+          <a href="/docs/"
+            ><span data-i18n data-en="Documentation" data-th="เอกสาร"
+              >Documentation</span
+            ></a
           >
           <span
             class="pending-page"

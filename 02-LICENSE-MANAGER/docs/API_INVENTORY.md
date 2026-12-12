@@ -1,0 +1,60 @@
+# BT-03 — API Inventory
+
+Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`](../../07-SHARED/api-contracts/license-api.openapi.yaml) (OpenAPI 3.1, **v0.2.0**) · รหัส error: [`error-codes.json`](../../07-SHARED/api-contracts/error-codes.json) · lease: [`license-lease.schema.json`](../../07-SHARED/api-contracts/license-lease.schema.json)
+
+`tests/server/test_contracts.py` ตรวจว่าทุก route ที่ server เปิดจริงตรงกับ OpenAPI ทั้งสองทาง (ไม่มี route เกิน / ขาด) และ lease จริงผ่าน JSON Schema
+
+## รูปแบบร่วม
+
+- Base path `/v1` · JSON · error เป็น RFC 9457 `application/problem+json` มี `code` (BT-LIC-xxxx) และ `request_id`
+- ทุก response มี `X-Request-ID`; body จำกัด 64 KB
+- **Auth:** `Bearer` = access token ของลูกค้า (15 นาที) · `Device` = ลายเซ็น Ed25519 ของเครื่อง + timestamp ±5 นาที + nonce ใช้ครั้งเดียว · `Admin` = cookie `bt_admin` (HttpOnly, SameSite=Strict, path `/v1/admin`) + header `X-CSRF-Token` สำหรับ method ที่แก้ข้อมูล
+- **Idempotency-Key** (UUID, เก็บ 24 ชม.): บังคับใน `POST /v1/activations` และ `POST /v1/admin/licenses` · key เดิมกับ body ต่าง → 422 BT-LIC-0422
+- **Rate limit:** ต่อ IP และ/หรือ ต่อบัญชี เกินแล้ว 429 + `Retry-After`
+
+## Endpoint
+
+| Method | Path | Auth | Rate limit | Idempotent | หมายเหตุ |
+|---|---|---|---|---|---|
+| GET | `/healthz` | – | – | – | process ยังทำงาน |
+| GET | `/readyz` | – | – | – | ต่อฐานข้อมูลได้ + มี signing key (ไม่ได้ → 503) |
+| POST | `/v1/accounts` | – | 10/ชม./IP | – | ตอบ 202 เสมอ (ไม่บอกว่าอีเมลมีแล้วหรือไม่) |
+| POST | `/v1/accounts/verify-email` | – | 30/ชม./IP | – | token ใช้ครั้งเดียว (24 ชม.) |
+| POST | `/v1/accounts/password-reset` | – | 30/ชม./IP | – | ตอบ 202 เสมอ |
+| POST | `/v1/accounts/password-reset/confirm` | – | 30/ชม./IP | – | token 30 นาที; เพิกถอน session เดิมทั้งหมด |
+| POST | `/v1/auth/token` | – | 20/นาที/IP + 5/15 นาที/บัญชี | – | email + password → access (15 นาที) + refresh (30 วัน); ผิดซ้ำล็อก 15 นาที |
+| POST | `/v1/auth/refresh` | – | 20/นาที/IP | – | หมุน refresh token; ใช้ token เก่าซ้ำ = เพิกถอนทั้งสาย |
+| POST | `/v1/auth/logout` | Bearer | – | – | |
+| GET | `/v1/me` · `/v1/me/licenses` · `/v1/me/activations` | Bearer | – | – | เห็นเฉพาะขององค์กรตัวเอง |
+| POST | `/v1/trials` | Bearer | – | (ฐานข้อมูล) | 1 ครั้งต่อองค์กร (unique index); ซ้ำ → 409 BT-LIC-4403 |
+| POST | `/v1/activations` | Bearer + device proof | 10/ชม./License | ✓ (บังคับ) | ตอบ signed lease; seat เต็ม → 409 BT-LIC-4409 |
+| POST | `/v1/activations/{id}/lease` | Device | 30/ชม./activation | (nonce) | Refresh lease รายเดือน |
+| DELETE | `/v1/activations/{id}` | Device หรือ Bearer | – | (nonce เมื่อเป็น Device) | ย้ายเครื่อง (จำกัดครั้ง/ปี, D-05) |
+| GET | `/v1/keys` | – | – | – | public keys + endorsement (สำหรับ rotation) |
+| GET | `/v1/catalog` | – | – | – | Product / Edition / Feature ที่ใช้งาน |
+| POST | `/v1/downloads` | Bearer | 20/ชม./บัญชี | – | ต้องมีสิทธิ์ที่ใช้ได้ → token 10 นาที |
+| GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
+| POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
+| GET | `/v1/admin/me` · `/stats` · `/customers` · `/products` | Admin (ทุก role) | – | – | |
+| GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง / แบ่งหน้า |
+| GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) |
+| GET | `/v1/admin/activations` | Admin | – | – | ประวัติการ Activate |
+| POST | `/v1/admin/activations/{id}/reset` | bt_admin, bt_support | – | – | เอาเครื่องออก (ไม่นับโควตาย้ายเครื่อง) |
+| GET | `/v1/admin/audit` | bt_admin | – | – | audit log (append-only) |
+| GET | `/v1/admin/reports/licenses.csv` | bt_admin, bt_sales | – | – | กัน CSV formula injection |
+
+## Error code
+
+27 รหัส ดูรายการเต็มที่ `error-codes.json` ตัวที่ client ต้องจัดการบ่อย:
+
+| HTTP | Code | ความหมาย | Client ควรทำ |
+|---|---|---|---|
+| 401 | BT-LIC-1401 | ไม่ได้ login / access token หมดอายุ | refresh token แล้วลองใหม่ |
+| 401 | BT-LIC-1406 / 1407 | ลายเซ็นเครื่องผิด / timestamp เกิน ±5 นาที หรือ nonce ซ้ำ | ตรวจนาฬิกาเครื่อง |
+| 403 | BT-LIC-4405 | License ระงับ / เพิกถอน | state `revoked` |
+| 410 | BT-LIC-4410 | License หมดอายุ | state `expired` |
+| 409 | BT-LIC-4409 | seat เต็ม | แนะนำให้ย้ายเครื่อง |
+| 429 | BT-LIC-4411 | ย้ายเครื่องเกินโควตา | ติดต่อ Support |
+| 410 | BT-LIC-4412 | activation ถูกยกเลิกแล้ว | ต้อง Activate ใหม่ |
+| 429 | BT-LIC-0429 | เกิน rate limit | รอตาม `Retry-After` |
+| 503 | BT-LIC-5503 / 5510 | ฐานข้อมูลไม่พร้อม / ไม่มี signing key | ใช้ lease เดิมต่อ (grace) |

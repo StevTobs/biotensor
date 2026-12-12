@@ -1,0 +1,73 @@
+# BT-03 — Test Report
+
+รันล่าสุด: 2026-12-13 · Windows 11 · Python 3.12 (uv) · PostgreSQL 16 (Docker) · Microsoft Edge (Playwright) · ข้อมูลทดสอบทั้งหมดเป็นข้อมูลจำลอง (ป้าย "sample")
+
+## 1. สรุป
+
+| ชุด | คำสั่ง | Total | Passed | Failed | Skipped |
+|---|---|---|---|---|---|
+| ทั้งหมด บน SQLite (unit + API + SDK + e2e + UI) | `uv run pytest` | 116 | **115** | 0 | 1 ¹ |
+| Server + SDK บน PostgreSQL | `BT_LICENSE_TEST_BACKEND=postgres BT_LICENSE_TEST_POSTGRES_URL=… uv run pytest -m "not ui and not e2e"` | 112 | **112** | 0 | 0 |
+| Lint | `uv run ruff check .` | – | ผ่าน | – | – |
+| Contract | `python 07-SHARED/api-contracts/tools/validate_contracts.py` | – | 0 problem | – | – |
+| Dependency audit | `pip-audit` บน `uv export` | – | 0 vulnerability | – | – |
+
+¹ `test_audit_log_is_append_only_on_postgres` ต้องใช้ PostgreSQL — ข้ามบน SQLite และ **ผ่าน** ในชุด PostgreSQL
+
+ครอบคลุม: Unit · Integration · API · E2E (uvicorn จริง + CLI จริง) · Database (migration up/down/up + ตรวจ model ตรงกับ migration) · Security · Concurrency (8 threads) · Failure recovery · UI (Edge)
+
+> หมายเหตุความโปร่งใส: รอบแรกของชุด PostgreSQL วันนี้ล้ม 94 รายการเพราะผมตั้งชื่อตัวแปร environment ผิด (`…_PG_URL`) — ไม่ใช่ bug ของระบบ รันซ้ำด้วยชื่อที่ถูกแล้วผ่านทั้งหมด
+
+## 2. Mandatory scenarios (คำสั่งงาน §10)
+
+| # | Scenario | Test |
+|---|---|---|
+| 1 | License ถูกต้อง | `test_scenario_1_valid_license_gives_signed_lease`, `test_scenario_1_activation_gives_usable_status` |
+| 2 | License ไม่ถูกต้อง | `test_scenario_2_unknown_or_foreign_license_is_not_found`, `test_wrong_product_is_refused` |
+| 3 | License หมดอายุ | `test_scenario_3_expired_trial_cannot_activate_or_refresh`, `test_scenario_3_trial_end_is_expired_and_read_only` |
+| 4 | ถูกเพิกถอน | `test_scenario_4_revoked_license_stops_refresh`, `test_scenario_4_revocation_reaches_client_at_next_refresh` |
+| 5 | ถูกแก้ไข | `test_scenario_5_tampered_lease_fails_verification`, `test_scenario_5_tampered_lease_in_store_is_invalid` |
+| 6 | Signature ไม่ถูกต้อง | `test_scenario_6_lease_signed_by_unknown_key_is_invalid`, `test_scenario_6_refresh_with_wrong_device_key_is_rejected` |
+| 7 | เกินจำนวน Device | `test_scenario_7_second_device_exceeds_seat` |
+| 8 | Activate พร้อมกัน | `test_scenario_8_concurrent_activations_take_one_seat` (SQLite + PostgreSQL) |
+| 9 | Device Transfer | `test_scenario_9_device_transfer`, `test_scenario_9_transfer_between_computers`, `test_transfer_between_two_simulated_computers` (e2e) |
+| 10 | เน็ตหลุด | `test_scenario_10_offline_keeps_working_until_lease_expires` |
+| 11 | Server ล่ม | `test_scenario_11_server_unavailable_is_not_a_licence_failure` |
+| 12 | Offline lease หมดอายุ | `test_scenario_12_offline_lease_expiry_blocks_features_then_refresh_recovers`, `test_scenario_12_lease_never_outlives_license` |
+| 13 | นาฬิกาย้อนหลัง | `test_scenario_13_clock_rollback_detected_offline`, `test_scenario_13_device_clock_behind_is_flagged` |
+| 14 | Validation ล้มเหลว | `test_scenario_14_validation_failure_codes_are_exposed` |
+| 15 | Entitlement ไม่ถูกต้อง | `test_scenario_15_custom_entitlement_validated`, `test_dependency_violation_rejected` |
+| 16 | Lite เกิน 2 AI Nodes | `test_scenario_16_lite_rejects_third_ai_node`, `test_ai_node_counting_excludes_input_and_output` + CLI smoke (`workflow --ai-nodes 3` → exit 2) |
+| 17 | Forge หมด แต่ Runtime Free ใช้ได้ | `test_scenario_17_forge_expired_runtime_free_still_works`, `test_scenario_17_runtime_free_needs_no_activation` |
+| 18 | Admin ไม่มีสิทธิ์ | `test_scenario_18_admin_api_requires_staff_session`, `test_role_matrix` |
+| 19 | DB ล่ม | `test_scenario_19_database_down_returns_503_not_500` |
+| 20 | Restart แล้วข้อมูลอยู่ | `test_scenario_20_restart_keeps_licences_and_rate_limits`, `test_full_lifecycle_through_real_processes` (e2e) + Docker restart (§4) |
+
+## 3. UI (Admin Dashboard)
+
+`test_operator_workflow_in_browser` — Edge จริง: login ผิด (แสดง error) → login + TOTP → Overview → Customers → เปิด License → ระงับชั่วคราว (ใส่เหตุผล) → Audit log → Products → Logout · การออก License / Reset เครื่อง / CSV ทดสอบผ่าน API (`test_dashboard_search_stats_audit_and_csv`, `test_role_matrix`) ไม่ได้คลิกผ่าน UI · ภาพหน้าจอเก็บใน `var/ui-shots/` (git-ignored) ตรวจด้วยตาแล้ว layout ถูกต้อง
+
+## 4. Deployment smoke test (Docker, local, port 18080)
+
+| ตรวจ | ผล |
+|---|---|
+| `docker compose build` | ผ่าน (image 373 MB) |
+| `up` → `/readyz` | 200 |
+| สมัคร → ยืนยันอีเมล | 202 / 204 |
+| Test client `trial` | `active`, `max_ai_nodes = 2` |
+| `workflow --ai-nodes 2` / `3` | อนุญาต / ปฏิเสธ (exit 2) |
+| `create-staff` + admin login + stats | 200, ตัวเลขถูก |
+| `/admin/`, CSS, admin API ไม่มี session | 200 / 200 / 401 |
+| Backup (`--with-keys`) → ลบ activation → refresh ล้ม → restore `--yes` → refresh | `active` |
+| `restore.sh` ไม่มี `--yes` | ปฏิเสธ (ถูกต้อง) |
+| Restart container | License ยังอยู่, refresh `active` |
+| `UPDATE audit_log` บน PostgreSQL | ถูกบล็อก "audit_log is append-only" |
+| ค้นรหัสผ่านทดสอบใน container log | 0 ครั้ง |
+
+## 5. สิ่งที่ยังไม่ได้ทดสอบ
+
+- CI บน GitHub Actions (job `license-manager`) — ยังไม่เคยรันบน GitHub
+- DPAPI test รันบน Windows เท่านั้น (เครื่องนี้ผ่าน) — CI Linux ข้าม
+- Load / performance test, pentest ภายนอก
+- การเชื่อมกับเว็บไซต์จริง (BT-03.01.50 — BLOCKED)
+- Staging จริงหลัง HTTPS / gateway (ยังไม่มี environment)

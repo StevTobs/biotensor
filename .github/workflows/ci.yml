@@ -1,0 +1,100 @@
+# BIOTENSOR CI (BT-01.03.21). Runs on every pull request and on pushes to main.
+# Jobs only cover what exists in the repository today; each system adds its own job
+# (lint, unit, integration) when its Step starts. See 00-MASTER/architecture/CI_CD.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  contracts:
+    name: API contracts and project schema
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install pyyaml==6.0.3 jsonschema==4.26.0
+      - run: python 07-SHARED/api-contracts/tools/validate_contracts.py
+      - run: python 00-MASTER/architecture/sql/test_forge_project.py
+
+  license-db-schema:
+    name: License Server schema (PostgreSQL)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust   # throwaway CI container, no credential needed
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Load schema and run constraint tests
+        working-directory: 00-MASTER/architecture/sql
+        run: psql -v ON_ERROR_STOP=1 -f license_server.postgres.sql -f test_license_server.postgres.sql
+
+  design-system:
+    name: Design tokens and brand assets
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 01-WEBSITE/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: node 07-SHARED/design-system/tools/build-tokens.mjs --check
+      - name: Install website dependencies (provides IBM Plex font files)
+        run: npm ci
+        working-directory: 01-WEBSITE
+      - run: pip install fonttools==4.64.0
+      - name: Logo SVGs are reproducible from the build script
+        run: |
+          python 07-SHARED/brand-assets/tools/build_logo_svgs.py
+          git diff --exit-code -- 07-SHARED/brand-assets/logo/*.svg
+
+  website:
+    name: Website check and build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: 01-WEBSITE
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: 01-WEBSITE/package-lock.json
+      - run: npm ci
+      - run: npx astro check
+      - run: npm run build

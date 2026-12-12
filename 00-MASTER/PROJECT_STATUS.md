@@ -36,6 +36,27 @@
 - **ข้อจำกัด:** ยังไม่ผ่านการตรวจของนักกฎหมาย, รอ D-03–D-07, ชื่อนิติบุคคล และผล BT-01.01.14
 - **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
 
+### BT-01.01.14 AI License Review — 2026-12-13
+
+- **ไฟล์:** `AI_LICENSE_REVIEW.md` · ตรวจใบอนุญาตจากแหล่งต้นทาง (Ultralytics, RF-DETR, SAM 2, D-FINE / DEIM, TensorRT SLA) ณ 2026-12-13
+- **ผล:** Ultralytics YOLO (AGPL-3.0) และ YOLOv7 / v9 (GPL-3.0) 🔴 ไม่ใช้ · ชุดโมเดลเริ่มต้นเป็น Apache-2.0 ทั้งหมด
+- **ข้อจำกัด:** ไม่ใช่ความเห็นทางกฎหมาย · D-FINE / DEIM ต้องตรวจไฟล์ LICENSE ใน repo ก่อนใช้ · รอ L-01–L-03
+
+### BT-01.02 Brand Identity (BT-01.02.04–14) — 2026-12-13
+
+- **ไฟล์:** `07-SHARED/brand-assets/` (โลโก้ 10 SVG, 31 PNG, 2 ICO, `BRAND_GUIDELINE.md`, สคริปต์สร้างใน `tools/`), `07-SHARED/design-system/` (`tokens.json` → `tokens.css`, `components.css`, `preview.html`, `DESIGN_SYSTEM.md`) · ไฟล์โลโก้เดิมย้ายไป `logo/legacy/`
+- **การตัดสินใจที่ต้องยืนยัน:** โลโก้หลักคือตัว B คาลิเบรต (ตรงกับ Blueprint และ Header เว็บไซต์) ไม่ใช่ SVG แบบบล็อกที่ใช้เป็น favicon · wordmark วาดใหม่ด้วย IBM Plex Sans Thai · สีใน Blueprint ปรับเป็นค่าที่ใช้จริง (`#070E19`, `#4C83FF`)
+- **ตรวจแล้ว:** contrast WCAG 30 คู่ผ่าน (สคริปต์ตรวจพบ `border-strong` 1.76:1 และแก้แล้ว) · render ด้วย Edge headless ทั้งธีม Dark / Light พบและแก้ 2 bug (spinner ไม่แสดง, switch ทับข้อความ) · โลโก้สร้างซ้ำได้ตรงกับไฟล์ที่ commit · ICO มีครบทุกขนาด
+- **ข้อจำกัด:** เว็บไซต์ยังใช้โลโก้ / favicon ชุดเดิม (อัปเดตในงาน BT-02) · Component เป็น reference HTML / CSS ส่วน Desktop รอ Tech Stack (T-01)
+
+### BT-01.03 System Architecture (BT-01.03.01–21) — 2026-12-13
+
+- **ไฟล์:** `00-MASTER/architecture/` (13 เอกสาร + `sql/`), `ARCHITECTURE.md` 0.2, `DEVELOPMENT_STANDARD.md` 0.2, Blueprint 0.2, `07-SHARED/api-contracts/` (OpenAPI, 2 JSON Schema, ตัวอย่าง, validator), `.github/workflows/ci.yml`
+- **ตรวจแล้ว (ในเครื่อง):** `validate_contracts.py` 37 รายการผ่าน (รวม 10 กรณีข้อมูลผิดที่ต้องถูกปฏิเสธ) · SQLite schema + 11 constraint tests ผ่าน · `astro check` 0 error + `npm run build` ผ่าน · ลิงก์ Markdown 83 ลิงก์ไม่เสีย · ไม่มีราคา / secret pattern ใน history
+- **ยังไม่ได้ทดสอบ:** PostgreSQL schema (Docker daemon ไม่ได้เปิด, ทดสอบใน CI job `license-db-schema`) · GitHub Actions ยังไม่เคยรัน (ยังไม่ได้ push)
+- **การตัดสินใจที่ต้องอนุมัติ:** Tech Stack T-01–T-05 (Electron + React, Python + FastAPI + PostgreSQL, Caddy, uv, Windows-first)
+- **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+
 ## ประวัติ
 
 - **2026-12-13** — จัดโครงสร้างโฟลเดอร์ตาม Roadmap (BT-01–BT-11), เริ่มใช้ Git, ย้ายไฟล์ข้อมูลลับออกจาก workspace

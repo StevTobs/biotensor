@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 import uuid
@@ -19,7 +20,7 @@ from .config import Settings, load_settings
 from .context import AppContext
 from .db import Database
 from .errors import ErrorCode, ProblemError
-from .logging_setup import redact_text
+from .logging_setup import configure_logging, redact_text
 from .request_context import current_request_id
 
 log = logging.getLogger("bt_license.http")
@@ -41,6 +42,7 @@ def problem(error: ErrorCode, request: Request, detail: str | None = None,
 
 def create_app(settings: Settings | None = None, ctx: AppContext | None = None) -> FastAPI:
     if ctx is None:
+        configure_logging(os.environ.get("BT_LICENSE_LOG_LEVEL", "INFO"))
         settings = settings or load_settings()
         ctx = AppContext(settings=settings, db=Database(settings.database_url))
     settings = ctx.settings

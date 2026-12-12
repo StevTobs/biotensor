@@ -1,0 +1,141 @@
+{
+  "$comment": "BIOTENSOR error codes (DEVELOPMENT_STANDARD §2). LIC = License Manager. Kept in sync with 02-LICENSE-MANAGER/server/src/bt_license_server/errors.py by tests/server/test_contracts.py.",
+  "version": 1,
+  "codes": [
+    {
+      "code": "BT-LIC-0400",
+      "http_status": 400,
+      "title": "Request is not valid"
+    },
+    {
+      "code": "BT-LIC-0401",
+      "http_status": 400,
+      "title": "Token is invalid or expired"
+    },
+    {
+      "code": "BT-LIC-0404",
+      "http_status": 404,
+      "title": "Not found"
+    },
+    {
+      "code": "BT-LIC-0422",
+      "http_status": 422,
+      "title": "Idempotency-Key was reused with a different request"
+    },
+    {
+      "code": "BT-LIC-0429",
+      "http_status": 429,
+      "title": "Too many requests"
+    },
+    {
+      "code": "BT-LIC-1401",
+      "http_status": 401,
+      "title": "Authentication required"
+    },
+    {
+      "code": "BT-LIC-1402",
+      "http_status": 401,
+      "title": "Email, password or code is incorrect"
+    },
+    {
+      "code": "BT-LIC-1403",
+      "http_status": 403,
+      "title": "Email address is not verified"
+    },
+    {
+      "code": "BT-LIC-1404",
+      "http_status": 403,
+      "title": "Not allowed"
+    },
+    {
+      "code": "BT-LIC-1405",
+      "http_status": 403,
+      "title": "CSRF check failed"
+    },
+    {
+      "code": "BT-LIC-1406",
+      "http_status": 401,
+      "title": "Device signature is invalid"
+    },
+    {
+      "code": "BT-LIC-1407",
+      "http_status": 401,
+      "title": "Request was already used or is too old"
+    },
+    {
+      "code": "BT-LIC-1408",
+      "http_status": 403,
+      "title": "Account is locked"
+    },
+    {
+      "code": "BT-LIC-4402",
+      "http_status": 402,
+      "title": "This licence does not cover the requested product"
+    },
+    {
+      "code": "BT-LIC-4403",
+      "http_status": 409,
+      "title": "A trial was already used"
+    },
+    {
+      "code": "BT-LIC-4405",
+      "http_status": 403,
+      "title": "Licence is suspended or revoked"
+    },
+    {
+      "code": "BT-LIC-4409",
+      "http_status": 409,
+      "title": "All seats are in use"
+    },
+    {
+      "code": "BT-LIC-4410",
+      "http_status": 410,
+      "title": "Licence has expired"
+    },
+    {
+      "code": "BT-LIC-4411",
+      "http_status": 429,
+      "title": "Device transfer limit reached for this period"
+    },
+    {
+      "code": "BT-LIC-4412",
+      "http_status": 410,
+      "title": "This activation is no longer active"
+    },
+    {
+      "code": "BT-LIC-4413",
+      "http_status": 409,
+      "title": "Device does not match this activation"
+    },
+    {
+      "code": "BT-LIC-4422",
+      "http_status": 422,
+      "title": "Entitlement is not valid for this edition"
+    },
+    {
+      "code": "BT-LIC-4423",
+      "http_status": 422,
+      "title": "Licence term is not allowed for this edition"
+    },
+    {
+      "code": "BT-LIC-4429",
+      "http_status": 409,
+      "title": "Request conflicts with the current state"
+    },
+    {
+      "code": "BT-LIC-5500",
+      "http_status": 500,
+      "title": "Internal error"
+    },
+    {
+      "code": "BT-LIC-5503",
+      "http_status": 503,
+      "title": "Service unavailable"
+    },
+    {
+      "code": "BT-LIC-5510",
+      "http_status": 503,
+      "title": "No active signing key"
+    }
+  ]
+}

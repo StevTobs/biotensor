@@ -58,7 +58,9 @@ Key ตั้งชื่อเป็น `<product>.<area>.<feature>` ค่า�
 | `forge.export.tensorrt` / `.openvino` / `.tflite` / `.int8` | false | true | true |
 | `forge.export.hailo` | false | false | true |
 | `forge.eval.pdf_report`, `forge.dataset.versioning` | false | true | true |
-| `runtime.multi_model`, `runtime.api` | — | (Runtime Pro) | (Runtime Pro) |
+| `runtime.inference.multi_model`, `runtime.api.enabled`, `runtime.automation.enabled` | — | (Runtime Pro) | (Runtime Pro) |
+
+หมายเหตุ BT-03: ชื่อ key ของ Runtime เปลี่ยนเป็น 3 ส่วนให้ตรงกับ pattern ใน `license-lease.schema.json` รายการ key ทั้งหมดที่ใช้งานจริงอยู่ใน `02-LICENSE-MANAGER/server/src/bt_license_server/catalog/entitlements.v1.json`
 
 กติกา: โค้ดตรวจ entitlement ผ่านฟังก์ชันเดียว (`entitlements.allows(key)`) ห้ามเช็กชื่อ Edition ตรงๆ เพื่อให้ปรับ Feature Matrix ได้โดยไม่แก้โค้ด
 

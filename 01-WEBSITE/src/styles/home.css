@@ -182,4 +182,20 @@
   .home-hero .eyebrow {
     font-size: 0.72rem;
   }
+  .flow-group {
+    padding: var(--bt-space-5);
+  }
+  .flow-steps,
+  .flow-steps li {
+    gap: var(--bt-space-3);
+  }
+}
+@media (max-width: 400px) {
+  .flow-group {
+    padding: var(--bt-space-4);
+  }
+  .flow-steps,
+  .flow-steps li {
+    gap: var(--bt-space-2);
+  }
 }

@@ -296,3 +296,27 @@ def test_audit_log_is_append_only_on_postgres(tmp_path):
     finally:
         ctx.db.engine.dispose()
 
+
+
+def test_totp_code_cannot_be_replayed(api):
+    email, secret = api.staff("bt_admin")
+    code = totp_now(secret, api.ctx.now().timestamp())
+    body = {"email": email, "password": PASSWORD, "totp": code}
+    assert api.c.post("/v1/admin/session", json=body).status_code == 200
+    assert api.c.post("/v1/admin/session", json=body).status_code == 401  # same code again (stolen / shoulder-surfed)
+    api.travel(31 / 86400)
+    body["totp"] = totp_now(secret, api.ctx.now().timestamp())
+    assert api.c.post("/v1/admin/session", json=body).status_code == 200
+
+
+def test_migrations_match_models_after_0002(tmp_path):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from bt_license_server import models  # noqa: F401
+    from bt_license_server.db import Base, make_engine
+
+    ctx = make_ctx(tmp_path, backend_url())
+    with make_engine(ctx.settings.database_url).connect() as conn:
+        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+    assert diff == []

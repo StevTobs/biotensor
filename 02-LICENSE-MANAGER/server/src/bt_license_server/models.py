@@ -76,6 +76,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120))
     mfa_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)  # last accepted TOTP time step (replay guard)
     accepted_terms_version: Mapped[str] = mapped_column(String(40))
     marketing_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(20), default="active")

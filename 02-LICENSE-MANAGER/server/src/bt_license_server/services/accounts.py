@@ -12,7 +12,7 @@ from ..context import AppContext
 from ..errors import ProblemError
 from ..guards import audit
 from ..models import AuthSession, Membership, OneTimeToken, Organization, StaffRole, User
-from ..security import hash_password, needs_rehash, new_token, token_hash, verify_password, verify_totp
+from ..security import hash_password, needs_rehash, new_token, token_hash, totp_step, verify_password
 
 
 def normalize_email(email: str) -> str:
@@ -218,11 +218,13 @@ def admin_login(ctx: AppContext, session: Session, email: str, password: str, to
     user = authenticate(ctx, session, email, password, ip)
     if not staff_roles(session, user.id) or user.mfa_secret_enc is None:
         raise ProblemError(errors.AUTH_FAILED)
-    if not verify_totp(ctx.cipher.decrypt(user.mfa_secret_enc), totp, at=ctx.now().timestamp()):
+    step = totp_step(ctx.cipher.decrypt(user.mfa_secret_enc), totp, at=ctx.now().timestamp())
+    if step is None or (user.mfa_last_step is not None and step <= user.mfa_last_step):
         uid = user.id
         session.rollback()
         _record_failed_login(ctx, uid, ip)
         raise ProblemError(errors.AUTH_FAILED)
+    user.mfa_last_step = step
     token = new_token()
     csrf = new_token(24)
     session.add(AuthSession(token_hash=token_hash(token), kind="admin", user_id=user.id, csrf_hash=token_hash(csrf),

@@ -32,7 +32,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00009567350260416666
+      "layoutShift": 0
     },
     {
       "route": "/",
@@ -87,7 +87,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.0001531121794871795
     },
     {
       "route": "/products/",
@@ -120,7 +120,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.0001375857204861111
+      "layoutShift": 0
     },
     {
       "route": "/products/",
@@ -164,7 +164,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
+      "layoutShift": 0
     },
     {
       "route": "/products/vision-forge/",
@@ -186,7 +186,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003504472897376543
+      "layoutShift": 0.000035101695119598765
     },
     {
       "route": "/products/vision-forge/",
@@ -197,7 +197,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.0000292413330078125
     },
     {
       "route": "/products/tgts/",
@@ -208,7 +208,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
+      "layoutShift": 0
     },
     {
       "route": "/products/tgts/",
@@ -252,7 +252,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00005198459201388888
+      "layoutShift": 0
     },
     {
       "route": "/products/tgts/",
@@ -329,7 +329,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000009724934895833333
+      "layoutShift": 0
     },
     {
       "route": "/products/",

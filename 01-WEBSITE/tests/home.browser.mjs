@@ -145,7 +145,12 @@ try {
   }
   await page.goto(base);
   assert.equal(await page.locator('.product-card').count(), 4);
-  assert.equal(await page.locator('.availability').count(), 4);
+  assert.deepEqual(
+    await page
+      .locator('.availability')
+      .evaluateAll((els) => els.map((el) => el.dataset.availability)),
+    Array(4).fill('Coming Soon'),
+  );
   assert.match(
     await page.locator('#contact').innerText(),
     /not available|ยังไม่เปิดรับ/,

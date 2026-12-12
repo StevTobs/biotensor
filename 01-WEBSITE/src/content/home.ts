@@ -23,8 +23,8 @@ export const copy = {
     th: 'เทคโนโลยีที่มีเป้าหมายชัดเจน',
   },
   planned: {
-    en: 'Planned capabilities · Product availability is not yet confirmed.',
-    th: 'ขอบเขตตามแผน · ยังไม่ยืนยันความพร้อมเปิดให้ใช้งานของผลิตภัณฑ์',
+    en: 'Planned capabilities · Products are coming soon.',
+    th: 'ขอบเขตตามแผน · ผลิตภัณฑ์เตรียมเปิดให้ใช้งานเร็ว ๆ นี้',
   },
   ecosystem: {
     en: 'From building AI to putting it to work.',
@@ -134,16 +134,16 @@ export const products = [
     role: 'APPLY',
     mark: '03',
     href: '/products/tgts/',
-    en: 'Tilapia Growth Tracking System. Computer vision for tracking red tilapia growth; release readiness requires confirmation.',
-    th: 'Tilapia Growth Tracking System ใช้ Computer Vision เพื่อติดตามการเติบโตของปลาทับทิม โดยยังต้องยืนยันความพร้อมเผยแพร่',
+    en: 'Tilapia Growth Tracking System. Computer vision for tracking red tilapia growth.',
+    th: 'Tilapia Growth Tracking System ใช้ Computer Vision เพื่อติดตามการเติบโตของปลาทับทิม',
   },
   {
     name: 'BIOTENSOR Enterprise Services',
     role: 'INTEGRATE',
     mark: '04',
     href: null,
-    en: 'AI system design, development, and integration for enterprise projects. Service availability requires confirmation.',
-    th: 'บริการออกแบบ พัฒนา และบูรณาการระบบ AI สำหรับองค์กร โดยยังต้องยืนยันความพร้อมให้บริการ',
+    en: 'AI system design, development, and integration for enterprise projects.',
+    th: 'บริการออกแบบ พัฒนา และบูรณาการระบบ AI สำหรับองค์กร',
   },
 ];
 export const principles = [

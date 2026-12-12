@@ -61,10 +61,11 @@
 
 - **Commit ที่ตรวจ:** `00b1c6b`, `734b0f3` (branch `bt-02.01.03-corporate-home`, push แล้ว ยังไม่ merge main)
 - **ไฟล์:** `01-WEBSITE/src/pages/index.astro`, `src/content/home.ts`, `src/components/LocalizedText.astro`, `ProductAvailability.astro`, `src/styles/home.css`, `global.css`, `tokens.css` (สร้างจาก 07-SHARED), `src/layouts/Layout.astro`, `tests/home.browser.mjs` · รายละเอียดใน `01-WEBSITE/docs/BT-02.01.03-REVIEW.md`
-- **เนื้อหา:** ครบ 9 ส่วน (Navigation, Hero, Core Technology, Product Ecosystem, How It Works, Why BIOTENSOR, Industry Solutions, Enterprise Contact, Footer) · แยก Vision Forge (สร้าง) / Vision Runtime (ใช้งาน) · ไม่มีราคา, download, ลูกค้าอ้างอิง, testimonial หรือ metric ที่แต่งขึ้น · สถานะผลิตภัณฑ์ทั้ง 4 เป็น TBD เพราะยังไม่มีหลักฐานความพร้อม
+- **เนื้อหา:** ครบ 9 ส่วน (Navigation, Hero, Core Technology, Product Ecosystem, How It Works, Why BIOTENSOR, Industry Solutions, Enterprise Contact, Footer) · แยก Vision Forge (สร้าง) / Vision Runtime (ใช้งาน) · ไม่มีราคา, download, ลูกค้าอ้างอิง, testimonial หรือ metric ที่แต่งขึ้น · สถานะผลิตภัณฑ์ทั้ง 4 เป็น Coming Soon ตามที่เจ้าของโครงการกำหนด
 - **ตรวจแล้ว:** `npm run build` ผ่าน · `astro check` 0 error · lint (tokens + Prettier) ผ่าน · Playwright 48 กรณี (4 routes × 2 ภาษา × 360/390/768/1024/1440/1920 px) ไม่มี overflow / ภาพเสีย / console error · axe WCAG A/AA 8 audits 0 violations · แก้ flow How It Works ตัดบรรทัดที่ 360/390 px
 - **ยังไม่ได้ทดสอบ:** Lighthouse, browser อื่นนอกจาก Chromium, screen reader, Docker smoke test, deployment
-- **การตัดสินใจที่ต้องอนุมัติ:** domain ใน `astro.config.mjs` (biotensor.ai) vs biotensor.tech · ช่องทางติดต่อฝ่ายขาย · สถานะความพร้อมของแต่ละผลิตภัณฑ์ · npm audit moderate 4 รายการ (Astro → svgo chain)
+- **ตัดสินใจแล้ว (2026-12-13):** domain `https://www.biotensor.tech` · สถานะผลิตภัณฑ์ทั้ง 4 = Coming Soon
+- **การตัดสินใจที่ยังเปิด:** ช่องทางติดต่อฝ่ายขาย · npm audit moderate 4 รายการ (Astro → svgo chain) · `$id` ใน 07-SHARED schemas ยังเป็น biotensor.ai
 - **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
 
 ## ประวัติ

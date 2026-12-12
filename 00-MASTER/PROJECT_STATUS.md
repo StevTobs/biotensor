@@ -5,7 +5,7 @@
 | Step | ระบบ | สถานะ | หมายเหตุ |
 |---|---|---|---|
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
-| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 4 หน้า (Home, Products, Vision Forge, TGTS), TH/EN toggle, build ผ่าน |
+| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 4 หน้า (Home, Products, Vision Forge, TGTS), TH/EN toggle, build ผ่าน · BT-02.01.03 Home รอตรวจรับ |
 | BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
@@ -56,6 +56,16 @@
 - **ยังไม่ได้ทดสอบ:** PostgreSQL schema (Docker daemon ไม่ได้เปิด, ทดสอบใน CI job `license-db-schema`) · GitHub Actions ยังไม่เคยรัน (ยังไม่ได้ push)
 - **การตัดสินใจที่ต้องอนุมัติ:** Tech Stack T-01–T-05 (Electron + React, Python + FastAPI + PostgreSQL, Caddy, uv, Windows-first)
 - **ตรวจรับ:** เจ้าของโครงการอนุมัติ 2026-12-13
+
+### BT-02.01.03 Corporate Home Page — 2026-12-13
+
+- **Commit ที่ตรวจ:** `00b1c6b`, `734b0f3` (branch `bt-02.01.03-corporate-home`, push แล้ว ยังไม่ merge main)
+- **ไฟล์:** `01-WEBSITE/src/pages/index.astro`, `src/content/home.ts`, `src/components/LocalizedText.astro`, `ProductAvailability.astro`, `src/styles/home.css`, `global.css`, `tokens.css` (สร้างจาก 07-SHARED), `src/layouts/Layout.astro`, `tests/home.browser.mjs` · รายละเอียดใน `01-WEBSITE/docs/BT-02.01.03-REVIEW.md`
+- **เนื้อหา:** ครบ 9 ส่วน (Navigation, Hero, Core Technology, Product Ecosystem, How It Works, Why BIOTENSOR, Industry Solutions, Enterprise Contact, Footer) · แยก Vision Forge (สร้าง) / Vision Runtime (ใช้งาน) · ไม่มีราคา, download, ลูกค้าอ้างอิง, testimonial หรือ metric ที่แต่งขึ้น · สถานะผลิตภัณฑ์ทั้ง 4 เป็น TBD เพราะยังไม่มีหลักฐานความพร้อม
+- **ตรวจแล้ว:** `npm run build` ผ่าน · `astro check` 0 error · lint (tokens + Prettier) ผ่าน · Playwright 48 กรณี (4 routes × 2 ภาษา × 360/390/768/1024/1440/1920 px) ไม่มี overflow / ภาพเสีย / console error · axe WCAG A/AA 8 audits 0 violations · แก้ flow How It Works ตัดบรรทัดที่ 360/390 px
+- **ยังไม่ได้ทดสอบ:** Lighthouse, browser อื่นนอกจาก Chromium, screen reader, Docker smoke test, deployment
+- **การตัดสินใจที่ต้องอนุมัติ:** domain ใน `astro.config.mjs` (biotensor.ai) vs biotensor.tech · ช่องทางติดต่อฝ่ายขาย · สถานะความพร้อมของแต่ละผลิตภัณฑ์ · npm audit moderate 4 รายการ (Astro → svgo chain)
+- **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
 
 ## ประวัติ
 

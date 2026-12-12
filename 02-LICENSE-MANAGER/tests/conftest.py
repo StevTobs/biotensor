@@ -15,6 +15,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
 from bt_license_server import keys, migrate
 from bt_license_server.app import create_app
 from bt_license_server.config import Settings
@@ -23,10 +28,6 @@ from bt_license_server.db import Database
 from bt_license_server.models import EmailOutbox, StaffRole, User
 from bt_license_server.security import hash_password, new_totp_secret, totp_now
 from bt_license_server.services.licensing import device_message
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-from fastapi.testclient import TestClient
-from sqlalchemy import select
 
 PASSWORD = "correct-horse-battery"  # test-only value
 

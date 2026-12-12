@@ -6,8 +6,9 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
-from bt_license_server.signing import b64u_decode, canonical_json
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from bt_license_server.signing import b64u_decode, canonical_json
 
 from ..conftest import Device
 
@@ -332,8 +333,9 @@ def test_large_hardware_change_needs_transfer(api):
 
 
 def test_scenario_13_device_clock_behind_is_flagged(api, ctx):
-    from bt_license_server.models import AuditLog, Lease
     from sqlalchemy import select
+
+    from bt_license_server.models import AuditLog, Lease
 
     _, auth = api.user()
     pc = Device()

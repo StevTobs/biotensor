@@ -8,6 +8,8 @@ from datetime import timedelta
 
 import httpx
 import pytest
+from sqlalchemy import select
+
 from bt_license_client import (
     RUNTIME_FREE_ENTITLEMENTS,
     LicenseClient,
@@ -23,7 +25,6 @@ from bt_license_client import crypto as client_crypto
 from bt_license_server import keys as server_keys
 from bt_license_server.models import SigningKey
 from bt_license_server.signing import canonical_json as server_canonical
-from sqlalchemy import select
 
 from ..conftest import PASSWORD
 

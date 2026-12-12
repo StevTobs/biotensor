@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
+
 from bt_license_server.security import totp_now
 
 pytestmark = pytest.mark.e2e

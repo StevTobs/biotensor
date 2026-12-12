@@ -9,3 +9,5 @@ htmlcov/
 *.egg-info/
 # local runtime data: signing keys, sqlite dev db, client stores
 var/
+deployment/.env
+backups/

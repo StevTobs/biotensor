@@ -6,15 +6,16 @@ import logging
 import uuid
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+
 from bt_license_server.app import create_app
 from bt_license_server.context import AppContext
 from bt_license_server.db import Database
 from bt_license_server.logging_setup import JsonFormatter
 from bt_license_server.models import AuditLog
 from bt_license_server.security import totp_now
-from fastapi.testclient import TestClient
-from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
 
 from ..conftest import PASSWORD, Device, backend_url, make_ctx
 

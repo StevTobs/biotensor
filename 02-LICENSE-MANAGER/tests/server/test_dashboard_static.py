@@ -4,9 +4,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from fastapi.testclient import TestClient
+
 from bt_license_server.app import create_app
 from bt_license_server.config import _repo_path
-from fastapi.testclient import TestClient
 
 from ..conftest import make_ctx
 

@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+
 from bt_license_server.security import totp_now
 
 from .test_lifecycle_e2e import PASSWORD, Env

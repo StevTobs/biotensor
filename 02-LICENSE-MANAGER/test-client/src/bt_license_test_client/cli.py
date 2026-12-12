@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+
 from bt_license_client import LicenseClient, LicenseError, NetworkError, SecureStore, WorkflowLimitError
 
 EXIT_OK, EXIT_LICENSE, EXIT_NETWORK, EXIT_USAGE = 0, 2, 3, 64

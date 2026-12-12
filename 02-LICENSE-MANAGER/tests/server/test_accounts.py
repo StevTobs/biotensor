@@ -1,8 +1,9 @@
 """BT-03.01.01–03: registration, email verification, sign-in, tokens, lockout."""
 from __future__ import annotations
 
-from bt_license_server.models import AuditLog, User
 from sqlalchemy import func, select
+
+from bt_license_server.models import AuditLog, User
 
 from ..conftest import PASSWORD
 

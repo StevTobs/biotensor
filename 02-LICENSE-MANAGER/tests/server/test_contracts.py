@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 import yaml
+from jsonschema import Draft202012Validator, FormatChecker
+
 from bt_license_server import errors
 from bt_license_server.api import routes_admin, routes_public
-from jsonschema import Draft202012Validator, FormatChecker
 
 from ..conftest import Device
 

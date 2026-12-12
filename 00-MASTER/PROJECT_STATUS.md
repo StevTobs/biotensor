@@ -16,6 +16,18 @@
 | BT-10 | 08-INFRASTRUCTURE | 🟡 กำลังทำ | Docker Compose + nginx gateway, ยังไม่มี HTTPS / Domain |
 | BT-11 | 09-ENTERPRISE-PROJECTS | ⚪ ยังไม่เริ่ม | |
 
+## บันทึกการตรวจสอบ QA
+
+### BT-01.01.12 Feature Matrix Lite / Professional / Enterprise — 2026-12-13
+
+- **Commit ที่ตรวจ:** `b4fd7f8` (branch `bt-01.01.12-feature-matrix`)
+- **ไฟล์:** `FEATURE_MATRIX.md` (ใหม่), `PRODUCT_PORTFOLIO.md`, `BIOTENSOR-Checklist-V5.html`
+- **เนื้อหา:** ครอบคลุม Lite / Professional / Enterprise ของ Vision Forge และ Free / Pro ของ Vision Runtime, ทุกแถวระบุที่มา (✅ / 🟡 / ❓), ข้อตัดสินใจ D-01–D-10 ยังเปิดอยู่, ไม่มีราคา (ใช้ Contact Sales)
+- **Checklist V5 (`approvedInRepo`):** ทดสอบด้วย Node.js + DOM stub — `BT-01.01.12` ตรงกับงาน "สรุป Feature Matrix ของ Lite / Professional / Enterprise", ติ๊กครั้งแรกครั้งเดียว, ผู้ใช้เอาติ๊กออกแล้วไม่ถูกติ๊กซ้ำ, ข้อมูล localStorage เสียไม่ทำให้หน้าพัง; `node --check` สคริปต์ทั้งหน้าผ่าน
+- **Security:** ไม่พบรหัสผ่าน / token / IP / ราคาใน diff
+- **ยังไม่ได้ทดสอบ:** เปิดหน้า Checklist ในเบราว์เซอร์จริง
+- **ข้อสังเกต:** ข้อความ commit `b4fd7f8` ไม่ใช่รูปแบบ Conventional Commits (ไม่แก้ เพราะห้าม rewrite history)
+
 ## ประวัติ
 
 - **2026-12-13** — จัดโครงสร้างโฟลเดอร์ตาม Roadmap (BT-01–BT-11), เริ่มใช้ Git, ย้ายไฟล์ข้อมูลลับออกจาก workspace

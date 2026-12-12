@@ -6,12 +6,21 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "check": "astro check",
+    "lint": "node tools/sync-tokens.mjs --check && prettier --check src/components src/content src/pages/index.astro src/layouts src/styles/global.css src/styles/home.css tests tools",
+    "test": "node tests/home.browser.mjs"
   },
   "dependencies": {
     "@astrojs/check": "latest",
     "@fontsource/ibm-plex-sans-thai": "^5.3.1",
     "astro": "latest",
     "typescript": "latest"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.0",
+    "playwright": "1.58.2",
+    "prettier": "3.7.4",
+    "prettier-plugin-astro": "0.14.1"
   }
 }

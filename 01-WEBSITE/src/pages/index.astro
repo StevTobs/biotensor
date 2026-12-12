@@ -1,31 +1,227 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import Text from '../components/LocalizedText.astro';
+import ProductAvailability from '../components/ProductAvailability.astro';
+import {
+  copy,
+  technologies,
+  products,
+  principles,
+  industries,
+} from '../content/home';
+import '../styles/home.css';
+import { Image } from 'astro:assets';
+import inspectionSample from '../../public/images/vision-forge-input-mask.png';
 ---
-<Layout title="Computer Vision for the real world" description="BIOTENSOR AI FORGE helps teams prepare data, train models, and deploy Computer Vision in one workflow.">
-  <section class="hero">
-    <div class="container hero-grid">
-      <div>
-        <h1><span class="hero-title-light" data-i18n data-en="Build computer vision models" data-th="สร้าง AI วิเคราะห์ภาพ">Build computer vision models</span> <span class="hero-title-mint" data-i18n data-en="for real-world use" data-th="พร้อมใช้หน้างาน">for real-world use</span></h1>
-        <p class="lead" data-i18n data-en="Prepare data, train models, and put them to work in one workflow." data-th="เตรียมข้อมูล ฝึกโมเดล และนำไปใช้งานในเวิร์กโฟลว์เดียว">Prepare data, train models, and put them to work in one workflow.</p>
-        <div class="hero-actions"><a class="button button-primary" href="/products/"><span data-i18n data-en="Explore products" data-th="ดูผลิตภัณฑ์">Explore products</span> <span>↗</span></a><a class="button button-outline" href="#workflow"><span data-i18n data-en="See the workflow" data-th="ดูเวิร์กโฟลว์">See the workflow</span></a></div>
-      </div>
-      <div class="hero-visual">
-        <div class="inspection-card" aria-label="Vision Forge Input and Mask illustration">
-          <img class="inspection-art" src="/images/vision-forge-input-mask.png" alt="Illustration showing the input part on the left and segmentation mask on the right" />
-          <div class="inspection-labels">
-            <div class="inspection-label"><strong>INPUT</strong><span data-i18n data-en="Original part image" data-th="ภาพชิ้นงานต้นฉบับ">Original part image</span></div>
-            <div class="inspection-label mask-label"><strong>MASK</strong><span data-i18n data-en="Area identified by the model" data-th="พื้นที่ที่โมเดลระบุ">Area identified by the model</span></div>
+
+<Layout
+  title="Intelligence. Engineered."
+  description="Enterprise AI and computer vision, engineered for your environment. Explore the planned BIOTENSOR ecosystem: Vision Forge, Vision Runtime, TGTS, and Enterprise Services."
+>
+  <div class="corporate-home">
+    <section class="hero home-hero" aria-labelledby="home-title">
+      <div class="container hero-grid">
+        <div>
+          <p class="eyebrow"><Text text={copy.positioning} /></p><h1
+            id="home-title"
+          >
+            Intelligence.<br />Engineered.
+          </h1><p class="lead"><Text text={copy.lead} /></p><p
+            class="control-message"
+          >
+            <Text text={copy.control} />
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="#products"
+              ><Text text={copy.explore} /><span aria-hidden="true">↗</span></a
+            ><a class="button button-outline" href="#contact"
+              ><Text text={copy.contact} /></a
+            >
           </div>
         </div>
-        <div class="visual-caption"><span data-i18n data-en="Illustration of a Segmentation workflow" data-th="ภาพประกอบการทำงานของ Segmentation">Illustration of a Segmentation workflow</span></div>
+        <figure class="hero-visual">
+          <div class="inspection-card">
+            <Image
+              class="inspection-art"
+              src={inspectionSample}
+              alt="Sample illustration: a source part image beside its segmentation mask"
+              width="1672"
+              height="941"
+              fetchpriority="high"
+              loading="eager"
+              format="webp"
+              quality={80}
+              widths={[480, 836, 1200]}
+              sizes="(max-width: 760px) calc(100vw - 54px), 540px"
+            /><div class="inspection-labels">
+              <div class="inspection-label"><strong>INPUT</strong></div><div
+                class="inspection-label mask-label"
+              >
+                <strong>MASK</strong>
+              </div>
+            </div>
+          </div><figcaption class="visual-caption">
+            <Text text={copy.sample} />
+          </figcaption>
+        </figure>
       </div>
-    </div>
-  </section>
-  <section class="section" id="workflow">
-    <div class="container">
-      <div class="section-heading"><p class="eyebrow">Vision Forge workflow</p><h2><span data-i18n data-en="From image" data-th="จากภาพแรก">From image</span><br /><span data-i18n data-en="to a deployable model" data-th="สู่โมเดลที่ใช้งานได้">to a deployable model</span></h2><p class="muted" data-i18n data-en="Keep every step visible and verifiable, from your first dataset to a model package ready for Runtime." data-th="จัดการ workflow Computer Vision ให้ทีมเห็นความคืบหน้าและตรวจสอบผลลัพธ์ได้ในทุกขั้นตอน">Keep every step visible and verifiable, from your first dataset to a model package ready for Runtime.</p></div>
-      <div class="process"><article><span class="number">01 / LABEL</span><h3 data-i18n data-en="Prepare and label data" data-th="เตรียมและติดป้ายข้อมูล">Prepare and label data</h3><p class="muted" data-i18n data-en="Organize images and define what the model needs to learn." data-th="จัดระเบียบภาพและกำหนดสิ่งที่โมเดลต้องเรียนรู้">Organize images and define what the model needs to learn.</p></article><article><span class="number">02 / TRAIN</span><h3 data-i18n data-en="Train and evaluate" data-th="ฝึกและประเมิน">Train and evaluate</h3><p class="muted" data-i18n data-en="Train Classification, Detection, or Segmentation models and review the results." data-th="ฝึกโมเดล Classification, Detection หรือ Segmentation แล้วตรวจสอบผล">Train Classification, Detection, or Segmentation models and review the results.</p></article><article><span class="number">03 / DEPLOY</span><h3 data-i18n data-en="Export for deployment" data-th="ส่งออกไปใช้งาน">Export for deployment</h3><p class="muted" data-i18n data-en="Create a Model Package with everything Runtime needs to run." data-th="สร้าง Model Package ที่มีข้อมูลที่ Runtime ต้องใช้ครบถ้วน">Create a Model Package with everything Runtime needs to run.</p></article></div>
-    </div>
-  </section>
-  <section class="section dark-section"><div class="container"><div class="section-heading"><p class="eyebrow">Products</p><h2><span data-i18n data-en="Tools for work" data-th="เครื่องมือสำหรับ">Tools for work</span><br /><span data-i18n data-en="you can prove" data-th="งานที่ต้องพิสูจน์ได้">you can prove</span></h2></div><div class="cards"><a class="card" href="/products/vision-forge/"><div class="card-icon">◉</div><h3>Vision Forge</h3><p data-i18n data-en="Prepare data, train, evaluate, and export Classification, Detection, and Segmentation models." data-th="พื้นที่ทำงานสำหรับเตรียมข้อมูล ฝึก ประเมิน และส่งออกโมเดล Classification, Detection และ Segmentation">Prepare data, train, evaluate, and export Classification, Detection, and Segmentation models.</p><span class="card-link"><span data-i18n data-en="View details" data-th="ดูรายละเอียด">View details</span> <span>↗</span></span></a><a class="card" href="/products/tgts/"><div class="card-icon">⌁</div><h3>TGTS</h3><p data-i18n data-en="Track red tilapia growth from images with evidence and trends for every measurement round." data-th="ระบบติดตามการเติบโตของปลาทับทิมจากภาพ พร้อมหลักฐานและข้อมูลแนวโน้มในแต่ละรอบวัด">Track red tilapia growth from images with evidence and trends for every measurement round.</p><span class="card-link"><span data-i18n data-en="View details" data-th="ดูรายละเอียด">View details</span> <span>↗</span></span></a></div></div></section>
+    </section>
+    <section class="section" aria-labelledby="technology-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Core technology</p><h2 id="technology-title">
+            <Text text={copy.technology} />
+          </h2><p class="muted"><Text text={copy.planned} /></p>
+        </div>
+        <div class="capability-grid">
+          {
+            technologies.map((item) => (
+              <article class="capability">
+                <>
+                  <h3>{item.name}</h3>
+                  <p class="muted">
+                    <Text text={item} />
+                  </p>
+                </>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+    <section
+      class="section dark-section"
+      id="products"
+      aria-labelledby="products-title"
+    >
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Product ecosystem</p><h2 id="products-title">
+            <Text text={copy.ecosystem} />
+          </h2><p class="muted"><Text text={copy.planned} /></p>
+        </div>
+        <div class="cards">
+          {
+            products.map((product) => (
+              <article class="card product-card">
+                <>
+                  <div class="product-identity">
+                    <>
+                      <span class="product-mark" aria-hidden="true">
+                        {product.mark}
+                      </span>
+                      <span>{product.role}</span>
+                    </>
+                  </div>
+                  <h3>{product.name}</h3>
+                  <p>
+                    <Text text={product} />
+                  </p>
+                  <ProductAvailability status="TBD" />
+                  <a class="card-link" href={product.href ?? '#contact'}>
+                    <>
+                      <Text text={product.href ? copy.details : copy.contact} />
+                      <span aria-hidden="true"> ↗</span>
+                    </>
+                  </a>
+                </>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+    <section class="section" id="workflow" aria-labelledby="workflow-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">How it works</p><h2 id="workflow-title">
+            <Text text={copy.workflow} />
+          </h2><p class="muted"><Text text={copy.workflowNote} /></p>
+        </div>
+        <div class="ecosystem-flow">
+          <div class="flow-group">
+            <h3><Text text={copy.forgeRole} /></h3><ol class="flow-steps">
+              {
+                ['Data', 'Label', 'Train', 'Evaluate'].map((step) => (
+                  <li>{step}</li>
+                ))
+              }
+            </ol>
+          </div><div class="flow-group">
+            <h3><Text text={copy.runtimeRole} /></h3><ol
+              class="flow-steps"
+              start="5"
+            >
+              {['Deploy', 'Operate'].map((step) => <li>{step}</li>)}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section
+      class="section principles-section"
+      id="about"
+      aria-labelledby="why-title"
+    >
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Why BIOTENSOR</p><h2 id="why-title">
+            <Text text={copy.why} />
+          </h2><p class="muted"><Text text={copy.whyNote} /></p>
+        </div>
+        <div class="capability-grid">
+          {
+            principles.map((item) => (
+              <article class="capability">
+                <>
+                  <h3>{item.name}</h3>
+                  <p class="muted">
+                    <Text text={item} />
+                  </p>
+                </>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+    <section class="section" id="solutions" aria-labelledby="solutions-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Industry solutions</p><h2 id="solutions-title">
+            <Text text={copy.industries} />
+          </h2><p class="muted"><Text text={copy.industryNote} /></p>
+        </div>
+        <ul class="industry-list">
+          {
+            industries.map((item, i) => (
+              <li>
+                <>
+                  <span class="industry-index" aria-hidden="true">
+                    0{i + 1}
+                  </span>
+                  <Text text={item} />
+                </>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+    <section
+      class="section dark-section contact-section"
+      id="contact"
+      aria-labelledby="contact-title"
+    >
+      <div class="container">
+        <p class="eyebrow">Contact Sales</p><h2 id="contact-title">
+          <Text text={copy.enterprise} />
+        </h2><p class="lead"><Text text={copy.enterpriseNote} /></p><p
+          class="contact-status"
+        >
+          <Text text={copy.contactStatus} />
+        </p>
+      </div>
+    </section>
+  </div>
 </Layout>

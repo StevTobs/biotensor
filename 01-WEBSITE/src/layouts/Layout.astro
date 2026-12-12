@@ -1,5 +1,8 @@
 ---
 import '../styles/global.css';
+import thaiRegular from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-400-normal.woff2?url';
+import thaiMedium from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-500-normal.woff2?url';
+import thaiSemibold from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-600-normal.woff2?url';
 
 interface Props {
   title: string;
@@ -9,51 +12,153 @@ interface Props {
 const { title, description } = Astro.props;
 const pathname = Astro.url.pathname;
 const navItems = [
-  { href: '/products/', label: 'ผลิตภัณฑ์' },
-  { href: '/#workflow', label: 'การทำงาน' }
+  { href: '/', en: 'Home', th: 'หน้าแรก' },
+  { href: '/products/', en: 'Products', th: 'ผลิตภัณฑ์' },
+  { href: '/#solutions', en: 'Solutions', th: 'โซลูชัน' },
+  { href: '/#about', en: 'About', th: 'เกี่ยวกับเรา' },
 ];
 ---
+
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width" />
     <meta name="description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="/brand/biotensor-ai-forge-mark.svg" />
+    {
+      [thaiRegular, thaiMedium, thaiSemibold].map((href) => (
+        <link
+          rel="preload"
+          href={href}
+          as="font"
+          type="font/woff2"
+          crossorigin="anonymous"
+        />
+      ))
+    }
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/brand/biotensor-ai-forge-mark.svg"
+    />
     <title>{title} · BIOTENSOR AI FORGE</title>
   </head>
   <body>
+    <a class="skip-link" href="#main-content"
+      ><span data-i18n data-en="Skip to content" data-th="ข้ามไปยังเนื้อหา"
+        >Skip to content</span
+      ></a
+    >
     <header class="site-header">
       <div class="container nav-wrap">
         <a class="brand" href="/" aria-label="BIOTENSOR AI FORGE หน้าแรก">
-          <span class="brand-logo-wrap"><img src="/brand/biotensor-ai-forge-horizontal-dark.png" alt="BIOTENSOR AI FORGE" /></span>
+          <span class="brand-logo-wrap"
+            ><img
+              src="/brand/biotensor-ai-forge-horizontal-dark.png"
+              alt="BIOTENSOR AI FORGE"
+              width="2172"
+              height="724"
+            /></span
+          >
         </a>
         <nav aria-label="Main navigation">
-          {navItems.map((item) => (
-            <a class:list={{ active: pathname === item.href }} href={item.href}><span data-i18n data-en={item.href === '/products/' ? 'Products' : 'How it works'} data-th={item.href === '/products/' ? 'ผลิตภัณฑ์' : 'การทำงาน'}>{item.href === '/products/' ? 'Products' : 'How it works'}</span></a>
-          ))}
+          {
+            navItems.map((item) => (
+              <a
+                class:list={{ active: pathname === item.href }}
+                aria-current={pathname === item.href ? 'page' : undefined}
+                href={item.href}
+              >
+                <span data-i18n data-en={item.en} data-th={item.th}>
+                  {item.en}
+                </span>
+              </a>
+            ))
+          }
         </nav>
         <div class="nav-actions">
-          <button class="language-toggle" id="language-toggle" type="button" aria-label="Switch language">ไทย</button>
-          <a class="button button-small button-primary" href="/products/"><span data-i18n data-en="Explore products" data-th="ดูผลิตภัณฑ์">Explore products</span> <span aria-hidden="true">↗</span></a>
+          <button
+            class="language-toggle"
+            id="language-toggle"
+            type="button"
+            aria-label="Switch language">ไทย</button
+          >
+          <a class="button button-small button-primary" href="/#contact"
+            ><span data-i18n data-en="Contact Sales" data-th="ติดต่อฝ่ายขาย"
+              >Contact Sales</span
+            >
+            <span aria-hidden="true">↗</span></a
+          >
         </div>
       </div>
     </header>
-    <main>
+    <main id="main-content" tabindex="-1">
       <slot />
     </main>
     <footer class="site-footer">
       <div class="container footer-grid">
         <div>
           <p class="eyebrow">BIOTENSOR AI FORGE</p>
-          <p class="footer-note" data-i18n data-en="Computer Vision tools for teams that build, validate, and deploy models in the real world." data-th="เครื่องมือ Computer Vision สำหรับทีมที่ต้องการสร้าง ตรวจสอบ และนำโมเดลไปใช้งานจริง">Computer Vision tools for teams that build, validate, and deploy models in the real world.</p>
+          <p
+            class="footer-note"
+            data-i18n
+            data-en="Computer Vision tools for teams that build, validate, and deploy models in the real world."
+            data-th="เครื่องมือ Computer Vision สำหรับทีมที่ต้องการสร้าง ตรวจสอบ และนำโมเดลไปใช้งานจริง"
+          >
+            Computer Vision tools for teams that build, validate, and deploy
+            models in the real world.
+          </p>
         </div>
         <div class="footer-links">
+          <a href="/products/"
+            ><span data-i18n data-en="Products" data-th="ผลิตภัณฑ์"
+              >Products</span
+            ></a
+          >
           <a href="/products/vision-forge/">Vision Forge</a>
           <a href="/products/tgts/">TGTS</a>
+          <a href="/#solutions"
+            ><span data-i18n data-en="Solutions" data-th="โซลูชัน"
+              >Solutions</span
+            ></a
+          >
+          <a href="/#about"
+            ><span data-i18n data-en="Company" data-th="เกี่ยวกับเรา"
+              >Company</span
+            ></a
+          >
+          <a href="/#contact">Contact Sales</a>
+          <span
+            class="pending-page"
+            data-i18n
+            data-en="Documentation · Coming soon"
+            data-th="เอกสาร · อยู่ระหว่างจัดเตรียม"
+            >Documentation · Coming soon</span
+          >
+          <span
+            class="pending-page"
+            data-i18n
+            data-en="Privacy Policy · Coming soon"
+            data-th="นโยบายความเป็นส่วนตัว · อยู่ระหว่างจัดเตรียม"
+            >Privacy Policy · Coming soon</span
+          >
+          <span
+            class="pending-page"
+            data-i18n
+            data-en="Terms of Service · Coming soon"
+            data-th="ข้อกำหนดการใช้บริการ · อยู่ระหว่างจัดเตรียม"
+            >Terms of Service · Coming soon</span
+          >
         </div>
       </div>
-      <div class="container footer-bottom"><span>© 2026 BIOTENSOR</span><span data-i18n data-en="First release · Product information is evolving" data-th="เว็บไซต์รุ่นแรก · ข้อมูลผลิตภัณฑ์อยู่ระหว่างการพัฒนา">First release · Product information is evolving</span></div>
+      <div class="container footer-bottom">
+        <span>© 2026 BIOTENSOR</span><span
+          data-i18n
+          data-en="First release · Product information is evolving"
+          data-th="เว็บไซต์รุ่นแรก · ข้อมูลผลิตภัณฑ์อยู่ระหว่างการพัฒนา"
+          >First release · Product information is evolving</span
+        >
+      </div>
     </footer>
     <script is:inline>
       const languageKey = 'biotensor-language';
@@ -61,21 +166,40 @@ const navItems = [
         document.documentElement.lang = language;
         document.documentElement.classList.toggle('lang-th', language === 'th');
         document.querySelectorAll('[data-i18n]').forEach((element) => {
-          element.textContent = element.dataset[language];
+          element.textContent =
+            element.dataset[language] ||
+            element.dataset.en ||
+            element.textContent;
         });
         const toggle = document.querySelector('#language-toggle');
         if (toggle) {
           toggle.textContent = language === 'en' ? 'ไทย' : 'English';
-          toggle.setAttribute('aria-label', language === 'en' ? 'Switch to Thai' : 'Switch to English');
+          toggle.setAttribute(
+            'aria-label',
+            language === 'en' ? 'Switch to Thai' : 'Switch to English',
+          );
         }
       };
-      const storedLanguage = localStorage.getItem(languageKey) || 'en';
+      let storedLanguage = 'en';
+      try {
+        storedLanguage =
+          localStorage.getItem(languageKey) === 'th' ? 'th' : 'en';
+      } catch {
+        /* Storage may be disabled. */
+      }
       applyLanguage(storedLanguage);
-      document.querySelector('#language-toggle')?.addEventListener('click', () => {
-        const nextLanguage = document.documentElement.lang === 'en' ? 'th' : 'en';
-        localStorage.setItem(languageKey, nextLanguage);
-        applyLanguage(nextLanguage);
-      });
+      document
+        .querySelector('#language-toggle')
+        ?.addEventListener('click', () => {
+          const nextLanguage =
+            document.documentElement.lang === 'en' ? 'th' : 'en';
+          try {
+            localStorage.setItem(languageKey, nextLanguage);
+          } catch {
+            /* Language switching still works without persistence. */
+          }
+          applyLanguage(nextLanguage);
+        });
     </script>
   </body>
 </html>

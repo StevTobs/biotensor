@@ -1,0 +1,5 @@
+# 04-VISION-RUNTIME (BT-05 · P0)
+
+โหลดและรัน Model / Deployment Package จาก Forge รวมถึงแบบออฟไลน์ — Free (single-model) / Pro (multi-model automation, API)
+
+**สถานะ:** ยังไม่เริ่ม — Blueprint รายส่วน: `docs/VISION_RUNTIME_BLUEPRINT.md` (ยังไม่สร้าง)

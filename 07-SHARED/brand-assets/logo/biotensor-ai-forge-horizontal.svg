@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="72" viewBox="0 0 360 72" role="img" aria-labelledby="title desc">
+  <title id="title">BIOTENSOR AI FORGE</title>
+  <desc id="desc">BIOTENSOR AI FORGE logo with an angular B calibration mark</desc>
+  <g transform="translate(4 4)">
+    <path fill="#070E19" d="M0 0h13v13h28v14H13v18h28v14H0z"/>
+    <path fill="#4C83FF" d="M41 13h10v46H41z"/>
+    <path fill="#070E19" d="M51 13c10 0 16 5 16 13 0 5-2 8-6 10 5 2 8 6 8 12 0 10-7 18-19 18H41V53h9c4 0 7-2 7-6 0-4-3-6-7-6h-9V27h8c4 0 6-2 6-5s-2-5-6-5h-8z"/>
+    <circle cx="59" cy="61" r="5" fill="#39E6B0"/>
+  </g>
+  <text x="82" y="31" fill="#070E19" font-family="Arial, sans-serif" font-size="23" font-weight="800" letter-spacing="2">BIOTENSOR</text>
+  <text x="84" y="54" fill="#4C83FF" font-family="Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="6">AI FORGE</text>
+</svg>

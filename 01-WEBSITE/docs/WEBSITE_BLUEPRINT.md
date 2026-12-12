@@ -19,7 +19,7 @@
 - ภาพประกอบ Hero อยู่ที่ `public/images/vision-forge-input-mask.png` และมีคำบรรยาย “ภาพประกอบการทำงานของ Segmentation”
 - ข้อความภาษาไทยเป็นหลัก และคงชื่อผลิตภัณฑ์เป็นภาษาอังกฤษ
 - CTA รุ่นแรก: “ดูผลิตภัณฑ์” และ “ดูรายละเอียด”
-- เนื้อหาอ้างอิงจาก `docs/BIOTENSOR_MASTER_BLUEPRINT.md` โดยส่วน TGTS Edge, TGTS Server และระบบวัดอยู่นอกขอบเขตเว็บไซต์รอบนี้
+- เนื้อหาอ้างอิงจาก `00-MASTER/BIOTENSOR_MASTER_BLUEPRINT.md` โดยส่วน TGTS Edge, TGTS Server และระบบวัดอยู่นอกขอบเขตเว็บไซต์รอบนี้
 
 ## ข้อมูลที่รอเพิ่มก่อนเผยแพร่จริง
 
@@ -38,8 +38,17 @@
 ## วิธีรัน
 
 ```bash
-npm install
+cd 01-WEBSITE
+npm ci
 npm run dev
 ```
 
 เปิด `http://localhost:4321/`
+
+รันผ่าน Docker (จากราก workspace):
+
+```bash
+docker compose -f 08-INFRASTRUCTURE/docker-compose.yml up --build
+```
+
+เปิด `http://localhost/`

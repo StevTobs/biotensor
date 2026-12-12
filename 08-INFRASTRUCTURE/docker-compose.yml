@@ -6,20 +6,20 @@ services:
     ports:
       - "80:80"
     volumes:
-      - ./ops/gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       - website
     restart: unless-stopped
     networks: [biotensor]
 
   website:
-    build: ./website
+    build: ../01-WEBSITE
     restart: unless-stopped
     networks: [biotensor]
 
-  # Future parts (folders are empty for now):
+  # Future parts (build each when its folder has a Dockerfile):
   # vision-runtime:
-  #   build: ./vision-runtime
+  #   build: ../04-VISION-RUNTIME
   #   restart: unless-stopped
   #   networks: [biotensor]
 

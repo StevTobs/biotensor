@@ -52,6 +52,8 @@ def readyz(request: Request) -> JSONResponse:
 def register(body: schemas.RegisterRequest, request: Request) -> Response:
     ctx, ip = ctx_of(request), client_ip(request)
     rate_limit(ctx, "register_ip", ip or "-")
+    # Counted before the account lookup, so the limit is the same for new and existing addresses (no enumeration).
+    rate_limit(ctx, "register_email", accounts.normalize_email(body.email))
     with ctx.db.session() as s:
         accounts.register(ctx, s, email=body.email, password=body.password, name=body.name, organization=body.organization,
                           accept_terms_version=body.accept_terms_version, marketing_opt_in=body.marketing_opt_in, ip=ip)

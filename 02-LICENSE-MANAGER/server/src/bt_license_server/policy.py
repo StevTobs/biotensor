@@ -37,6 +37,7 @@ IDEMPOTENCY_TTL = timedelta(hours=24)
 # Rate limits: (max requests, window). AUTH_ARCHITECTURE §4.
 RATE_LIMITS: dict[str, tuple[int, timedelta]] = {
     "register_ip": (10, timedelta(hours=1)),
+    "register_email": (5, timedelta(hours=1)),  # BT-03.01.01: caps verification mails to one address, new or existing
     "login_account": (5, timedelta(minutes=15)),
     "login_ip": (20, timedelta(minutes=1)),
     "verify_ip": (30, timedelta(hours=1)),

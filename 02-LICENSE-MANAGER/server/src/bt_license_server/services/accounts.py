@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass
 
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import errors, policy
@@ -42,21 +43,40 @@ def _send_verification(ctx: AppContext, session: Session, user: User) -> None:
 
 def register(ctx: AppContext, session: Session, *, email: str, password: str, name: str, organization: str | None,
              accept_terms_version: str, marketing_opt_in: bool, ip: str | None) -> None:
-    """Always succeeds from the caller's view (202) so the response does not reveal existing accounts."""
+    """BT-03.01.01. Always succeeds from the caller's view (202) so the response does not reveal existing accounts.
+
+    The new account is PENDING_VERIFICATION (status 'active', email_verified_at NULL): it cannot sign in, get a
+    licence or a download until the email is verified. Only allow-listed fields reach here (schemas.RegisterRequest);
+    status, roles, verification and licences are always set by the server. Spec: docs/USER_REGISTRATION_SPEC.md.
+    """
     check_password_policy(password)
     email_n = normalize_email(email)
+    password_hash = hash_password(password)  # hashed on every path: equal cost, so timing does not reveal existing emails
     existing = session.execute(select(User).where(User.email == email_n)).scalar_one_or_none()
-    if existing is not None:
-        hash_password(password)  # same cost as a new account, so timing does not reveal existing emails
-        if existing.email_verified_at is None and existing.status == "active":
-            _send_verification(ctx, session, existing)
-        audit(session, "account.register_existing", "user", existing.id, ip=ip)
-        return
-    user = User(email=email_n, password_hash=hash_password(password), name=name.strip(),
+    if existing is None:
+        try:
+            _create_account(ctx, session, email_n, password_hash, name, organization, accept_terms_version,
+                            marketing_opt_in, ip)
+            return
+        except IntegrityError:
+            # A concurrent request created this email between our SELECT and INSERT. The unique constraint
+            # kept one account; answer this caller exactly like any other duplicate instead of failing.
+            session.rollback()
+            existing = session.execute(select(User).where(User.email == email_n)).scalar_one_or_none()
+            if existing is None:
+                raise
+    if existing.email_verified_at is None and existing.status == "active":
+        _send_verification(ctx, session, existing)
+    audit(session, "account.register_existing", "user", existing.id, ip=ip)
+
+
+def _create_account(ctx: AppContext, session: Session, email_n: str, password_hash: str, name: str,
+                    organization: str | None, accept_terms_version: str, marketing_opt_in: bool, ip: str | None) -> None:
+    user = User(email=email_n, password_hash=password_hash, name=name.strip(),
                 accepted_terms_version=accept_terms_version, marketing_opt_in=marketing_opt_in)
     org = Organization(name=(organization or name).strip()[:200])
     session.add_all([user, org])
-    session.flush()
+    session.flush()  # raises IntegrityError here if the email was taken concurrently
     session.add(Membership(user_id=user.id, organization_id=org.id, role="org_owner"))
     _send_verification(ctx, session, user)
     audit(session, "account.register", "user", user.id, actor=user.id, ip=ip, organization_id=str(org.id))

@@ -71,7 +71,7 @@ def svg(w, h, title, body):
 
 
 def write(name, content):
-    (OUT / name).write_text(content, encoding="utf-8")
+    (OUT / name).write_text(content, encoding="utf-8", newline="\n")
     return name
 
 

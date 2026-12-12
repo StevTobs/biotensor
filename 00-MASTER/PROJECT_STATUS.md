@@ -5,7 +5,7 @@
 | Step | ระบบ | สถานะ | หมายเหตุ |
 |---|---|---|---|
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
-| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 4 หน้า (Home, Products, Vision Forge, TGTS), TH/EN toggle, build ผ่าน |
+| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 19 หน้า (Products / Solutions / Enterprise / About / Contact / Download / Docs / Legal ร่าง), build + verify ผ่าน, รอ deploy / โดเมน / ช่องทางติดต่อ |
 | BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
@@ -17,5 +17,7 @@
 | BT-11 | 09-ENTERPRISE-PROJECTS | ⚪ ยังไม่เริ่ม | |
 
 ## ประวัติ
+
+- **2026-12-13** — BT-02.01: เพิ่มหน้าเว็บตาม Checklist, สถานะผลิตภัณฑ์ตามจริง, ปิด Download, SEO (sitemap / robots / meta), mobile menu, security headers, สคริปต์ `npm run verify`
 
 - **2026-12-13** — จัดโครงสร้างโฟลเดอร์ตาม Roadmap (BT-01–BT-11), เริ่มใช้ Git, ย้ายไฟล์ข้อมูลลับออกจาก workspace

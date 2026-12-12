@@ -1,0 +1,8 @@
+---
+import T from './T.astro';
+import { statusLabel, type Status } from '../data/site';
+interface Props { status: Status }
+const { status } = Astro.props;
+const label = statusLabel[status];
+---
+<span class={`status-badge status-${status}`}><span aria-hidden="true">●</span> <T en={label.en} th={label.th} /></span>

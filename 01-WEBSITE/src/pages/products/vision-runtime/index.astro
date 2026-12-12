@@ -1,0 +1,21 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import T from '../../../components/T.astro';
+import StatusBadge from '../../../components/StatusBadge.astro';
+import ContactCta from '../../../components/ContactCta.astro';
+import { productStatus } from '../../../data/site';
+---
+<Layout title="Vision Runtime" description="Run Computer Vision models exported from Vision Forge on your own machines, including offline. Vision Runtime Free and Pro.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Product / Vision Runtime</p><div class="hero-badges"><StatusBadge status={productStatus.runtimeFree} /></div><h1><T en="Run your models" th="รันโมเดลของคุณ" /><br /><T en="where the work happens" th="ในที่ที่งานเกิดขึ้นจริง" /></h1><p class="lead"><T en="Vision Runtime loads a Model Package from Vision Forge and runs it in your environment, with results and status you can verify, online or offline." th="Vision Runtime โหลด Model Package จาก Vision Forge แล้วรันในสภาพแวดล้อมของคุณ ได้ผลลัพธ์และสถานะการทำงานที่ตรวจสอบได้ ทั้งออนไลน์และออฟไลน์" /></p></div></section>
+  <section class="section"><div class="container product-intro"><div><p class="eyebrow">How it works</p><h2><T en="From package" th="จากแพ็กเกจ" /><br /><T en="to result" th="สู่ผลลัพธ์" /></h2><p class="muted"><T en="A Model Package carries everything Runtime needs, so a model trained in Forge runs the same way on another machine." th="Model Package มีข้อมูลที่ Runtime ต้องใช้ครบ โมเดลที่ฝึกใน Forge จึงทำงานแบบเดียวกันบนเครื่องอื่น" /></p></div><div class="feature-list">
+    <div class="feature"><strong><T en="01 · Load a Model Package" th="01 · โหลด Model Package" /></strong><p><T en="Model version, task type, input preparation and output interpretation travel together." th="รุ่นโมเดล ประเภทงาน การเตรียมอินพุต และการแปลผลลัพธ์อยู่ในแพ็กเกจเดียวกัน" /></p></div>
+    <div class="feature"><strong><T en="02 · Check compatibility" th="02 · ตรวจความเข้ากันได้" /></strong><p><T en="Runtime reports a clear reason when a package is damaged or its version does not match." th="Runtime แจ้งสาเหตุชัดเจนเมื่อแพ็กเกจเสียหายหรือรุ่นไม่เข้ากัน" /></p></div>
+    <div class="feature"><strong><T en="03 · Run locally" th="03 · รันในเครื่อง" /></strong><p><T en="Inference runs on your machine. Images do not need to leave your site." th="ประมวลผลบนเครื่องของคุณ ภาพไม่จำเป็นต้องออกนอกสถานที่" /></p></div>
+    <div class="feature"><strong><T en="04 · Review results" th="04 · ตรวจผลลัพธ์" /></strong><p><T en="Results come with the status of each run so they can be traced." th="ผลลัพธ์มาพร้อมสถานะของการรันแต่ละครั้ง จึงตรวจสอบย้อนหลังได้" /></p></div>
+  </div></div></section>
+  <section class="section"><div class="container"><div class="section-heading"><p class="eyebrow">Editions</p><h2><T en="Free and Pro" th="Free และ Pro" /></h2></div><div class="editions editions-2">
+    <article class="edition"><div class="card-head"><h3>Runtime Free</h3><StatusBadge status={productStatus.runtimeFree} /></div><ul><li><T en="Single-model inference" th="รันโมเดลครั้งละหนึ่งโมเดล (single-model inference)" /></li><li><T en="No limit on the number of machines" th="ไม่จำกัดจำนวนเครื่อง" /></li><li><T en="Offline operation" th="ทำงานแบบออฟไลน์ได้" /></li></ul></article>
+    <article class="edition"><div class="card-head"><h3>Runtime Pro</h3><StatusBadge status={productStatus.runtimePro} /></div><ul><li><T en="Multi-model automation" th="ทำงานอัตโนมัติด้วยหลายโมเดล (multi-model automation)" /></li><li><T en="API for connecting to your systems" th="API สำหรับเชื่อมต่อกับระบบของคุณ" /></li><li><T en="Commercial License through Contact Sales" th="Commercial License ผ่านฝ่ายขาย" /></li></ul><a class="button button-outline" href="/contact/"><T en="Contact Sales" th="ติดต่อฝ่ายขาย" /></a></article>
+  </div><p class="footnote"><T en="Supported platforms and hardware will be announced with the first release. Details may change before launch." th="แพลตฟอร์มและฮาร์ดแวร์ที่รองรับจะประกาศพร้อมรุ่นแรก รายละเอียดอาจเปลี่ยนแปลงก่อนเปิดตัว" /></p></div></section>
+  <ContactCta />
+</Layout>

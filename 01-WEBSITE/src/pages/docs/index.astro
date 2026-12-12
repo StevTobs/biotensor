@@ -1,0 +1,21 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import ContactCta from '../../components/ContactCta.astro';
+const planned = [
+  { en: 'Quick Start Guide', th: 'คู่มือเริ่มต้นใช้งาน' },
+  { en: 'Installation Manual', th: 'คู่มือการติดตั้ง' },
+  { en: 'Hardware Requirements', th: 'ข้อกำหนดฮาร์ดแวร์' },
+  { en: 'User Manual (Thai / English)', th: 'คู่มือผู้ใช้ (ไทย / อังกฤษ)' },
+  { en: 'Troubleshooting Guide', th: 'คู่มือแก้ปัญหา' },
+  { en: 'Release Notes', th: 'Release Notes' }
+];
+---
+<Layout title="Documentation" description="Documentation for Vision Forge and Vision Runtime from BIOTENSOR AI FORGE. Published with the first release.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Documentation</p><div class="hero-badges"><StatusBadge status="coming-soon" /></div><h1><T en="Documentation" th="เอกสารการใช้งาน" /><br /><T en="ships with the product" th="มาพร้อมผลิตภัณฑ์" /></h1><p class="lead"><T en="Guides will be published here in Thai and English with the first release." th="คู่มือจะเผยแพร่ที่หน้านี้ทั้งภาษาไทยและภาษาอังกฤษพร้อมรุ่นแรก" /></p></div></section>
+  <section class="section"><div class="container product-intro"><div><p class="eyebrow">Planned</p><h2><T en="What will be here" th="สิ่งที่จะมีในหน้านี้" /></h2></div><div class="feature-list">
+    {planned.map((doc) => <div class="feature"><strong><T en={doc.en} th={doc.th} /></strong></div>)}
+  </div></div></section>
+  <ContactCta />
+</Layout>

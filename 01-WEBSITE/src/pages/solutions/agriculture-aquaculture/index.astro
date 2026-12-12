@@ -1,0 +1,21 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import T from '../../../components/T.astro';
+import StatusBadge from '../../../components/StatusBadge.astro';
+import ContactCta from '../../../components/ContactCta.astro';
+import { productStatus } from '../../../data/site';
+---
+<Layout title="Agriculture & Aquaculture" description="Image-based growth tracking and analysis for farms with BIOTENSOR AI FORGE and TGTS.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Solutions / Agriculture & Aquaculture</p><h1><T en="Measure the farm" th="วัดผลในฟาร์ม" /><br /><T en="from images" th="จากภาพ" /></h1><p class="lead"><T en="Use images to follow growth and condition over time, with every result linked to its evidence." th="ใช้ภาพติดตามการเติบโตและสภาพตามช่วงเวลา โดยผลลัพธ์ทุกค่าเชื่อมกับภาพหลักฐาน" /></p></div></section>
+  <section class="section"><div class="container product-intro"><div><p class="eyebrow">What you can do</p><h2><T en="From pond" th="จากบ่อ" /><br /><T en="to trend" th="สู่แนวโน้ม" /></h2><p class="muted"><T en="Farm conditions vary. Models are trained and evaluated on images from your own site before results are used." th="สภาพแต่ละฟาร์มต่างกัน โมเดลจึงฝึกและประเมินจากภาพของสถานที่จริงก่อนนำผลไปใช้" /></p></div><div class="feature-list">
+    <div class="feature"><strong><T en="Growth tracking by round" th="ติดตามการเติบโตรายรอบ" /></strong><p><T en="Compare measurements across rounds and time periods." th="เปรียบเทียบผลวัดข้ามรอบและช่วงเวลา" /></p></div>
+    <div class="feature"><strong><T en="Image evidence" th="ภาพหลักฐาน" /></strong><p><T en="Keep the source image with every measurement." th="เก็บภาพต้นฉบับคู่กับผลวัดทุกค่า" /></p></div>
+    <div class="feature"><strong><T en="Custom models" th="โมเดลเฉพาะงาน" /></strong><p><T en="Train Classification, Detection or Segmentation models for your species and setup with Vision Forge." th="ฝึกโมเดล Classification, Detection หรือ Segmentation สำหรับสัตว์และการติดตั้งของคุณด้วย Vision Forge" /></p></div>
+    <div class="feature"><strong><T en="Works on-site" th="ทำงานในพื้นที่" /></strong><p><T en="Run locally where connectivity is limited." th="รันในเครื่องได้แม้สัญญาณอินเทอร์เน็ตจำกัด" /></p></div>
+  </div></div></section>
+  <section class="section dark-section"><div class="container"><div class="section-heading"><p class="eyebrow">Current work</p><h2><T en="What we are" th="สิ่งที่เรา" /><br /><T en="building now" th="กำลังพัฒนา" /></h2></div><div class="cards">
+    <a class="card" href="/products/tgts/"><div class="card-head"><h3>TGTS</h3><StatusBadge status={productStatus.tgts} /></div><p><T en="Red tilapia growth tracking from images, being tested with farms against manual measurement and weighing." th="ติดตามการเติบโตของปลาทับทิมจากภาพ อยู่ระหว่างทดสอบกับฟาร์มเทียบกับการวัดและชั่งจริง" /></p><span class="card-link"><T en="View TGTS" th="ดู TGTS" /> <span>↗</span></span></a>
+    <div class="card"><div class="card-head"><h3><T en="Shrimp image analysis" th="วิเคราะห์ภาพกุ้ง" /></h3><StatusBadge status="coming-soon" /></div><p><T en="Quantitative analysis of shrimp hepatopancreas from images and video. In development." th="วิเคราะห์ตับและตับอ่อนกุ้ง (hepatopancreas) เชิงตัวเลขจากภาพและวิดีโอ อยู่ระหว่างพัฒนา" /></p></div>
+  </div><p class="footnote"><T en="No accuracy figures are published until tests on real farm data are complete." th="ยังไม่เผยแพร่ตัวเลขความแม่นยำจนกว่าการทดสอบกับข้อมูลฟาร์มจริงจะเสร็จสมบูรณ์" /></p></div></section>
+  <ContactCta />
+</Layout>

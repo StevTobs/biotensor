@@ -1,0 +1,20 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import ContactCta from '../../components/ContactCta.astro';
+import { productStatus, downloadsOpen } from '../../data/site';
+---
+<Layout title="Download Center" description="Download Vision Forge and Vision Runtime from BIOTENSOR AI FORGE. Installers will be available here after release.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Download Center</p><h1><T en="Installers are" th="ตัวติดตั้ง" /><br /><T en="on the way" th="กำลังจะมา" /></h1><p class="lead"><T en="Vision Forge and Vision Runtime have not been released yet. Downloads open here once licensing and installers are ready." th="Vision Forge และ Vision Runtime ยังไม่เปิดตัว การดาวน์โหลดจะเปิดที่หน้านี้เมื่อระบบสิทธิ์และตัวติดตั้งพร้อม" /></p></div></section>
+  <section class="section"><div class="container">
+    {!downloadsOpen && <div class="notice"><div><strong><T en="Downloads are closed" th="ยังไม่เปิดให้ดาวน์โหลด" /></strong><p><T en="There are no installers available yet. Please be careful with files offered elsewhere under our name." th="ขณะนี้ยังไม่มีตัวติดตั้งให้ดาวน์โหลด โปรดระวังไฟล์ที่อ้างชื่อเราจากแหล่งอื่น" /></p></div></div>}
+    <div class="editions" style="margin-top: 24px;">
+      <article class="edition"><div class="card-head"><h3>Vision Forge Lite</h3><StatusBadge status={productStatus.forgeLite} /></div><p class="muted"><T en="Free for 90 days. Registration and activation will be required." th="ใช้ฟรี 90 วัน ต้องลงทะเบียนและเปิดใช้งาน" /></p><button class="button button-outline" type="button" disabled aria-disabled="true"><T en="Not available yet" th="ยังไม่เปิดให้ดาวน์โหลด" /></button></article>
+      <article class="edition"><div class="card-head"><h3>Vision Forge Professional / Enterprise</h3><StatusBadge status={productStatus.forgePro} /></div><p class="muted"><T en="Commercial License through our sales team." th="Commercial License ผ่านฝ่ายขาย" /></p><a class="button button-outline" href="/contact/"><T en="Contact Sales" th="ติดต่อฝ่ายขาย" /></a></article>
+      <article class="edition"><div class="card-head"><h3>Vision Runtime</h3><StatusBadge status={productStatus.runtimeFree} /></div><p class="muted"><T en="Free and Pro editions." th="รุ่น Free และ Pro" /></p><button class="button button-outline" type="button" disabled aria-disabled="true"><T en="Not available yet" th="ยังไม่เปิดให้ดาวน์โหลด" /></button></article>
+    </div>
+    <p class="footnote"><T en="Hardware requirements and release notes will be published with each version." th="ข้อกำหนดฮาร์ดแวร์และ Release Notes จะเผยแพร่พร้อมแต่ละเวอร์ชัน" /></p>
+  </div></section>
+  <ContactCta />
+</Layout>

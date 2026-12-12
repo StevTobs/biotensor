@@ -1,0 +1,11 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import ContactCta from '../../components/ContactCta.astro';
+---
+<Layout title="Case Studies" description="Case studies from BIOTENSOR AI FORGE deployments. Published when results are verified and approved by customers.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Case Studies</p><div class="hero-badges"><StatusBadge status="coming-soon" /></div><h1><T en="Results first," th="ผลลัพธ์ต้องมาก่อน" /><br /><T en="stories second" th="แล้วค่อยเล่าเรื่อง" /></h1><p class="lead"><T en="We publish a case study only when the results are verified and the customer has approved it." th="เราเผยแพร่กรณีศึกษาเมื่อผลลัพธ์ผ่านการตรวจสอบและได้รับอนุญาตจากลูกค้าแล้วเท่านั้น" /></p></div></section>
+  <section class="section"><div class="container"><div class="notice"><div><strong><T en="No case studies published yet" th="ยังไม่มีกรณีศึกษาที่เผยแพร่" /></strong><p><T en="Pilot projects are in progress, including TGTS with farms. Case studies will appear here when they are ready." th="โครงการนำร่องกำลังดำเนินการ รวมถึง TGTS กับฟาร์ม กรณีศึกษาจะแสดงที่หน้านี้เมื่อพร้อม" /></p><a class="card-link" href="/products/tgts/"><T en="Read about TGTS" th="อ่านเกี่ยวกับ TGTS" /> <span aria-hidden="true">↗</span></a></div></div></div></section>
+  <ContactCta />
+</Layout>

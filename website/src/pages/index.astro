@@ -1,0 +1,31 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+<Layout title="Computer Vision for the real world" description="BIOTENSOR AI FORGE helps teams prepare data, train models, and deploy Computer Vision in one workflow.">
+  <section class="hero">
+    <div class="container hero-grid">
+      <div>
+        <h1><span class="hero-title-light" data-i18n data-en="Build computer vision models" data-th="สร้าง AI วิเคราะห์ภาพ">Build computer vision models</span> <span class="hero-title-mint" data-i18n data-en="for real-world use" data-th="พร้อมใช้หน้างาน">for real-world use</span></h1>
+        <p class="lead" data-i18n data-en="Prepare data, train models, and put them to work in one workflow." data-th="เตรียมข้อมูล ฝึกโมเดล และนำไปใช้งานในเวิร์กโฟลว์เดียว">Prepare data, train models, and put them to work in one workflow.</p>
+        <div class="hero-actions"><a class="button button-primary" href="/products/"><span data-i18n data-en="Explore products" data-th="ดูผลิตภัณฑ์">Explore products</span> <span>↗</span></a><a class="button button-outline" href="#workflow"><span data-i18n data-en="See the workflow" data-th="ดูเวิร์กโฟลว์">See the workflow</span></a></div>
+      </div>
+      <div class="hero-visual">
+        <div class="inspection-card" aria-label="Vision Forge Input and Mask illustration">
+          <img class="inspection-art" src="/images/vision-forge-input-mask.png" alt="Illustration showing the input part on the left and segmentation mask on the right" />
+          <div class="inspection-labels">
+            <div class="inspection-label"><strong>INPUT</strong><span data-i18n data-en="Original part image" data-th="ภาพชิ้นงานต้นฉบับ">Original part image</span></div>
+            <div class="inspection-label mask-label"><strong>MASK</strong><span data-i18n data-en="Area identified by the model" data-th="พื้นที่ที่โมเดลระบุ">Area identified by the model</span></div>
+          </div>
+        </div>
+        <div class="visual-caption"><span data-i18n data-en="Illustration of a Segmentation workflow" data-th="ภาพประกอบการทำงานของ Segmentation">Illustration of a Segmentation workflow</span></div>
+      </div>
+    </div>
+  </section>
+  <section class="section" id="workflow">
+    <div class="container">
+      <div class="section-heading"><p class="eyebrow">Vision Forge workflow</p><h2><span data-i18n data-en="From image" data-th="จากภาพแรก">From image</span><br /><span data-i18n data-en="to a deployable model" data-th="สู่โมเดลที่ใช้งานได้">to a deployable model</span></h2><p class="muted" data-i18n data-en="Keep every step visible and verifiable, from your first dataset to a model package ready for Runtime." data-th="จัดการ workflow Computer Vision ให้ทีมเห็นความคืบหน้าและตรวจสอบผลลัพธ์ได้ในทุกขั้นตอน">Keep every step visible and verifiable, from your first dataset to a model package ready for Runtime.</p></div>
+      <div class="process"><article><span class="number">01 / LABEL</span><h3 data-i18n data-en="Prepare and label data" data-th="เตรียมและติดป้ายข้อมูล">Prepare and label data</h3><p class="muted" data-i18n data-en="Organize images and define what the model needs to learn." data-th="จัดระเบียบภาพและกำหนดสิ่งที่โมเดลต้องเรียนรู้">Organize images and define what the model needs to learn.</p></article><article><span class="number">02 / TRAIN</span><h3 data-i18n data-en="Train and evaluate" data-th="ฝึกและประเมิน">Train and evaluate</h3><p class="muted" data-i18n data-en="Train Classification, Detection, or Segmentation models and review the results." data-th="ฝึกโมเดล Classification, Detection หรือ Segmentation แล้วตรวจสอบผล">Train Classification, Detection, or Segmentation models and review the results.</p></article><article><span class="number">03 / DEPLOY</span><h3 data-i18n data-en="Export for deployment" data-th="ส่งออกไปใช้งาน">Export for deployment</h3><p class="muted" data-i18n data-en="Create a Model Package with everything Runtime needs to run." data-th="สร้าง Model Package ที่มีข้อมูลที่ Runtime ต้องใช้ครบถ้วน">Create a Model Package with everything Runtime needs to run.</p></article></div>
+    </div>
+  </section>
+  <section class="section dark-section"><div class="container"><div class="section-heading"><p class="eyebrow">Products</p><h2><span data-i18n data-en="Tools for work" data-th="เครื่องมือสำหรับ">Tools for work</span><br /><span data-i18n data-en="you can prove" data-th="งานที่ต้องพิสูจน์ได้">you can prove</span></h2></div><div class="cards"><a class="card" href="/products/vision-forge/"><div class="card-icon">◉</div><h3>Vision Forge</h3><p data-i18n data-en="Prepare data, train, evaluate, and export Classification, Detection, and Segmentation models." data-th="พื้นที่ทำงานสำหรับเตรียมข้อมูล ฝึก ประเมิน และส่งออกโมเดล Classification, Detection และ Segmentation">Prepare data, train, evaluate, and export Classification, Detection, and Segmentation models.</p><span class="card-link"><span data-i18n data-en="View details" data-th="ดูรายละเอียด">View details</span> <span>↗</span></span></a><a class="card" href="/products/tgts/"><div class="card-icon">⌁</div><h3>TGTS</h3><p data-i18n data-en="Track red tilapia growth from images with evidence and trends for every measurement round." data-th="ระบบติดตามการเติบโตของปลาทับทิมจากภาพ พร้อมหลักฐานและข้อมูลแนวโน้มในแต่ละรอบวัด">Track red tilapia growth from images with evidence and trends for every measurement round.</p><span class="card-link"><span data-i18n data-en="View details" data-th="ดูรายละเอียด">View details</span> <span>↗</span></span></a></div></div></section>
+</Layout>

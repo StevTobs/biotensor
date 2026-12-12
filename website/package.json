@@ -1,0 +1,17 @@
+{
+  "name": "biotensor-ai-forge-website",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/check": "latest",
+    "@fontsource/ibm-plex-sans-thai": "^5.3.1",
+    "astro": "latest",
+    "typescript": "latest"
+  }
+}

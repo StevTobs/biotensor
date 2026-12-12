@@ -1,0 +1,81 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+const pathname = Astro.url.pathname;
+const navItems = [
+  { href: '/products/', label: 'ผลิตภัณฑ์' },
+  { href: '/#workflow', label: 'การทำงาน' }
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/brand/biotensor-ai-forge-mark.svg" />
+    <title>{title} · BIOTENSOR AI FORGE</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container nav-wrap">
+        <a class="brand" href="/" aria-label="BIOTENSOR AI FORGE หน้าแรก">
+          <span class="brand-logo-wrap"><img src="/brand/biotensor-ai-forge-horizontal-dark.png" alt="BIOTENSOR AI FORGE" /></span>
+        </a>
+        <nav aria-label="Main navigation">
+          {navItems.map((item) => (
+            <a class:list={{ active: pathname === item.href }} href={item.href}><span data-i18n data-en={item.href === '/products/' ? 'Products' : 'How it works'} data-th={item.href === '/products/' ? 'ผลิตภัณฑ์' : 'การทำงาน'}>{item.href === '/products/' ? 'Products' : 'How it works'}</span></a>
+          ))}
+        </nav>
+        <div class="nav-actions">
+          <button class="language-toggle" id="language-toggle" type="button" aria-label="Switch language">ไทย</button>
+          <a class="button button-small button-primary" href="/products/"><span data-i18n data-en="Explore products" data-th="ดูผลิตภัณฑ์">Explore products</span> <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </header>
+    <main>
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="container footer-grid">
+        <div>
+          <p class="eyebrow">BIOTENSOR AI FORGE</p>
+          <p class="footer-note" data-i18n data-en="Computer Vision tools for teams that build, validate, and deploy models in the real world." data-th="เครื่องมือ Computer Vision สำหรับทีมที่ต้องการสร้าง ตรวจสอบ และนำโมเดลไปใช้งานจริง">Computer Vision tools for teams that build, validate, and deploy models in the real world.</p>
+        </div>
+        <div class="footer-links">
+          <a href="/products/vision-forge/">Vision Forge</a>
+          <a href="/products/tgts/">TGTS</a>
+        </div>
+      </div>
+      <div class="container footer-bottom"><span>© 2026 BIOTENSOR</span><span data-i18n data-en="First release · Product information is evolving" data-th="เว็บไซต์รุ่นแรก · ข้อมูลผลิตภัณฑ์อยู่ระหว่างการพัฒนา">First release · Product information is evolving</span></div>
+    </footer>
+    <script is:inline>
+      const languageKey = 'biotensor-language';
+      const applyLanguage = (language) => {
+        document.documentElement.lang = language;
+        document.documentElement.classList.toggle('lang-th', language === 'th');
+        document.querySelectorAll('[data-i18n]').forEach((element) => {
+          element.textContent = element.dataset[language];
+        });
+        const toggle = document.querySelector('#language-toggle');
+        if (toggle) {
+          toggle.textContent = language === 'en' ? 'ไทย' : 'English';
+          toggle.setAttribute('aria-label', language === 'en' ? 'Switch to Thai' : 'Switch to English');
+        }
+      };
+      const storedLanguage = localStorage.getItem(languageKey) || 'en';
+      applyLanguage(storedLanguage);
+      document.querySelector('#language-toggle')?.addEventListener('click', () => {
+        const nextLanguage = document.documentElement.lang === 'en' ? 'th' : 'en';
+        localStorage.setItem(languageKey, nextLanguage);
+        applyLanguage(nextLanguage);
+      });
+    </script>
+  </body>
+</html>

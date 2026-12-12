@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+  <title id="title">Vision Forge inspection illustration</title>
+  <desc id="desc">Illustrative inspection camera and input mask comparison</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101d31"/><stop offset="1" stop-color="#070e19"/></linearGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b9c5d4"/><stop offset="1" stop-color="#50627a"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>
+  <rect width="1200" height="720" rx="28" fill="url(#bg)"/>
+  <path d="M78 574h1044" stroke="#243650" stroke-width="2"/>
+  <g opacity=".82">
+    <rect x="95" y="112" width="230" height="150" rx="20" fill="#15253b" stroke="#315079"/>
+    <path d="M130 217h160M147 165h126M211 139v97" stroke="#4c83ff" stroke-width="3" opacity=".55"/>
+    <circle cx="211" cy="188" r="38" fill="#070e19" stroke="#39e6b0" stroke-width="5"/>
+    <circle cx="211" cy="188" r="16" fill="#4c83ff" opacity=".75"/>
+  </g>
+  <g transform="translate(392 164)">
+    <rect x="0" y="78" width="420" height="235" rx="28" fill="url(#metal)"/>
+    <rect x="35" y="110" width="180" height="138" rx="15" fill="#25364e"/>
+    <circle cx="125" cy="179" r="57" fill="#070e19" stroke="#39e6b0" stroke-width="8"/>
+    <circle cx="125" cy="179" r="26" fill="#4c83ff" opacity=".8"/>
+    <path d="M250 135h115M250 164h75M250 193h95" stroke="#314665" stroke-width="10" stroke-linecap="round"/>
+    <rect x="126" y="0" width="168" height="88" rx="18" fill="#50627a"/>
+    <rect x="165" y="-22" width="90" height="28" rx="12" fill="#39e6b0"/>
+  </g>
+  <g transform="translate(852 112)">
+    <rect width="262" height="190" rx="18" fill="#13243b" stroke="#29476e"/>
+    <path d="M42 110c18-68 158-82 181-7-22 64-157 71-181 7Z" fill="#4c83ff" opacity=".82"/>
+    <circle cx="173" cy="99" r="15" fill="#39e6b0"/>
+    <path d="M42 110c18-68 158-82 181-7" fill="none" stroke="#b8ceff" stroke-width="3" stroke-dasharray="8 8"/>
+  </g>
+  <g transform="translate(852 342)">
+    <rect width="262" height="190" rx="18" fill="#091321" stroke="#29476e"/>
+    <path d="M42 110c18-68 158-82 181-7-22 64-157 71-181 7Z" fill="#4c83ff"/>
+    <path d="M42 110c18-68 158-82 181-7-22 64-157 71-181 7Z" fill="none" stroke="#39e6b0" stroke-width="4"/>
+  </g>
+  <circle cx="1128" cy="604" r="52" fill="#39e6b0" opacity=".12" filter="url(#glow)"/>
+</svg>

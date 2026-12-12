@@ -26,6 +26,7 @@
 - **Checklist V5 (`approvedInRepo`):** ทดสอบด้วย Node.js + DOM stub — `BT-01.01.12` ตรงกับงาน "สรุป Feature Matrix ของ Lite / Professional / Enterprise", ติ๊กครั้งแรกครั้งเดียว, ผู้ใช้เอาติ๊กออกแล้วไม่ถูกติ๊กซ้ำ, ข้อมูล localStorage เสียไม่ทำให้หน้าพัง; `node --check` สคริปต์ทั้งหน้าผ่าน
 - **Security:** ไม่พบรหัสผ่าน / token / IP / ราคาใน diff
 - **ยังไม่ได้ทดสอบ:** เปิดหน้า Checklist ในเบราว์เซอร์จริง
+- **ตรวจรับ:** เจ้าของโครงการอนุมัติ BT-01.01.12 เป็น Completed เมื่อ 2026-12-13
 - **ข้อสังเกต:** ข้อความ commit `b4fd7f8` ไม่ใช่รูปแบบ Conventional Commits (ไม่แก้ เพราะห้าม rewrite history)
 
 ## ประวัติ

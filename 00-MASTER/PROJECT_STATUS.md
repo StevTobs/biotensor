@@ -34,7 +34,7 @@
 - **ไฟล์:** `COMMERCIAL_LICENSE_AGREEMENT.md` (ใหม่) — ร่างโครงสร้างสัญญา 15 ข้อ แยกขอบเขตจาก EULA (BT-02.01.18)
 - **ตรวจแล้ว:** ไม่มีราคา, ตารางถูกรูปแบบ, ลิงก์ไป `FEATURE_MATRIX.md` ถูกต้อง, เงื่อนไขสิทธิ์และการเป็นเจ้าของตรงกับ Feature Matrix / Portfolio / Checklist (Opt-in Telemetry, ไม่ส่ง Dataset ขึ้น Cloud)
 - **ข้อจำกัด:** ยังไม่ผ่านการตรวจของนักกฎหมาย, รอ D-03–D-07, ชื่อนิติบุคคล และผล BT-01.01.14
-- **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+- **ตรวจรับ:** เจ้าของโครงการอนุมัติ 2026-12-13
 
 ### BT-01.01.14 AI License Review — 2026-12-13
 
@@ -55,7 +55,7 @@
 - **ตรวจแล้ว (ในเครื่อง):** `validate_contracts.py` 37 รายการผ่าน (รวม 10 กรณีข้อมูลผิดที่ต้องถูกปฏิเสธ) · SQLite schema + 11 constraint tests ผ่าน · `astro check` 0 error + `npm run build` ผ่าน · ลิงก์ Markdown 83 ลิงก์ไม่เสีย · ไม่มีราคา / secret pattern ใน history
 - **ยังไม่ได้ทดสอบ:** PostgreSQL schema (Docker daemon ไม่ได้เปิด, ทดสอบใน CI job `license-db-schema`) · GitHub Actions ยังไม่เคยรัน (ยังไม่ได้ push)
 - **การตัดสินใจที่ต้องอนุมัติ:** Tech Stack T-01–T-05 (Electron + React, Python + FastAPI + PostgreSQL, Caddy, uv, Windows-first)
-- **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+- **ตรวจรับ:** เจ้าของโครงการอนุมัติ 2026-12-13
 
 ## ประวัติ
 

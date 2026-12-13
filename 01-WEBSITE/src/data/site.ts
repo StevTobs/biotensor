@@ -23,10 +23,20 @@ export const productStatus = {
 // BT-03.01.51: the Download Center asks the License Server (GET /v1/releases) what can be downloaded.
 // No installer is listed until a real release exists; the page never shows invented files or versions.
 
+// Feature switches decided at build time.
+// contactFields: phone (required) + LINE ID (optional) on sign-up, shown and editable on the account page,
+// and listed in the Privacy Policy. Needs License Server API 0.4.0 in production first: an older server
+// rejects unknown sign-up fields (400) and nobody could sign up. Turn on only after BT-03 confirms 0.4.0 is
+// live, then ask the owner to set BT_LICENSE_REGISTER_REQUIRE_PHONE=true (02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md).
+export const features = { contactFields: true };
+
 // Version of the Terms of Service / EULA / Privacy Policy the user accepts at sign-up (sent as
 // accept_terms_version, max 40 characters). Change it whenever the legal text changes.
 // '-review' = full text in use while it waits for legal review (BT-02.01.16-18).
-export const termsVersion = '2026-12-13-review-4';
+// The Privacy Policy text differs with contactFields, so each state has its own version.
+export const termsVersion = features.contactFields
+  ? '2026-12-13-review-6'
+  : '2026-12-13-review-5';
 
 // Legal pages (BT-02.01.16-18). entity: registered name + address of the provider; null until the owner
 // gives it (never invent it). privacyEmail: confirmed by the owner 2026-12-13.

@@ -67,7 +67,7 @@ def test_admin_sets_expires_at_on_started_trial(api):
     _, auth, lic, _ = _started_trial(api)
     started = iso(_mine(api, auth)["starts_at"])
     csrf = api.admin_login("bt_admin")
-    r = _patch(api, csrf, lic["license_id"], expires_at=(started + timedelta(days=60)).isoformat())
+    r = _patch(api, csrf, lic["license_id"], expires_at=(started + timedelta(days=60)).isoformat(), reason="sample")
     assert r.status_code == 200 and r.json()["trial_days"] == 60
 
 
@@ -197,3 +197,22 @@ def test_migration_keeps_90_days_for_trials_issued_before_the_change(tmp_path):
     assert sorted(map(tuple, rows), key=str) == sorted([("trial", 1, 90), ("trial", 0, None), ("annual", 0, None)], key=str)
     migrate.downgrade(url, "0005")
     eng.dispose()
+
+
+@pytest.mark.parametrize(("days", "reason", "status"), [(30, None, 200), (31, None, 400), (31, "  ", 400),
+                                                       (31, "sample long pilot", 200), (90, "sample", 200)])
+def test_over_30_days_needs_a_reason(api, days, reason, status):
+    _, _, lic, _ = _started_trial(api)
+    csrf = api.admin_login("bt_admin")
+    body = {"trial_days": days} | ({"reason": reason} if reason is not None else {})
+    r = _patch(api, csrf, lic["license_id"], **body)
+    assert r.status_code == status, r.text
+    if status == 400:
+        assert "reason" in r.json()["detail"]
+
+
+def test_expires_at_over_30_days_needs_a_reason(api):
+    _, auth, lic, _ = _started_trial(api)
+    started = iso(_mine(api, auth)["starts_at"])
+    csrf = api.admin_login("bt_admin")
+    assert _patch(api, csrf, lic["license_id"], expires_at=(started + timedelta(days=31)).isoformat()).status_code == 400

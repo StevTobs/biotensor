@@ -7,8 +7,9 @@
 //   PROD_SMOKE=1 node tests/production-api.smoke.mjs      (run `npm run build` first)
 //   PW_BROWSER_PATH=<chromium>                              optional
 //
-// Sample data only: addresses are @example.com and no account can be created while SMTP
-// has no key (503 BT-LIC-5504). About 5 API requests in total; nothing is stored on the server.
+// Sample data only (@example.com). The sign-up form is not submitted (it would send a real email).
+// The forgot-password request uses an address with no account, so no email is sent. About 5 API
+// requests in total; nothing is stored on the server.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
@@ -102,24 +103,23 @@ try {
   await page.locator('#signed-out').waitFor();
   ok('account page: no session → sign-in panel');
 
-  // 4) Register while SMTP has no key → 503 BT-LIC-5504 + Retry-After wait, button locked
+  // 4) Sign-up form (not submitted: SMTP is live, a real email would be sent; the 5504 path is
+  //    covered by tests/account.e2e.mjs with a local License Server)
   await page.goto(`${base}/account/register/`);
-  await page.fill('#register-name', 'ตัวอย่าง (smoke test)');
-  await page.fill('#register-email', `bt02-smoke-${stamp}@example.com`);
-  await page.fill('#register-password', 'Sample-Only-12345');
-  await page.fill('#register-password2', 'Sample-Only-12345');
-  await page.check('#register-terms');
-  await page.click('#register-form button[type=submit]');
-  await page.locator('#register-message[data-tone]').waitFor();
-  const reg = await text('#register-message');
-  assert.match(reg, /ระบบส่งอีเมลขัดข้อง/, `register showed: ${reg}`);
-  assert.match(reg, /ลองใหม่ใน \d+ (วินาที|นาที)/, 'Retry-After shown');
-  assert.equal(
-    await page.locator('#register-form button[type=submit]').isDisabled(),
-    true,
-    'button waits for Retry-After',
+  assert.match(
+    (await page.getAttribute('#register-form', 'data-terms-version')) ?? '',
+    /^[\w.-]{1,40}$/,
+    'terms version fits the API limit',
   );
-  ok(`register: 503 BT-LIC-5504 → "${reg.trim()}" and button locked`);
+  assert.equal(
+    await page.locator('#register-form button[type=submit]').isEnabled(),
+    true,
+  );
+  assert.equal(
+    await page.locator('#register-form a[href="/legal/privacy/"]').count(),
+    1,
+  );
+  ok('sign-up form: terms version set, legal links present (not submitted)');
 
   // 5) Forgot password with an unknown sample address → same neutral answer (202)
   await page.goto(`${base}/account/forgot/`);

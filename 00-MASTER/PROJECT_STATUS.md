@@ -85,6 +85,15 @@
 - **การตัดสินใจที่ต้องอนุมัติ:** D-02, D-03, D-04, D-05, D-09, D-10, D-11, D-12, C-1…C-5 (`02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md`)
 - **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
 
+### BT-02 เชื่อมเว็บกับ License Server (BT-02.01.11–13, 21 · BT-03.01.50–51 ฝั่งเว็บ) — 2026-12-13
+
+- **Branch:** `bt-02.01-website-completion` (merge `origin/main` b579e42 แล้ว) · รายละเอียด `01-WEBSITE/docs/BT-02.01-ACCOUNT-INTEGRATION.md`
+- **หน้า:** สมัคร, เข้าสู่ระบบ/ออก, ลืมรหัสผ่าน, `/account/verify/`, `/account/reset/`, หน้าบัญชี (License + ทดลองใช้ Lite), Download Center อ่าน releases จาก API
+- **ตรวจแล้ว:** check 0 error · build 25 หน้า · lint · verify · Playwright static 288 กรณี + axe 48 ครั้ง 0 ปัญหา · e2e กับ License Server จริงในเครื่อง (gateway-localtest + Mailpit) 21/21 ผ่าน รวม SMTP ล่ม, License Server ล่ม, เน็ตหลุด, 429, CSRF
+- **ยังไม่ได้ทดสอบ:** production (ยังไม่ deploy: รอ HTTPS + SMTP), ดาวน์โหลดไฟล์จริง (ยังไม่มี release), ปลดเครื่อง, 1408, License หมดอายุบนหน้าเว็บ
+- **ต้องตัดสินใจ:** `accept_terms_version` (ตอนนี้ `draft-2026-12-13`), ลำดับ deploy เว็บกับ API, ลิงก์เข้าสู่ระบบใน header, ปุ่มปลดเครื่อง · แจ้ง BT-03: ไม่มี endpoint ส่งลิงก์ยืนยันใหม่
+- **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
+
 ## ประวัติ
 
 - **2026-12-13** — จัดโครงสร้างโฟลเดอร์ตาม Roadmap (BT-01–BT-11), เริ่มใช้ Git, ย้ายไฟล์ข้อมูลลับออกจาก workspace

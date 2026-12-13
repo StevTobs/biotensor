@@ -1,0 +1,89 @@
+---
+// Forgot password (BT-03.01.50). POST /v1/accounts/password-reset always answers 202.
+import Layout from '../../../layouts/Layout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import T from '../../../components/T.astro';
+import '../../../styles/pages.css';
+import '../../../styles/account.css';
+---
+
+<Layout
+  title="Forgot password"
+  description="Request a link to reset your BIOTENSOR account password."
+  noindex
+>
+  <PageHero
+    eyebrow="Account"
+    title={{ en: 'Forgot password', th: 'ลืมรหัสผ่าน' }}
+    lead={{
+      en: 'Enter your email and we will send a link to set a new password.',
+      th: 'กรอกอีเมลของคุณ แล้วเราจะส่งลิงก์สำหรับตั้งรหัสผ่านใหม่ให้',
+    }}
+  />
+  <section class="section">
+    <div class="container">
+      <div class="account-panel">
+        <div class="message" id="forgot-message" hidden aria-live="polite">
+        </div>
+        <form id="forgot-form" class="form" novalidate>
+          <div class="field">
+            <label for="forgot-email"><T en="Email" th="อีเมล" /></label>
+            <input
+              id="forgot-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="254"
+              required
+            />
+          </div>
+          <button class="button button-primary" type="submit"
+            ><T en="Send reset link" th="ส่งลิงก์รีเซ็ตรหัสผ่าน" /></button
+          >
+        </form>
+        <p class="form-links">
+          <a href="/account/login/"
+            ><T en="Back to sign in" th="กลับไปหน้าเข้าสู่ระบบ" /></a
+          >
+        </p>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import {
+    api,
+    errorText,
+    showMessage,
+    whileBusy,
+  } from '../../../scripts/license-api';
+
+  const form = document.querySelector<HTMLFormElement>('#forgot-form')!;
+  const message = document.querySelector('#forgot-message');
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const email = String(new FormData(form).get('email') ?? '').trim();
+    whileBusy(form, async () => {
+      showMessage(message, null);
+      const result = await api('/accounts/password-reset', {
+        method: 'POST',
+        body: { email },
+      });
+      if (result.ok) {
+        showMessage(
+          message,
+          {
+            en: 'Please check your email. If an account uses this address, we have sent a reset link. The link works for 30 minutes.',
+            th: 'โปรดตรวจอีเมล หากอีเมลนี้มีบัญชีอยู่ เราได้ส่งลิงก์รีเซ็ตรหัสผ่านไปแล้ว ลิงก์ใช้ได้ภายใน 30 นาที',
+          },
+          'success',
+        );
+        return;
+      }
+      showMessage(message, errorText(result, 'forgot'), 'error');
+    }).catch(() => undefined);
+  });
+</script>

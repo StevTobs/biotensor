@@ -1,5 +1,6 @@
 // Static checks on the built site (dist/). Run after `npm run build`: npm run verify
-// Checks: internal links resolve, every i18n element has EN + TH, no prices, legal drafts are noindex,
+// Checks: internal links resolve, every i18n element has EN + TH, no prices, legal drafts and account pages are noindex,
+// token pages send no Referer,
 // downloads stay closed (BT-02.01.32), every page has title + description.
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -56,10 +57,19 @@ for (const file of html) {
   if (!/<meta name="description" content="[^"]+"/.test(s))
     errors.push(`${page}: missing meta description`);
   const noindex = s.includes('<meta name="robots" content="noindex"');
-  if ((page.startsWith('/legal/') || page === '/404.html') && !noindex)
-    errors.push(`${page}: draft/404 page must be noindex`);
-  if (!page.startsWith('/legal/') && page !== '/404.html' && noindex)
-    errors.push(`${page}: unexpected noindex`);
+  const mustNoindex =
+    page.startsWith('/legal/') ||
+    page.startsWith('/account/') ||
+    page === '/404.html';
+  if (mustNoindex && !noindex)
+    errors.push(`${page}: draft/account/404 page must be noindex`);
+  if (!mustNoindex && noindex) errors.push(`${page}: unexpected noindex`);
+  // Pages that receive one-time tokens in ?token= must not leak them in Referer (BT-03.01.50).
+  if (
+    /^\/account\/(verify|reset)\//.test(page) &&
+    !s.includes('<meta name="referrer" content="no-referrer"')
+  )
+    errors.push(`${page}: token page must set referrer no-referrer`);
   if (/href="[^"]+\.(exe|msi|dmg|zip|deb|appimage)"/i.test(s))
     errors.push(`${page}: download link present while downloads are closed`);
 }

@@ -1,9 +1,13 @@
 ---
+// Download Center (BT-02.01.13 · BT-03.01.51). Releases come from the License Server (GET /v1/releases).
+// No installer, link or version is ever invented here: an empty list means "not available yet".
+// A download asks for a one-time link (POST /v1/downloads, valid 10 minutes) for a signed-in, verified user.
 import Layout from '../../layouts/Layout.astro';
 import T from '../../components/T.astro';
 import StatusBadge from '../../components/StatusBadge.astro';
 import ContactCta from '../../components/ContactCta.astro';
-import { productStatus, downloadsOpen } from '../../data/site';
+import { productStatus } from '../../data/site';
+import '../../styles/account.css';
 ---
 
 <Layout
@@ -19,33 +23,41 @@ import { productStatus, downloadsOpen } from '../../data/site';
         />
       </h1><p class="lead">
         <T
-          en="Vision Forge and Vision Runtime have not been released yet. Downloads open here once licensing and installers are ready."
-          th="Vision Forge และ Vision Runtime ยังไม่เปิดตัว การดาวน์โหลดจะเปิดที่หน้านี้เมื่อระบบสิทธิ์และตัวติดตั้งพร้อม"
+          en="Vision Forge and Vision Runtime have not been released yet. Downloads open here once installers are ready. A verified BIOTENSOR account is required to download."
+          th="Vision Forge และ Vision Runtime ยังไม่เปิดตัว การดาวน์โหลดจะเปิดที่หน้านี้เมื่อตัวติดตั้งพร้อม ต้องมีบัญชี BIOTENSOR ที่ยืนยันอีเมลแล้วจึงดาวน์โหลดได้"
         />
       </p>
     </div>
   </section>
   <section class="section">
     <div class="container">
-      {
-        !downloadsOpen && (
-          <div class="notice">
-            <div>
-              <>
-                <strong>
-                  <T en="Downloads are closed" th="ยังไม่เปิดให้ดาวน์โหลด" />
-                </strong>
-                <p>
-                  <T
-                    en="There are no installers available yet. Please be careful with files offered elsewhere under our name."
-                    th="ขณะนี้ยังไม่มีตัวติดตั้งให้ดาวน์โหลด โปรดระวังไฟล์ที่อ้างชื่อเราจากแหล่งอื่น"
-                  />
-                </p>
-              </>
-            </div>
+      <div id="downloads" aria-live="polite">
+        <div class="notice" id="downloads-closed">
+          <div>
+            <strong>
+              <T en="Downloads are not open yet" th="ยังไม่เปิดให้ดาวน์โหลด" />
+            </strong>
+            <p>
+              <T
+                en="There are no installers available yet. Please be careful with files offered elsewhere under our name."
+                th="ขณะนี้ยังไม่มีตัวติดตั้งให้ดาวน์โหลด โปรดระวังไฟล์ที่อ้างชื่อเราจากแหล่งอื่น"
+              />
+            </p>
           </div>
-        )
-      }
+        </div>
+        <div class="account-panel wide" id="downloads-open" hidden>
+          <h2><T en="Available downloads" th="ดาวน์โหลดได้" /></h2>
+          <p class="muted">
+            <T
+              en="Each download link works once and expires after 10 minutes."
+              th="ลิงก์ดาวน์โหลดใช้ได้ครั้งเดียว และหมดอายุใน 10 นาที"
+            />
+          </p>
+          <ul class="release-list" id="release-list"></ul>
+        </div>
+        <div class="message" id="downloads-message" hidden></div>
+        <div class="message-actions" id="downloads-actions"></div>
+      </div>
       <div class="editions" style="margin-top: 24px;">
         <article class="edition">
           <div class="card-head">
@@ -57,12 +69,8 @@ import { productStatus, downloadsOpen } from '../../data/site';
               en="Free for 90 days. Registration and activation will be required."
               th="ใช้ฟรี 90 วัน ต้องลงทะเบียนและเปิดใช้งาน"
             />
-          </p><button
-            class="button button-outline"
-            type="button"
-            disabled
-            aria-disabled="true"
-            ><T en="Not available yet" th="ยังไม่เปิดให้ดาวน์โหลด" /></button
+          </p><a class="button button-outline" href="/account/"
+            ><T en="Account and trial" th="บัญชีและสิทธิ์ทดลองใช้" /></a
           >
         </article>
         <article class="edition">
@@ -86,13 +94,7 @@ import { productStatus, downloadsOpen } from '../../data/site';
             />
           </div><p class="muted">
             <T en="Free and Pro editions." th="รุ่น Free และ Pro" />
-          </p><button
-            class="button button-outline"
-            type="button"
-            disabled
-            aria-disabled="true"
-            ><T en="Not available yet" th="ยังไม่เปิดให้ดาวน์โหลด" /></button
-          >
+          </p>
         </article>
       </div>
       <p class="footnote">
@@ -105,3 +107,132 @@ import { productStatus, downloadsOpen } from '../../data/site';
   </section>
   <ContactCta />
 </Layout>
+
+<script>
+  import {
+    api,
+    buttonBusy,
+    el,
+    errorText,
+    showMessage,
+    type ApiError,
+    type Release,
+  } from '../../scripts/license-api';
+
+  const $ = (s: string) => document.querySelector<HTMLElement>(s)!;
+  const message = $('#downloads-message');
+  const actions = $('#downloads-actions');
+  const productName: Record<string, string> = {
+    'vision-forge': 'Vision Forge',
+    'vision-runtime': 'Vision Runtime',
+  };
+
+  function link(
+    href: string,
+    text: { en: string; th: string },
+    primary = false,
+  ) {
+    const a = el(
+      'a',
+      text,
+      `button ${primary ? 'button-primary' : 'button-outline'}`,
+    );
+    a.href = href;
+    return a;
+  }
+
+  function showDownloadError(error: ApiError) {
+    showMessage(message, errorText(error, 'download'), 'error');
+    if (error.code === 'BT-LIC-1401') {
+      actions.replaceChildren(
+        link(
+          '/account/login/?next=/download/',
+          { en: 'Sign in', th: 'เข้าสู่ระบบ' },
+          true,
+        ),
+        link('/account/register/', {
+          en: 'Create an account',
+          th: 'สมัครสมาชิก',
+        }),
+      );
+    } else {
+      actions.replaceChildren();
+    }
+  }
+
+  function renderReleases(releases: Release[]) {
+    $('#downloads-closed').hidden = releases.length > 0;
+    $('#downloads-open').hidden = releases.length === 0;
+    $('#release-list').replaceChildren(
+      ...releases.map((release) => {
+        const item = el('li', undefined, 'release-item');
+        const title = el('h3');
+        title.textContent = `${productName[release.product] ?? release.product} ${release.version}`;
+        const meta = el('p', undefined, 'license-meta');
+        if (release.released_at) {
+          const date = el('span');
+          date.textContent = release.released_at;
+          meta.append(date);
+        }
+        if (release.platforms?.length) {
+          const platforms = el('span');
+          platforms.textContent = release.platforms.join(', ');
+          meta.append(platforms);
+        }
+        const button = el(
+          'button',
+          { en: 'Download', th: 'ดาวน์โหลด' },
+          'button button-primary',
+        );
+        button.type = 'button';
+        button.addEventListener('click', () =>
+          buttonBusy(button, async () => {
+            showMessage(message, null);
+            actions.replaceChildren();
+            const result = await api<{ url: string; expires_at: string }>(
+              '/downloads',
+              {
+                method: 'POST',
+                body: { product: release.product, version: release.version },
+              },
+            );
+            if (result.ok && result.data?.url) {
+              // One-time link, valid 10 minutes: open it now, never store it.
+              location.assign(result.data.url);
+              return;
+            }
+            if (!result.ok) showDownloadError(result);
+          }).catch(() => undefined),
+        );
+        const row = el('div', undefined, 'account-actions');
+        row.append(button);
+        item.append(title, meta, row);
+        return item;
+      }),
+    );
+  }
+
+  async function loadReleases() {
+    actions.replaceChildren();
+    showMessage(message, null);
+    const result = await api<{ releases: Release[] }>('/releases');
+    if (result.ok) {
+      renderReleases(result.data?.releases ?? []);
+      return;
+    }
+    renderReleases([]);
+    // No API behind this site yet: the static "not open yet" notice already says everything.
+    if (result.code === 'NOT_DEPLOYED') return;
+    showMessage(message, errorText(result, 'download'), 'error');
+    const retry = el(
+      'button',
+      { en: 'Try again', th: 'ลองใหม่' },
+      'button button-outline',
+    );
+    retry.type = 'button';
+    retry.addEventListener('click', () => loadReleases());
+    actions.replaceChildren(retry);
+  }
+
+  loadReleases();
+</script>

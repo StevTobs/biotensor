@@ -20,8 +20,12 @@ export const productStatus = {
   tgts: 'coming-soon',
 } as const satisfies Record<string, Status>;
 
-// BT-02.01.32: keep downloads and activation closed until License Manager (BT-03) is ready.
-export const downloadsOpen = false;
+// BT-03.01.51: the Download Center asks the License Server (GET /v1/releases) what can be downloaded.
+// No installer is listed until a real release exists; the page never shows invented files or versions.
+
+// Version of the Terms of Service / EULA / Privacy Policy the user accepts at sign-up (sent as
+// accept_terms_version). The legal pages are still drafts: change this when the approved text is published.
+export const termsVersion = 'draft-2026-12-13';
 
 // Contact channels: leave empty until confirmed by the business owner. Empty values are not rendered.
 export const contact: { email: string; phone: string; line: string } = {

@@ -73,11 +73,15 @@ try {
     }).observe({ type: 'layout-shift', buffered: true });
   });
   page.on('pageerror', (error) => results.errors.push(error.message));
+  // This static server has no License Server behind /api/license/ (like a website-only deploy):
+  // those 404s are expected here; account flows are tested against the real API in account.e2e.mjs.
+  const apiCall = (url) => (url || '').includes('/api/license/');
   page.on('console', (message) => {
-    if (message.type() === 'error') results.errors.push(message.text());
+    if (message.type() === 'error' && !apiCall(message.location().url))
+      results.errors.push(message.text());
   });
   page.on('response', (response) => {
-    if (response.status() >= 400)
+    if (response.status() >= 400 && !apiCall(response.url()))
       results.errors.push(response.url() + ' ' + response.status());
   });
   const routes = [
@@ -99,8 +103,16 @@ try {
     '/legal/privacy/',
     '/legal/terms/',
     '/legal/eula/',
+    '/account/',
+    '/account/login/',
+    '/account/register/',
+    '/account/forgot/',
+    '/account/verify/',
+    '/account/reset/',
   ];
-  const indexed = routes.filter((route) => !route.startsWith('/legal/'));
+  const isNoindex = (route) =>
+    route.startsWith('/legal/') || route.startsWith('/account/');
+  const indexed = routes.filter((route) => !isNoindex(route));
   const shots = {
     '/': 'home',
     '/products/': 'products',
@@ -189,6 +201,7 @@ try {
     assert.ok(sitemap.includes('https://www.biotensor.tech' + route), route);
   }
   assert.ok(!sitemap.includes('/legal/'), 'legal drafts in sitemap');
+  assert.ok(!sitemap.includes('/account/'), 'account pages in sitemap');
   for (const route of routes) {
     await page.goto(base + route);
     assert.equal(
@@ -225,15 +238,39 @@ try {
     const noindex = await page
       .locator('meta[name=robots][content=noindex]')
       .count();
-    assert.equal(noindex, route.startsWith('/legal/') ? 1 : 0, route);
+    assert.equal(noindex, isNoindex(route) ? 1 : 0, route);
   }
+  for (const route of ['/account/verify/', '/account/reset/']) {
+    await page.goto(base + route + '?token=sample-token-not-real-0123456789');
+    assert.equal(
+      await page.locator('meta[name=referrer][content=no-referrer]').count(),
+      1,
+      route,
+    );
+    await page.waitForFunction(() => !location.search);
+  }
+  // Website-only deploy (no API): pages say so instead of failing silently, downloads stay closed.
+  await page.goto(base + '/download/');
+  await assert.doesNotReject(
+    page.locator('#downloads-closed').waitFor({ state: 'visible' }),
+  );
+  assert.equal(await page.locator('#downloads-open').isVisible(), false);
+  assert.equal(await page.locator('#release-list li').count(), 0);
+  await page.goto(base + '/account/');
+  await page
+    .locator('#account-message[role=alert]')
+    .waitFor({ state: 'visible' });
+  assert.match(
+    await page.locator('#account-message').innerText(),
+    /not open|ยังไม่เปิดให้บริการ/,
+  );
   await page.goto(base + '/contact/');
   assert.match(
     await page.locator('#contact').innerText(),
     /not available|ยังไม่เปิดรับ/,
   );
   results.checks.push(
-    'All internal links on 18 routes, no non-Coming-Soon statuses, legal drafts noindex, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
+    'All internal links on 24 routes, no non-Coming-Soon statuses, legal drafts and account pages noindex, token pages no-referrer and token removed from URL, no-API fallback on download/account, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
   );
   await page.goto(base);
   assert.equal(await page.locator('.product-card').count(), 4);

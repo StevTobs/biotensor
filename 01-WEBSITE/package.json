@@ -9,8 +9,9 @@
     "preview": "astro preview",
     "verify": "node scripts/verify-dist.mjs",
     "check": "astro check",
-    "lint": "node tools/sync-tokens.mjs --check && prettier --check src/components src/content src/pages src/layouts src/styles/global.css src/styles/home.css src/styles/pages.css src/styles/components.css tests tools scripts",
-    "test": "node tests/home.browser.mjs"
+    "lint": "node tools/sync-tokens.mjs --check && prettier --check src/components src/content src/pages src/layouts src/styles/global.css src/styles/home.css src/styles/pages.css src/styles/components.css src/styles/account.css src/scripts tests tools scripts",
+    "test": "node tests/home.browser.mjs",
+    "test:e2e": "node tests/account.e2e.mjs"
   },
   "dependencies": {
     "@astrojs/check": "latest",

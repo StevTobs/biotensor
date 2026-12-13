@@ -1,0 +1,76 @@
+@import './tokens.css';
+.corporate-home .page-hero h1 {
+  font-size: clamp(1.8rem, 3.2vw, 2.6rem);
+  line-height: 1.25;
+}
+.page-hero .availability {
+  display: inline-block;
+  margin: var(--bt-space-6) 0 0;
+  padding: var(--bt-space-1) var(--bt-space-3);
+  border: 1px solid var(--bt-color-steel-600);
+  border-radius: var(--bt-radius-md);
+  font-size: 0.8rem;
+  color: var(--bt-color-soft-100);
+}
+.page-hero .hero-note {
+  margin: var(--bt-space-3) 0 0;
+  font-size: 0.85rem;
+  color: var(--bt-color-steel-400);
+}
+.corporate-home .dark-section .button {
+  margin-top: var(--bt-space-4);
+}
+.link-list li {
+  padding: 0;
+}
+.link-list a {
+  display: flex;
+  flex: 1;
+  gap: var(--bt-space-8);
+  padding: var(--bt-space-5) 0;
+  color: inherit;
+  text-decoration: none;
+}
+.link-list a:hover .link-name,
+.link-list a:focus-visible .link-name {
+  color: var(--bt-color-blue-700);
+}
+.link-list .link-summary {
+  margin-left: auto;
+  color: var(--bt-color-steel-600);
+  font-weight: 400;
+  text-align: right;
+}
+.plain-list {
+  margin: 0;
+  padding-left: var(--bt-space-5);
+}
+.plain-list li + li {
+  margin-top: var(--bt-space-3);
+}
+@media (max-width: 760px) {
+  .link-list a {
+    flex-direction: column;
+    gap: var(--bt-space-2);
+  }
+  .link-list .link-summary {
+    margin-left: 0;
+    text-align: left;
+  }
+}
+.capability-grid.single-column {
+  grid-template-columns: 1fr;
+  gap: var(--bt-space-6);
+  margin-top: var(--bt-space-6);
+}
+.capability h4 {
+  font-size: 1rem;
+  margin: 0 0 var(--bt-space-2);
+}
+.contact-status-light {
+  color: var(--bt-color-steel-600);
+  margin: var(--bt-space-4) 0 var(--bt-space-6);
+}
+.corporate-home .page-hero .eyebrow {
+  color: var(--bt-accent);
+}

@@ -21,3 +21,5 @@ uv run pytest                       # SQLite (ไม่ต้องมี Docker
 ```
 
 Deploy local: [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md) · เชื่อมแอป: [docs/INTEGRATION_GUIDE.md](docs/INTEGRATION_GUIDE.md) · เรื่องที่รอตัดสินใจ: [docs/DECISION_REQUIRED.md](docs/DECISION_REQUIRED.md)
+
+BT-03.01.01 User Registration: [docs/USER_REGISTRATION_SPEC.md](docs/USER_REGISTRATION_SPEC.md) · [docs/TEST_REPORT_BT-03.01.01.md](docs/TEST_REPORT_BT-03.01.01.md)

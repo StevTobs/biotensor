@@ -1,0 +1,127 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import ContactCta from '../../components/ContactCta.astro';
+---
+
+<Layout
+  title="Enterprise Services"
+  description="Enterprise Computer Vision services from BIOTENSOR AI FORGE: custom solutions, on-premise deployment, pilot projects and integration."
+>
+  <section class="page-hero">
+    <div class="container">
+      <p class="eyebrow">Enterprise Services</p><h1>
+        <T en="Computer Vision" th="Computer Vision" /><br /><T
+          en="scoped to your organization"
+          th="ตามขอบเขตขององค์กรคุณ"
+        />
+      </h1><p class="lead">
+        <T
+          en="From a first pilot to on-premise deployment across sites, with acceptance criteria agreed before work starts."
+          th="ตั้งแต่โครงการนำร่องแรกจนถึงการติดตั้งในสถานที่หลายแห่ง โดยตกลงเกณฑ์ตรวจรับก่อนเริ่มงาน"
+        />
+      </p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="container">
+      <div class="section-heading">
+        <p class="eyebrow">Services</p><h2>
+          <T en="What we deliver" th="สิ่งที่เราส่งมอบ" />
+        </h2>
+      </div><div class="cards">
+        <div class="card">
+          <h3><T en="Custom solutions" th="โซลูชันเฉพาะงาน" /></h3><p>
+            <T
+              en="Models and workflows built for your products, animals or processes, trained on your data."
+              th="โมเดลและเวิร์กโฟลว์สำหรับสินค้า สัตว์ หรือกระบวนการของคุณ ฝึกจากข้อมูลของคุณ"
+            />
+          </p>
+        </div>
+        <div class="card">
+          <h3><T en="On-premise deployment" th="ติดตั้งในสถานที่" /></h3><p>
+            <T
+              en="Install on your servers and edge devices. Data stays within your organization."
+              th="ติดตั้งบนเซิร์ฟเวอร์และอุปกรณ์ Edge ของคุณ ข้อมูลอยู่ภายในองค์กร"
+            />
+          </p>
+        </div>
+        <div class="card">
+          <h3>
+            <T
+              en="Central and edge management"
+              th="บริหารจัดการส่วนกลางและ Edge"
+            />
+          </h3><p>
+            <T
+              en="Manage models and devices across sites with BIOTENSOR Center Manager (BCM) and Edge Manager (BEM), scoped per project."
+              th="จัดการโมเดลและอุปกรณ์หลายสถานที่ด้วย BIOTENSOR Center Manager (BCM) และ Edge Manager (BEM) ตามขอบเขตโครงการ"
+            />
+          </p>
+        </div>
+        <div class="card">
+          <h3>
+            <T en="Integration and training" th="เชื่อมต่อระบบและอบรม" />
+          </h3><p>
+            <T
+              en="Connect results to your existing systems and train your team to run them."
+              th="เชื่อมผลลัพธ์เข้ากับระบบเดิมขององค์กร และอบรมทีมให้ใช้งานได้เอง"
+            />
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section dark-section">
+    <div class="container">
+      <div class="section-heading">
+        <p class="eyebrow">How a project runs</p><h2>
+          <T en="Four steps," th="สี่ขั้นตอน" /><br /><T
+            en="each one checked"
+            th="ตรวจสอบได้ทุกขั้น"
+          />
+        </h2>
+      </div><div class="steps">
+        <article>
+          <span class="number">01</span><h3>
+            <T en="Scope" th="กำหนดขอบเขต" />
+          </h3><p>
+            <T
+              en="Define the problem, data and acceptance criteria."
+              th="กำหนดโจทย์ ข้อมูล และเกณฑ์ตรวจรับ"
+            />
+          </p>
+        </article>
+        <article>
+          <span class="number">02</span><h3><T en="Pilot" th="นำร่อง" /></h3><p>
+            <T
+              en="Build and test on real data from your site."
+              th="พัฒนาและทดสอบกับข้อมูลจริงจากสถานที่ของคุณ"
+            />
+          </p>
+        </article>
+        <article>
+          <span class="number">03</span><h3>
+            <T en="Evaluate" th="ประเมินผล" />
+          </h3><p>
+            <T
+              en="Measure results against the agreed criteria."
+              th="วัดผลเทียบกับเกณฑ์ที่ตกลงไว้"
+            />
+          </p>
+        </article>
+        <article>
+          <span class="number">04</span><h3>
+            <T en="Deploy" th="ใช้งานจริง" />
+          </h3><p>
+            <T
+              en="Roll out on-premise with support and training."
+              th="ขยายการใช้งานในสถานที่ พร้อมการดูแลและอบรม"
+            />
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
+  <ContactCta />
+</Layout>

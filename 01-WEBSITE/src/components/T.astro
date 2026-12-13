@@ -1,0 +1,12 @@
+---
+// Bilingual text. English is rendered by default; the inline script in Layout swaps to Thai.
+interface Props {
+  en: string;
+  th: string;
+  as?: 'span' | 'p' | 'strong' | 'li' | 'h2' | 'h3' | 'small';
+  class?: string;
+}
+const { en, th, as: Tag = 'span', class: className } = Astro.props;
+---
+
+<Tag class={className} data-i18n data-en={en} data-th={th}>{en}</Tag>

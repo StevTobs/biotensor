@@ -1,0 +1,6 @@
+# ตัวอย่าง (ยังไม่ติดตั้ง): ลบข้อมูลตามระยะเวลา Privacy ข้อ 6 ทุกวัน 03:30 UTC
+# ติดตั้งเมื่อเจ้าของอนุมัติ: cp เป็น /etc/cron.d/biotensor-license-retention (root, 644)
+# ทดลองก่อนด้วย --dry-run แล้วดูผลใน /var/log/biotensor-license-retention.log
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+30 3 * * * root cd /opt/biotensor && docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml exec -T license-server bt-license-admin retention >> /var/log/biotensor-license-retention.log 2>&1

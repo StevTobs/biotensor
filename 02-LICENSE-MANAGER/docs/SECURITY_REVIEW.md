@@ -54,3 +54,5 @@
 | R-4 | Rate limit ไม่ใช่ DDoS protection | Low | ทำที่ gateway / CDN |
 | R-5 | ยังไม่มี pentest ภายนอก, ยังไม่ทดสอบ load | – | ทำก่อน Production |
 | R-6 | DPAPI ไม่กันเจ้าของบัญชี Windows อ่าน device key ของตัวเอง | Low | ยอมรับ (ตัวตนเครื่องผูกกับ seat อยู่แล้ว) |
+| R-7 | `audit_log` ลบได้แล้วเพื่อทำตามระยะเวลาเก็บ 1 ปี | Low | trigger (migration 0004) ยอมให้ลบเฉพาะเมื่อเปิด `bt.audit_retention` และแถวอายุเกิน 365 วันตามนาฬิกาฐานข้อมูล; UPDATE / TRUNCATE ยังถูกปฏิเสธ |
+| R-8 | ข้อมูลที่ลบแล้วยังอยู่ใน backup ฐานข้อมูลเก่า | Medium | กำหนดอายุ backup (DECISION_REQUIRED E-4) |

@@ -219,7 +219,7 @@ const fieldNames: Record<string, Text> = {
   password: { en: 'Password', th: 'รหัสผ่าน' },
   new_password: { en: 'New password', th: 'รหัสผ่านใหม่' },
   name: { en: 'Name', th: 'ชื่อ' },
-  organization: { en: 'Organization', th: 'องค์กร' },
+  organization: { en: 'Workplace / organization', th: 'สถานที่ทำงาน / องค์กร' },
   token: { en: 'Link', th: 'ลิงก์' },
 };
 

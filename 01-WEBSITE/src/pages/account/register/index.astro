@@ -46,7 +46,10 @@ import '../../../styles/account.css';
           </div>
           <div class="field">
             <label for="register-organization"
-              ><T en="Organization (optional)" th="องค์กร (ไม่บังคับ)" /></label
+              ><T
+                en="Workplace / organization"
+                th="สถานที่ทำงาน / องค์กร"
+              /></label
             >
             <input
               id="register-organization"
@@ -54,6 +57,7 @@ import '../../../styles/account.css';
               type="text"
               autocomplete="organization"
               maxlength="200"
+              required
             />
           </div>
           <div class="field">
@@ -181,7 +185,7 @@ import '../../../styles/account.css';
           password,
           accept_terms_version: form.dataset.termsVersion,
           marketing_opt_in: data.get('marketing') === 'on',
-          ...(organization ? { organization } : {}),
+          organization,
         },
       });
       if (result.ok) {

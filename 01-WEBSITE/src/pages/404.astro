@@ -1,0 +1,32 @@
+---
+import Layout from '../layouts/Layout.astro';
+import PageHero from '../components/PageHero.astro';
+import '../styles/home.css';
+import '../styles/pages.css';
+---
+
+<Layout
+  title="Page not found"
+  description="The page you requested was not found."
+  noindex
+>
+  <div class="corporate-home">
+    <PageHero
+      eyebrow="404"
+      title={{ en: 'Page not found.', th: 'ไม่พบหน้าที่ต้องการ' }}
+      lead={{
+        en: 'The page may have moved or is not published yet.',
+        th: 'หน้านี้อาจถูกย้าย หรือยังไม่เผยแพร่',
+      }}
+    />
+    <section class="section">
+      <div class="container">
+        <a class="button button-primary" href="/"
+          ><span data-i18n data-en="Back to Home" data-th="กลับหน้าแรก"
+            >Back to Home</span
+          ></a
+        >
+      </div>
+    </section>
+  </div>
+</Layout>

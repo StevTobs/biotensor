@@ -13,7 +13,10 @@ services:
     networks: [biotensor]
 
   website:
-    build: ../01-WEBSITE
+    build:
+      context: ../01-WEBSITE
+      args:
+        SITE_URL: ${SITE_URL:-}
     restart: unless-stopped
     networks: [biotensor]
 

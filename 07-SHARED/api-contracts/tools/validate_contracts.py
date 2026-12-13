@@ -6,6 +6,7 @@ Checks:
   3. Known-bad variants of the examples are rejected (the schemas are not too loose).
   4. The OpenAPI file parses, every local $ref resolves, every component schema is valid
      JSON Schema, and every {path_param} is declared.
+  5. error-codes.json: codes are unique, well-formed and use an error HTTP status.
 
 Run from the workspace root:  python 07-SHARED/api-contracts/tools/validate_contracts.py
 Requires: pyyaml, jsonschema (>= 4.18).
@@ -60,6 +61,7 @@ bad_cases = {
         ("short fingerprint", lambda d: d["device"].update(fingerprint="abc")),
         ("bad entitlement key", lambda d: d["entitlements"].update({"Forge Export": True})),
         ("extra field", lambda d: d.update(debug=True)),
+        ("catalog_version 0", lambda d: d.update(catalog_version=0)),
     ],
     "model-package": [
         ("unknown major format", lambda d: d.update(format_version="2.0")),
@@ -127,6 +129,12 @@ for path, ops in api["paths"].items():
         declared = {p["name"] for p in params if p.get("in") == "path"}
         check(needed == declared, f"{method.upper()} {path} path params {sorted(needed)}")
         check(bool(op.get("responses")), f"{method.upper()} {path} has responses")
+
+codes = load_json(ROOT / "error-codes.json")["codes"]
+names = [c["code"] for c in codes]
+check(len(names) == len(set(names)), f"error-codes.json: {len(names)} unique codes")
+check(all(re.fullmatch(r"BT-[A-Z]{3}-[0-9]{4}", n) for n in names), "error-codes.json: codes match BT-XXX-0000")
+check(all(400 <= c["http_status"] <= 599 and c["title"] for c in codes), "error-codes.json: error statuses and titles")
 
 print(f"\n{'FAILED' if errors else 'OK'}: {len(errors)} problem(s)")
 sys.exit(1 if errors else 0)

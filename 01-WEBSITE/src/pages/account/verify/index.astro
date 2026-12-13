@@ -1,0 +1,144 @@
+---
+// Email verification landing page (BT-02.01.12 · BT-03.01.50): /account/verify/?token=...
+// The token is removed from the address bar at once; no-referrer keeps it out of Referer headers.
+// nginx does not write /account/ requests to the access log (query strings carry one-time tokens).
+import Layout from '../../../layouts/Layout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import T from '../../../components/T.astro';
+import '../../../styles/pages.css';
+import '../../../styles/account.css';
+---
+
+<Layout
+  title="Verify email"
+  description="Verify the email address of your BIOTENSOR account."
+  noindex
+  noReferrer
+>
+  <PageHero
+    eyebrow="Account"
+    title={{ en: 'Verify email', th: 'ยืนยันอีเมล' }}
+    lead={{
+      en: 'Confirm the email address of your BIOTENSOR account.',
+      th: 'ยืนยันอีเมลของบัญชี BIOTENSOR',
+    }}
+  />
+  <section class="section">
+    <div class="container">
+      <div class="account-panel">
+        <div class="message" id="verify-message" aria-live="polite">
+          <p>
+            <T
+              en="Checking the link… This page needs JavaScript."
+              th="กำลังตรวจสอบลิงก์… หน้านี้ต้องเปิด JavaScript"
+            />
+          </p>
+        </div>
+        <div class="message-actions" id="verify-actions"></div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import {
+    api,
+    el,
+    errorText,
+    showMessage,
+    takeTokenFromUrl,
+    type ApiError,
+    type Text,
+  } from '../../../scripts/license-api';
+
+  const token = takeTokenFromUrl();
+  const message = document.querySelector('#verify-message');
+  const actions = document.querySelector('#verify-actions')!;
+
+  function link(href: string, text: Text, primary = false) {
+    const a = el(
+      'a',
+      text,
+      `button ${primary ? 'button-primary' : 'button-outline'}`,
+    );
+    a.href = href;
+    return a;
+  }
+
+  const signIn = () =>
+    link('/account/login/', { en: 'Sign in', th: 'เข้าสู่ระบบ' }, true);
+  // There is no separate "resend" endpoint: registering again with the same email sends a new link.
+  const newLink = () =>
+    link('/account/register/', {
+      en: 'Send a new link',
+      th: 'ส่งลิงก์ใหม่',
+    });
+
+  function fail(error: ApiError | null) {
+    const text = error
+      ? errorText(error, 'verify')
+      : {
+          en: 'This link is not valid. Please use the latest link from your email.',
+          th: 'ลิงก์ไม่ถูกต้อง โปรดใช้ลิงก์ล่าสุดจากอีเมล',
+        };
+    const code = error?.code;
+    if (code === 'BT-LIC-0403') {
+      showMessage(message, text, 'success');
+      actions.replaceChildren(signIn());
+      return;
+    }
+    showMessage(message, text, 'error');
+    if (
+      !error ||
+      ['BT-LIC-0400', 'BT-LIC-0401', 'BT-LIC-0402'].includes(code ?? '')
+    ) {
+      const hint = el('p', {
+        en: 'To get a new link, register again with the same email address.',
+        th: 'หากต้องการลิงก์ใหม่ ให้สมัครด้วยอีเมลเดิมอีกครั้ง',
+      });
+      message?.append(hint);
+      actions.replaceChildren(newLink(), signIn());
+      return;
+    }
+    // Network, rate limit or service down: the token is still in memory, so retrying is safe.
+    const retry = el(
+      'button',
+      { en: 'Try again', th: 'ลองใหม่' },
+      'button button-primary',
+    );
+    retry.type = 'button';
+    retry.addEventListener('click', () => verify());
+    actions.replaceChildren(retry);
+  }
+
+  async function verify() {
+    if (!token) {
+      fail(null);
+      return;
+    }
+    actions.replaceChildren();
+    showMessage(message, {
+      en: 'Checking the link…',
+      th: 'กำลังตรวจสอบลิงก์…',
+    });
+    const result = await api('/accounts/verify-email', {
+      method: 'POST',
+      body: { token },
+    });
+    if (result.ok) {
+      showMessage(
+        message,
+        {
+          en: 'Your email is verified. You can now sign in.',
+          th: 'ยืนยันอีเมลเรียบร้อยแล้ว เข้าสู่ระบบได้เลย',
+        },
+        'success',
+      );
+      actions.replaceChildren(signIn());
+      return;
+    }
+    fail(result);
+  }
+
+  verify();
+</script>

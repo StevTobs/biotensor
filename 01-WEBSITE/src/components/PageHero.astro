@@ -1,0 +1,21 @@
+---
+import Text from './LocalizedText.astro';
+import ProductAvailability from './ProductAvailability.astro';
+import type { Localized } from '../content/site';
+interface Props {
+  eyebrow: string;
+  title: Localized;
+  lead: Localized;
+  status?: 'Available' | 'Early Access' | 'Coming Soon' | 'TBD';
+}
+const { eyebrow, title, lead, status } = Astro.props;
+---
+
+<section class="page-hero" aria-labelledby="page-title">
+  <div class="container">
+    <p class="eyebrow">{eyebrow}</p>
+    <h1 id="page-title"><Text text={title} /></h1>
+    <p class="lead"><Text text={lead} /></p>
+    {status && <ProductAvailability status={status} />}
+  </div>
+</section>

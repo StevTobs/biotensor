@@ -1,25 +1,53 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.1.0
+  version: 0.3.1
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
-    License Manager (BT-01.03.07, BT-02.01.31). Draft for approval; implementation in BT-03.
-    Errors use RFC 9457 problem details with a BIOTENSOR error code (see DEVELOPMENT_STANDARD.md).
+    License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
+    0.2.0 adds the endpoints the BT-03 implementation needs (sign-in, refresh tokens, keys, catalog,
+    downloads, admin dashboard); 0.1.0 operations are unchanged except where noted in CHANGELOG below.
+    Errors use RFC 9457 problem details with a BIOTENSOR error code; the full list is error-codes.json.
+
+    CHANGELOG 0.2.0: License.status adds `not_started` (trial before first activation); ActivationRequest.device
+    and RefreshRequest add optional `components`; lease adds optional `catalog_version`; admin PATCH adds
+    `custom_entitlements`; IssueLicenseRequest adds `custom_entitlements`; error code examples corrected.
+
+    CHANGELOG 0.3.0 (BT-03.01.50–51, website integration): website sign-in with a server-set HttpOnly cookie
+    (`/auth/session`, security scheme `webSession`; any bearer endpoint also accepts it); `/releases`;
+    `/downloads` answers BT-LIC-4404 while no installer is released; verify / reset links point to the website
+    (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
+    (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
+    02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.3.1 (BT-03.01.01): POST /accounts documents what the server already enforces —
+    RegisterRequest rejects unknown fields (additionalProperties false), accept_terms_version length 1–40,
+    email normalisation, a per-email limit on top of the per-IP limit, and 503 when the database is down.
+    No field or status code that a client already relies on changed.
 servers:
-  - url: https://license.example.invalid/v1
-    description: Placeholder; the real domain is decided in BT-10.
+  - url: https://www.biotensor.tech/api/license/v1
+    description: Production, same origin as the website (gateway strips /api/license). Not deployed yet.
+  - url: http://127.0.0.1:8080/v1
+    description: Local development
 tags:
   - name: account
   - name: activation
+  - name: public
   - name: admin
 security:
   - bearer: []
+  - webSession: []
 paths:
   /accounts:
     post:
       tags: [account]
       summary: Register an account (website sign-up before download)
+      description: |
+        BT-03.01.01. Creates one BIOTENSOR account (One Account, Multiple Products) in PENDING_VERIFICATION:
+        it cannot sign in (403 BT-LIC-1403), get a licence or a download until the email link is opened.
+        Registration never creates a licence, a trial, a staff role or a device. The email is trimmed and
+        lower-cased before the uniqueness check. New, existing and concurrently registered addresses all get
+        the same empty 202. Limits: 10 / hour per IP and 5 / hour per email address (429 with Retry-After).
+        Spec: 02-LICENSE-MANAGER/docs/USER_REGISTRATION_SPEC.md.
       security: []
       requestBody:
         required: true
@@ -27,9 +55,12 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/RegisterRequest' }
       responses:
-        '202': { description: Accepted. A verification email is sent if the address can be used; the response does not reveal whether it already exists. }
+        '202': { description: Accepted. A verification email is sent if the address can be used; the response does not reveal whether it already exists. Empty body. }
         '400': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+        '503':
+          $ref: '#/components/responses/Problem'
+          description: BT-LIC-5504 email could not be sent (nothing was saved; ask the user to try again later) or BT-LIC-5503 database unavailable.
   /accounts/verify-email:
     post:
       tags: [account]
@@ -39,14 +70,171 @@ paths:
         required: true
         content:
           application/json:
+            schema: { $ref: '#/components/schemas/TokenRequest' }
+      responses:
+        '204': { description: Verified. }
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: BT-LIC-0402 link expired (offer a new link by registering again), BT-LIC-0403 already used (say "already verified, sign in"), BT-LIC-0401 unknown token, BT-LIC-0400 malformed.
+        '429': { $ref: '#/components/responses/Problem' }
+  /accounts/password-reset:
+    post:
+      tags: [account]
+      summary: Send a password-reset link (always 202, does not reveal whether the account exists)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
             schema:
               type: object
-              required: [token]
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202': { description: Accepted }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /accounts/password-reset/confirm:
+    post:
+      tags: [account]
+      summary: Set a new password with the reset token; signs out all sessions
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
               properties:
                 token: { type: string, minLength: 32, maxLength: 128 }
+                new_password: { type: string, minLength: 10, maxLength: 256, writeOnly: true }
       responses:
-        '204': { description: Verified. Repeating a used token returns 204 if it was this account, otherwise 400. }
-        '400': { $ref: '#/components/responses/Problem' }
+        '204': { description: Password changed }
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: BT-LIC-0402 expired (30 min), BT-LIC-0403 already used, BT-LIC-0401 unknown, BT-LIC-0400 password too short / too long.
+  /auth/session:
+    post:
+      tags: [account]
+      summary: Website sign-in. Sets the HttpOnly session cookie; returns the user and a CSRF token.
+      description: |
+        Same checks and rate limits as /auth/token. The cookie `bt_session` is HttpOnly, Secure, SameSite=Strict,
+        Path=/api/license (production), 7 days, ends after 24 h without use. The page keeps only `csrf_token`
+        (in memory or sessionStorage) and sends it as X-CSRF-Token on every POST / PATCH / DELETE.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+      responses:
+        '200':
+          description: Signed in. Set-Cookie bt_session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebSession' }
+        '401': { description: BT-LIC-1402 wrong email or password (same answer for unknown email) }
+        '403': { description: BT-LIC-1403 email not verified, BT-LIC-1408 account locked }
+        '429': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [account]
+      summary: Who is signed in (cookie), with the CSRF token again after a page reload
+      security:
+        - webSession: []
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebSession' }
+        '401': { description: BT-LIC-1401 not signed in or session ended }
+    delete:
+      tags: [account]
+      summary: Website sign-out. Always clears the cookie; a live session needs X-CSRF-Token.
+      security:
+        - webSession: []
+      responses:
+        '204': { description: Signed out }
+        '403': { description: BT-LIC-1405 CSRF token missing or wrong }
+  /auth/token:
+    post:
+      tags: [account]
+      summary: Desktop sign-in (Forge / Runtime / Test Client). Browser PKCE flow is planned for BT-04.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+  /auth/refresh:
+    post:
+      tags: [account]
+      summary: Rotate the refresh token. Re-using an old refresh token revokes the whole chain.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string, minLength: 32, maxLength: 128 }
+      responses:
+        '200':
+          description: New token pair
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenPair' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /auth/logout:
+    post:
+      tags: [account]
+      summary: Revoke the current token chain
+      responses:
+        '204': { description: Signed out }
+        '401': { $ref: '#/components/responses/Problem' }
+  /me:
+    get:
+      tags: [account]
+      summary: The signed-in user
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id, email, email_verified, organizations]
+                properties:
+                  user_id: { type: string, format: uuid }
+                  email: { type: string }
+                  name: { type: string }
+                  email_verified: { type: boolean }
+                  organizations: { type: array, items: { type: string, format: uuid } }
+        '401': { $ref: '#/components/responses/Problem' }
   /me/licenses:
     get:
       tags: [account]
@@ -60,16 +248,30 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/License' }
         '401': { $ref: '#/components/responses/Problem' }
+  /me/activations:
+    get:
+      tags: [account]
+      summary: Active devices of the user's organizations (account page, device transfer)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ActivationSummary' }
+        '401': { $ref: '#/components/responses/Problem' }
   /trials:
     post:
       tags: [activation]
-      summary: Start the 90-day Vision Forge Lite trial (one per verified account)
+      summary: Create the Vision Forge Lite trial (one per organization and per computer); the 90 days start at first activation
       responses:
         '201':
           description: Trial license created
           content:
             application/json:
               schema: { $ref: '#/components/schemas/License' }
+        '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
   /activations:
     post:
@@ -94,8 +296,11 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LeaseResponse' }
         '402': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '410': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
   /activations/{activation_id}/lease:
     post:
@@ -117,6 +322,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LeaseResponse' }
         '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '410': { $ref: '#/components/responses/Problem' }
   /activations/{activation_id}:
     delete:
@@ -129,14 +336,213 @@ paths:
         - $ref: '#/components/parameters/ActivationId'
       responses:
         '204': { description: Deactivated (also returned if already inactive) }
-        '403': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
-  /admin/licenses:
+  /keys:
+    get:
+      tags: [public]
+      summary: Lease verification keys. Clients pin the first key; later keys carry an endorsement by an older key.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items: { $ref: '#/components/schemas/PublicKey' }
+  /catalog:
+    get:
+      tags: [public]
+      summary: Editions and their default entitlements (no prices). Includes runtime-free (no activation).
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [catalog_version, products]
+                properties:
+                  catalog_version: { type: integer, minimum: 1 }
+                  products: { type: object }
+  /releases:
+    get:
+      tags: [public]
+      summary: Published installers (BT-03.01.51). Empty list = nothing released yet.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [releases]
+                properties:
+                  releases:
+                    type: array
+                    items:
+                      type: object
+                      required: [product, version]
+                      properties:
+                        product: { enum: [vision-forge, vision-runtime] }
+                        version: { type: string }
+                        released_at: { type: [string, 'null'], format: date }
+                        platforms: { type: array, items: { type: string } }
+  /downloads:
+    post:
+      tags: [account]
+      summary: One-time download link (10 minutes) for a verified user (BT-03.01.51)
+      description: |
+        Errors the page must handle: 401 BT-LIC-1401 not signed in; 403 BT-LIC-1403 email not verified;
+        403 BT-LIC-1405 missing X-CSRF-Token (cookie session); 404 BT-LIC-4404 no installer released for that
+        product / version (the current state — show "not available yet", never a fake link); 429 BT-LIC-0429
+        (20 / hour per user); 503 BT-LIC-5503 downloads not configured. Redeeming the link twice or after
+        10 minutes gives 400 BT-LIC-0401.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product, version]
+              properties:
+                product: { enum: [vision-forge, vision-runtime] }
+                version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' }
+      responses:
+        '201':
+          description: Link created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expires_at]
+                properties:
+                  url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /downloads/{token}:
+    get:
+      tags: [public]
+      summary: Redeem a download link once; redirects to the file host
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, minLength: 32, maxLength: 128 }
+      responses:
+        '303': { description: Redirect to the installer }
+        '400': { $ref: '#/components/responses/Problem' }
+  /admin/session:
     post:
       tags: [admin]
-      summary: Issue a license from an order (bt_sales, bt_admin)
+      summary: Staff sign-in with password and TOTP. Sets an HttpOnly cookie; returns the CSRF token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, totp]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, writeOnly: true }
+                totp: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [csrf_token, email, roles]
+                properties:
+                  csrf_token: { type: string }
+                  email: { type: string }
+                  name: { type: string }
+                  roles: { type: array, items: { enum: [bt_admin, bt_sales, bt_support] } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Sign out
+      security:
+        - adminSession: []
+      responses:
+        '204': { description: Signed out }
+  /admin/me:
+    get:
+      tags: [admin]
+      security:
+        - adminSession: []
+      responses:
+        '200': { description: Current staff user and roles }
+        '401': { $ref: '#/components/responses/Problem' }
+  /admin/stats:
+    get:
+      tags: [admin]
+      summary: Dashboard numbers incl. trial conversion (all staff roles)
+      security:
+        - adminSession: []
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Problem' }
+  /admin/customers:
+    get:
+      tags: [admin]
+      summary: Search organizations by name or member email
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: '{total, items}' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /admin/products:
+    get:
+      tags: [admin]
+      summary: Read-only product / edition / feature catalog
+      security:
+        - adminSession: []
+      responses:
+        '200': { description: OK }
+  /admin/licenses:
+    get:
+      tags: [admin]
+      summary: Search licences
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: product, in: query, schema: { enum: [vision-forge, vision-runtime] } }
+        - { name: edition, in: query, schema: { enum: [lite, professional, enterprise, runtime-pro] } }
+        - { name: status, in: query, schema: { enum: [not_started, active, expired, suspended, revoked, pending] } }
+        - { name: organization_id, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: '{total, items}' }
+    post:
+      tags: [admin]
+      summary: Issue a license from an order (bt_sales, bt_admin; custom entitlements bt_admin only)
+      security:
+        - adminSession: []
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -149,15 +555,26 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/License' }
         '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /admin/licenses/{license_id}:
+    get:
+      tags: [admin]
+      summary: Licence detail with entitlements and activation history
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/LicenseId'
+      responses:
+        '200': { description: OK }
+        '404': { $ref: '#/components/responses/Problem' }
     patch:
       tags: [admin]
-      summary: Renew, suspend or reinstate a license (audited)
+      summary: Renew (expires_at), suspend / reinstate / revoke (status, bt_admin), seats, custom entitlements (bt_admin); audited
+      security:
+        - adminSession: []
       parameters:
-        - name: license_id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/LicenseId'
+        - $ref: '#/components/parameters/CsrfToken'
       requestBody:
         required: true
         content:
@@ -165,11 +582,13 @@ paths:
             schema:
               type: object
               minProperties: 1
+              additionalProperties: false
               properties:
                 status: { enum: [active, suspended, revoked] }
                 expires_at: { type: [string, 'null'], format: date-time }
                 seats: { type: integer, minimum: 1 }
-                reason: { type: string, maxLength: 500 }
+                reason: { type: string, maxLength: 500, description: required for suspended / revoked }
+                custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
       responses:
         '200':
           description: Updated
@@ -178,29 +597,90 @@ paths:
               schema: { $ref: '#/components/schemas/License' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/activations:
+    get:
+      tags: [admin]
+      summary: Search activations (devices)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: status, in: query, schema: { enum: [active, ended] } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: '{total, items}' }
   /admin/activations/{activation_id}/reset:
     post:
       tags: [admin]
-      summary: Reset a lost or broken device (org_admin for own org, bt_support, bt_admin)
+      summary: Reset a lost or broken device (bt_support, bt_admin); not counted toward the customer's transfer limit
+      security:
+        - adminSession: []
       parameters:
         - $ref: '#/components/parameters/ActivationId'
+        - $ref: '#/components/parameters/CsrfToken'
       responses:
         '204': { description: Seat freed }
         '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /admin/audit:
+    get:
+      tags: [admin]
+      summary: Audit log (bt_admin, bt_support)
+      security:
+        - adminSession: []
+      parameters:
+        - { name: action, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: target_id, in: query, schema: { type: string, maxLength: 100 } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: '{total, items}' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/licenses.csv:
+    get:
+      tags: [admin]
+      summary: Licence report (CSV, formula-injection safe; bt_admin, bt_sales)
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: CSV
+          content:
+            text/csv: {}
 components:
   securitySchemes:
     bearer:
       type: http
       scheme: bearer
-      description: Desktop access token (15 min) or Business Console session.
+      description: Opaque access token from /auth/token (15 min), stored hashed on the server.
     deviceSignature:
       type: apiKey
       in: header
       name: X-BT-Device-Signature
-      description: Ed25519 signature by the device key over method, path, timestamp and body hash.
+      description: |
+        Ed25519 signature by the device key (base64url) over
+        "BT-DEVICE-V1\n{METHOD}\n{path}\n{X-BT-Timestamp}\n{X-BT-Nonce}\n{sha256_hex(body)}".
+        X-BT-Timestamp is Unix seconds (±5 min); X-BT-Nonce (16–64 chars) can be used once.
+    webSession:
+      type: apiKey
+      in: cookie
+      name: bt_session
+      description: Website sign-in from POST /auth/session. HttpOnly, Secure, SameSite=Strict. State-changing requests also need X-CSRF-Token. Ignored when an Authorization header is present.
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: bt_admin
+      description: HttpOnly, Secure, SameSite=Strict, Path=/v1/admin. State-changing requests also need X-CSRF-Token.
   parameters:
     ActivationId:
       name: activation_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    LicenseId:
+      name: license_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -208,8 +688,25 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Client-generated UUID; a retried request returns the first result.
+      description: Client-generated UUID; a retried request returns the first result (24 h).
       schema: { type: string, format: uuid }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string }
+    Q:
+      name: q
+      in: query
+      schema: { type: string, maxLength: 100 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
   responses:
     Problem:
       description: Error (RFC 9457)
@@ -227,32 +724,83 @@ components:
         code:
           type: string
           pattern: '^BT-[A-Z]{3}-[0-9]{4}$'
-          description: 'e.g. BT-LIC-0409 seat limit reached, BT-LIC-0410 license expired, BT-LIC-0402 edition does not allow this product'
+          description: 'See error-codes.json, e.g. BT-LIC-4409 all seats in use, BT-LIC-4410 licence expired, BT-LIC-4402 licence does not cover this product'
         detail: { type: string }
         request_id: { type: string }
     RegisterRequest:
       type: object
+      additionalProperties: false
+      description: Allow-list. Any other field (status, role, email_verified, license, entitlements, device_limit …) is rejected with 400.
       required: [email, password, name, accept_terms_version]
       properties:
-        email: { type: string, format: email, maxLength: 254 }
-        password: { type: string, minLength: 10, maxLength: 256, writeOnly: true }
+        email: { type: string, format: email, maxLength: 254, description: Trimmed and lower-cased by the server before the uniqueness check }
+        password: { type: string, minLength: 10, maxLength: 256, writeOnly: true, description: Characters, not bytes. Never truncated; never returned or logged. }
         name: { type: string, minLength: 1, maxLength: 120 }
-        organization: { type: string, maxLength: 200 }
-        accept_terms_version: { type: string, description: EULA / Privacy Policy version accepted }
+        organization: { type: string, maxLength: 200, description: Name of the user's own organisation; defaults to name }
+        accept_terms_version: { type: string, minLength: 1, maxLength: 40, description: EULA / Privacy Policy version accepted }
         marketing_opt_in: { type: boolean, default: false }
+    TokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 32, maxLength: 128 }
+    WebSession:
+      type: object
+      required: [csrf_token, user_id, email, name, email_verified]
+      properties:
+        csrf_token: { type: string, description: Send as X-CSRF-Token. Useless without the HttpOnly cookie. }
+        user_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        email_verified: { type: boolean }
+    TokenPair:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { const: Bearer }
+        expires_in: { type: integer }
+    Entitlements:
+      type: object
+      propertyNames: { pattern: '^(forge|runtime)\.[a-z0-9_]+\.[a-z0-9_]+$' }
+      additionalProperties: { type: [boolean, integer] }
     License:
       type: object
       required: [license_id, product, edition, status, seats, seats_used, starts_at, expires_at]
       properties:
         license_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
         product: { enum: [vision-forge, vision-runtime] }
         edition: { enum: [lite, professional, enterprise, runtime-pro] }
-        status: { enum: [pending, active, suspended, revoked, expired] }
+        term: { enum: [trial, annual, lifetime] }
+        status: { enum: [pending, not_started, active, suspended, revoked, expired] }
         seats: { type: integer, minimum: 1 }
         seats_used: { type: integer, minimum: 0 }
         starts_at: { type: [string, 'null'], format: date-time, description: 'null until first activation when the term starts on activation' }
         expires_at: { type: [string, 'null'], format: date-time }
         organization: { type: string }
+        order_reference: { type: [string, 'null'] }
+        custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
+        entitlements: { $ref: '#/components/schemas/Entitlements' }
+    ActivationSummary:
+      type: object
+      required: [activation_id, license_id, seat_no]
+      properties:
+        activation_id: { type: string, format: uuid }
+        license_id: { type: string, format: uuid }
+        seat_no: { type: integer, minimum: 1 }
+        device_label: { type: [string, 'null'] }
+        app_product: { enum: [vision-forge, vision-runtime] }
+        app_version: { type: [string, 'null'] }
+        activated_at: { type: string, format: date-time }
+        last_refresh_at: { type: [string, 'null'], format: date-time }
+        mine: { type: boolean }
+    Components:
+      type: object
+      description: Salted SHA-256 hash per hardware signal (machine, cpu, mac, os); used to tolerate part replacement
+      maxProperties: 8
+      additionalProperties: { type: string, pattern: '^[0-9a-f]{64}$' }
     ActivationRequest:
       type: object
       required: [license_id, device, app]
@@ -265,6 +813,7 @@ components:
             fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
             public_key: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
             label: { type: string, maxLength: 100 }
+            components: { $ref: '#/components/schemas/Components' }
         app:
           type: object
           required: [product, version, os]
@@ -279,12 +828,26 @@ components:
         lease_id: { type: string, format: uuid }
         device_time: { type: string, format: date-time, description: Used to detect clock rollback }
         app_version: { type: string }
+        fingerprint: { type: string, pattern: '^[0-9a-f]{64}$' }
+        components: { $ref: '#/components/schemas/Components' }
     LeaseResponse:
       type: object
       required: [lease]
       properties:
         lease:
           $ref: './license-lease.schema.json'
+    PublicKey:
+      type: object
+      required: [key_id, public_key, status, created_at]
+      properties:
+        key_id: { type: string }
+        public_key: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        status: { enum: [active, retiring] }
+        created_at: { type: string, format: date-time }
+        endorsed_by: { type: [string, 'null'] }
+        endorsement:
+          type: [string, 'null']
+          description: 'Ed25519 signature by endorsed_by over canonical JSON {created_at, key_id, public_key, purpose: "lease"}'
     IssueLicenseRequest:
       type: object
       required: [organization_id, product, edition, seats, term]
@@ -296,3 +859,4 @@ components:
         term: { enum: [annual, lifetime] }
         starts_at: { type: string, format: date-time }
         order_reference: { type: string, maxLength: 100 }
+        custom_entitlements: { $ref: '#/components/schemas/Entitlements' }

@@ -255,3 +255,8 @@
 main .section h2 {
   font-size: clamp(1.6rem, 3vw, 2.25rem);
 }
+
+/* Provider line under the legal notice (LegalPage) */
+.legal-provider {
+  margin-top: 1.25rem;
+}

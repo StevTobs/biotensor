@@ -24,8 +24,23 @@ export const productStatus = {
 // No installer is listed until a real release exists; the page never shows invented files or versions.
 
 // Version of the Terms of Service / EULA / Privacy Policy the user accepts at sign-up (sent as
-// accept_terms_version). The legal pages are still drafts: change this when the approved text is published.
-export const termsVersion = 'draft-2026-12-13';
+// accept_terms_version, max 40 characters). Change it whenever the legal text changes.
+// '-review' = full text in use while it waits for legal review (BT-02.01.16-18).
+export const termsVersion = '2026-12-13-review-2';
+
+// Legal pages (BT-02.01.16-18). entity: registered name + address of the provider; null until the owner
+// gives it (never invent it). privacyEmail: confirmed by the owner 2026-12-13.
+export const legal: {
+  effective: string;
+  reviewed: boolean;
+  entity: { en: string; th: string } | null;
+  privacyEmail: string;
+} = {
+  effective: '2026-12-13',
+  reviewed: false,
+  entity: null,
+  privacyEmail: 'biotensor838@gmail.com',
+};
 
 // Contact channels: leave empty until confirmed by the business owner. Empty values are not rendered.
 export const contact: { email: string; phone: string; line: string } = {

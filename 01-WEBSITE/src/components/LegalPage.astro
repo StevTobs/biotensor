@@ -1,14 +1,19 @@
 ---
-// Wrapper for legal pages. All legal text is a DRAFT until reviewed by a lawyer (BT-02.01.16–18).
+// Wrapper for legal pages (BT-02.01.16–18). Full text in use; until legal.reviewed is true it carries a
+// "pending legal review" notice. Provider name comes from data/site.ts (legal.entity) and is never invented.
 import Layout from '../layouts/Layout.astro';
 import T from './T.astro';
+import { legal, termsVersion } from '../data/site';
 interface Props {
   title: string;
   titleTh: string;
   description: string;
-  updated: string;
 }
-const { title, titleTh, description, updated } = Astro.props;
+const { title, titleTh, description } = Astro.props;
+const provider = legal.entity ?? {
+  en: 'BIOTENSOR (the registered name and address of the legal entity will be added after legal review)',
+  th: 'BIOTENSOR (ชื่อนิติบุคคลและที่อยู่จดทะเบียนจะระบุหลังการตรวจสอบทางกฎหมาย)',
+};
 ---
 
 <Layout title={title} description={description} noindex>
@@ -18,29 +23,42 @@ const { title, titleTh, description, updated } = Astro.props;
         class="meta-line"
       >
         <T
-          en={`Draft version · last updated ${updated}`}
-          th={`ฉบับร่าง · ปรับปรุงล่าสุด ${updated}`}
+          en={`Effective ${legal.effective} · version ${termsVersion}`}
+          th={`มีผลตั้งแต่ ${legal.effective} · ฉบับ ${termsVersion}`}
         />
       </p>
     </div>
   </section>
   <section class="section">
     <div class="container prose">
-      <div class="notice notice-draft">
-        <div>
-          <strong
-            ><T
-              en="Draft — not yet in effect"
-              th="ฉบับร่าง — ยังไม่มีผลบังคับใช้"
-            /></strong
-          ><p>
-            <T
-              en="This document is under legal review and may change before it takes effect."
-              th="เอกสารนี้อยู่ระหว่างการตรวจสอบทางกฎหมาย และอาจเปลี่ยนแปลงก่อนมีผลบังคับใช้"
-            />
-          </p>
-        </div>
-      </div>
+      {
+        !legal.reviewed && (
+          <div class="notice notice-draft">
+            <div>
+              <strong>
+                <T
+                  en="In use, pending legal review"
+                  th="ฉบับใช้งาน ระหว่างรอการตรวจสอบทางกฎหมาย"
+                />
+              </strong>
+              <p>
+                <T
+                  en="This text applies from the date above. It may be revised after legal review; we will tell account holders by email before a material change applies to them."
+                  th="ข้อความนี้ใช้บังคับตั้งแต่วันที่ระบุ และอาจปรับปรุงหลังการตรวจสอบทางกฎหมาย หากมีการเปลี่ยนแปลงสาระสำคัญ เราจะแจ้งผู้มีบัญชีทางอีเมลก่อนมีผลกับผู้นั้น"
+                />
+              </p>
+            </div>
+          </div>
+        )
+      }
+      <p class="muted legal-provider">
+        <T en="Provider: " th="ผู้ให้บริการ: " /><T
+          en={provider.en}
+          th={provider.th}
+        /> · <T en="Contact: " th="ติดต่อ: " /><a
+          href={`mailto:${legal.privacyEmail}`}>{legal.privacyEmail}</a
+        >
+      </p>
       <slot />
     </div>
   </section>

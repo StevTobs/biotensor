@@ -28,7 +28,7 @@ export const productStatus = {
 // and listed in the Privacy Policy. Needs License Server API 0.4.0 in production first: an older server
 // rejects unknown sign-up fields (400) and nobody could sign up. Turn on only after BT-03 confirms 0.4.0 is
 // live, then ask the owner to set BT_LICENSE_REGISTER_REQUIRE_PHONE=true (02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md).
-export const features = { contactFields: false };
+export const features = { contactFields: true };
 
 // Version of the Terms of Service / EULA / Privacy Policy the user accepts at sign-up (sent as
 // accept_terms_version, max 40 characters). Change it whenever the legal text changes.

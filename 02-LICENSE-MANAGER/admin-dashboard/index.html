@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>BIOTENSOR License Admin</title>
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/design-system/tokens/tokens.css">
+  <link rel="stylesheet" href="/design-system/components/components.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body class="bt-root">
+  <!-- Sign-in: staff only, password + authenticator code (BT-03.01.36) -->
+  <main id="login-view" class="login" hidden>
+    <form id="login-form" class="bt-card login__card" autocomplete="on">
+      <div class="brand"><img src="assets/mark.svg" alt="" width="32" height="32"><span>BIOTENSOR License Admin</span></div>
+      <p class="bt-caption">สำหรับเจ้าหน้าที่ BIOTENSOR เท่านั้น</p>
+      <div class="bt-field">
+        <label class="bt-label" for="login-email">อีเมล</label>
+        <input class="bt-input" id="login-email" name="email" type="email" autocomplete="username" required>
+      </div>
+      <div class="bt-field">
+        <label class="bt-label" for="login-password">รหัสผ่าน</label>
+        <input class="bt-input" id="login-password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <div class="bt-field">
+        <label class="bt-label" for="login-totp">รหัสจากแอป Authenticator (6 หลัก)</label>
+        <input class="bt-input" id="login-totp" name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+      </div>
+      <p id="login-error" class="bt-help bt-help--error" role="alert"></p>
+      <button class="bt-btn bt-btn--primary" type="submit">เข้าสู่ระบบ</button>
+    </form>
+  </main>
+
+  <div id="app-view" class="shell" hidden>
+    <header class="topbar">
+      <div class="brand"><img src="assets/mark.svg" alt="" width="24" height="24"><span>License Admin</span></div>
+      <nav class="bt-tabs" aria-label="Sections">
+        <button class="bt-tab" data-view="overview" aria-selected="true">ภาพรวม</button>
+        <button class="bt-tab" data-view="customers">ลูกค้า</button>
+        <button class="bt-tab" data-view="licenses">License</button>
+        <button class="bt-tab" data-view="devices">อุปกรณ์</button>
+        <button class="bt-tab" data-view="audit" data-roles="bt_admin bt_support">Audit Log</button>
+        <button class="bt-tab" data-view="products">ผลิตภัณฑ์</button>
+      </nav>
+      <div class="topbar__user"><span id="who" class="bt-caption"></span>
+        <button id="logout" class="bt-btn bt-btn--ghost bt-btn--sm" type="button">ออกจากระบบ</button></div>
+    </header>
+
+    <main class="content">
+      <div id="flash" role="status" aria-live="polite"></div>
+
+      <section data-section="overview">
+        <h1 class="bt-h2">ภาพรวม</h1>
+        <div id="stats" class="stats"></div>
+        <p class="bt-caption">ตัวเลขคำนวณจากฐานข้อมูลขณะเปิดหน้า ไม่ใช่ข้อมูลตัวอย่าง (ยกเว้นติดป้าย Sample)</p>
+      </section>
+
+      <section data-section="customers" hidden>
+        <h1 class="bt-h2">ลูกค้า</h1>
+        <form class="toolbar" data-search="customers">
+          <input class="bt-input" name="q" placeholder="ชื่อองค์กร หรือ อีเมล" maxlength="100">
+          <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+        </form>
+        <div id="customers-table"></div>
+      </section>
+
+      <section data-section="licenses" hidden>
+        <h1 class="bt-h2">License</h1>
+        <form class="toolbar" data-search="licenses">
+          <input class="bt-input" name="q" placeholder="องค์กร, เลขคำสั่งซื้อ หรือ License ID" maxlength="100">
+          <select class="bt-input" name="product"><option value="">ทุกผลิตภัณฑ์</option>
+            <option value="vision-forge">Vision Forge</option><option value="vision-runtime">Vision Runtime</option></select>
+          <select class="bt-input" name="edition"><option value="">ทุก Edition</option><option>lite</option>
+            <option>professional</option><option>enterprise</option><option>runtime-pro</option></select>
+          <select class="bt-input" name="status"><option value="">ทุกสถานะ</option><option>active</option>
+            <option>not_started</option><option>expired</option><option>suspended</option><option>revoked</option></select>
+          <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+          <a class="bt-btn bt-btn--ghost" href="/v1/admin/reports/licenses.csv" data-roles="bt_admin bt_sales">ส่งออก CSV</a>
+        </form>
+        <div id="licenses-table"></div>
+        <div id="license-detail" class="bt-card detail" hidden></div>
+      </section>
+
+      <section data-section="devices" hidden>
+        <h1 class="bt-h2">อุปกรณ์ที่ Activate</h1>
+        <form class="toolbar" data-search="devices">
+          <input class="bt-input" name="q" placeholder="อีเมล, ชื่อเครื่อง หรือ fingerprint" maxlength="100">
+          <select class="bt-input" name="status"><option value="active">ใช้งานอยู่</option><option value="ended">สิ้นสุดแล้ว</option>
+            <option value="">ทั้งหมด</option></select>
+          <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+        </form>
+        <div id="devices-table"></div>
+      </section>
+
+      <section data-section="audit" hidden>
+        <h1 class="bt-h2">Audit Log</h1>
+        <form class="toolbar" data-search="audit">
+          <input class="bt-input" name="action" placeholder="action เช่น license. หรือ activation." maxlength="100">
+          <input class="bt-input" name="target_id" placeholder="target id" maxlength="100">
+          <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+        </form>
+        <div id="audit-table"></div>
+      </section>
+
+      <section data-section="products" hidden>
+        <h1 class="bt-h2">ผลิตภัณฑ์และ Edition</h1>
+        <p class="bt-caption">อ่านอย่างเดียว: Edition และ Entitlement มาจาก catalog ที่ผ่าน code review
+          (เปลี่ยนได้ผ่าน Feature Matrix เท่านั้น) ไม่แสดงราคา</p>
+        <div id="products-view"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="dialog" class="bt-modal">
+    <form method="dialog" id="dialog-form">
+      <h2 class="bt-h3" id="dialog-title"></h2>
+      <div id="dialog-body"></div>
+      <p id="dialog-error" class="bt-help bt-help--error" role="alert"></p>
+      <div class="bt-modal__actions">
+        <button class="bt-btn bt-btn--ghost" value="cancel" type="submit" formnovalidate>ยกเลิก</button>
+        <button class="bt-btn bt-btn--primary" value="ok" type="submit" id="dialog-ok">ยืนยัน</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

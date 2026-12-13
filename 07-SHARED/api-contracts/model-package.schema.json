@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biotensor.ai/schemas/model-package/1.json",
+  "title": "BIOTENSOR Model Package manifest",
+  "description": "manifest.json at the root of a .btpkg (zip) exported by Vision Forge and loaded by Vision Runtime (BT-01.03.13). Every file listed is checked by SHA-256 before loading.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "package_id", "name", "version", "task", "created_at", "created_by", "classes", "input", "output", "models", "runtime"],
+  "properties": {
+    "format": { "const": "btpkg" },
+    "format_version": { "type": "string", "pattern": "^1\\.[0-9]+$", "description": "Major 1 = this schema. Runtime rejects an unknown major and accepts a newer minor." },
+    "package_id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "description": { "type": "string", "maxLength": 2000 },
+    "task": { "enum": ["classification", "detection", "instance-segmentation"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "created_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["app", "app_version", "edition"],
+      "properties": {
+        "app": { "const": "vision-forge" },
+        "app_version": { "type": "string" },
+        "edition": { "enum": ["lite", "professional", "enterprise"] },
+        "commercial_use": { "type": "boolean", "description": "Set from the license terms (FEATURE_MATRIX D-06)" }
+      }
+    },
+    "classes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 0 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+        }
+      }
+    },
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "channels", "color_order", "layout", "resize", "normalize"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 },
+        "channels": { "enum": [1, 3] },
+        "color_order": { "enum": ["RGB", "BGR", "GRAY"] },
+        "layout": { "enum": ["NCHW", "NHWC"] },
+        "resize": { "enum": ["stretch", "letterbox", "center-crop"] },
+        "normalize": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scale", "mean", "std"],
+          "properties": {
+            "scale": { "type": "number", "exclusiveMinimum": 0 },
+            "mean": { "type": "array", "items": { "type": "number" }, "minItems": 1, "maxItems": 3 },
+            "std": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 1, "maxItems": 3 }
+          }
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decoder"],
+      "properties": {
+        "decoder": { "enum": ["softmax", "detr-boxes", "detr-boxes-masks"], "description": "How Runtime turns raw tensors into results" },
+        "box_format": { "enum": ["cxcywh-normalized", "xyxy-pixels"] },
+        "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "max_detections": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "format", "precision", "sha256", "bytes"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^models/[A-Za-z0-9._-]+$" },
+          "format": { "enum": ["onnx", "openvino", "tensorrt", "tflite", "hailo-hef"] },
+          "precision": { "enum": ["fp32", "fp16", "int8"] },
+          "opset": { "type": "integer", "minimum": 11 },
+          "target": { "type": "string", "description": "Hardware target for engine formats, e.g. 'sm_86' or 'hailo8'" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "bytes": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min_version"],
+      "properties": {
+        "min_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "requires": { "type": "array", "items": { "enum": ["runtime.inference.multi_model", "runtime.api.enabled", "runtime.automation.enabled"] }, "uniqueItems": true }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "description": "Metrics measured by Forge on the held-out test split. Informational only.",
+      "additionalProperties": false,
+      "required": ["split", "images", "metrics"],
+      "properties": {
+        "split": { "const": "test" },
+        "images": { "type": "integer", "minimum": 1 },
+        "metrics": { "type": "object", "additionalProperties": { "type": "number" } }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Base model and licence, from the AI license review (BT-01.01.14).",
+      "additionalProperties": false,
+      "required": ["base_model", "base_model_license"],
+      "properties": {
+        "base_model": { "type": "string" },
+        "base_model_license": { "type": "string" },
+        "dataset_version": { "type": "string" }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "description": "Optional Ed25519 signature over the canonical manifest without this field.",
+      "additionalProperties": false,
+      "required": ["key_id", "value"],
+      "properties": {
+        "key_id": { "type": "string" },
+        "value": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" }
+      }
+    }
+  }
+}

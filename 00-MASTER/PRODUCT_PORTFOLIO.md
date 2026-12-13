@@ -18,6 +18,6 @@
 
 ## รอตัดสินใจ
 
-- [ ] Feature Matrix Lite / Professional / Enterprise
+- [x] Feature Matrix Lite / Professional / Enterprise — [FEATURE_MATRIX.md](FEATURE_MATRIX.md) (BT-01.01.12) อนุมัติ 2026-12-13 · ข้อตัดสินใจ D-01–D-10 ยังเปิดอยู่
 - [ ] Offline Grace Period และพฤติกรรมหลังหมดอายุ
 - [ ] Pricing Strategy

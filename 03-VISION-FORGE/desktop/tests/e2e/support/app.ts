@@ -61,7 +61,7 @@ export async function activate(
   await page.getByLabel('อีเมล').fill(email);
   await page.getByLabel('รหัสผ่าน').fill(password);
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
-  if (how === 'trial') await page.getByRole('button', { name: /เริ่มทดลองใช้ Vision Forge Lite 90 วัน/ }).click();
+  if (how === 'trial') await page.getByRole('button', { name: /เริ่มทดลองใช้ Vision Forge Lite/ }).click();
   else await page.getByRole('button', { name: 'เปิดใช้งานบนเครื่องนี้' }).click();
   await expect(page.getByRole('navigation', { name: 'เมนูหลัก' })).toBeVisible({ timeout: 30_000 });
 }

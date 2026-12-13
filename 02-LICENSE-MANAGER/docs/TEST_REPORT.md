@@ -95,3 +95,25 @@
 **Flaky ที่มีอยู่เดิม:** `test_licensing.py:42` เทียบเวลาเป็นวินาที ล้ม 1 ครั้งตอนข้ามวินาที (ไม่เกี่ยวกับงานนี้)
 
 **ยังไม่ได้ทดสอบ:** deploy บน server จริง / HTTPS จริง / SMTP ของผู้ให้บริการจริง · หน้าเว็บจริงของ BT-02 (ยังไม่มี) · CI บน GitHub (ดูผลใน PR) · Playwright UI (ไม่ได้ติดตั้งในเครื่องนี้)
+
+## 7. ข้อความ Legal: ปิดบัญชี ระยะเวลาเก็บ ส่งออก PDPA (2026-12-13)
+
+`tests/server/test_privacy.py` 18 test (SQLite 17 PASSED + 1 SKIPPED ที่เป็น PostgreSQL-only; PostgreSQL 18/18 PASSED)
+
+| กรณี | ผล |
+|---|---|
+| ปิดบัญชี: เพิกถอน session, สิ้นสุด trial + activation, เข้าสู่ระบบไม่ได้, audit | PASSED |
+| ปิดบัญชี `--dry-run` ไม่เปลี่ยนอะไร / รันซ้ำ (idempotent) | PASSED |
+| ปิดบัญชีที่มี License ชำระเงิน / เจ้าขององค์กรที่มีสมาชิกอื่น → ปฏิเสธ ไม่เปลี่ยนอะไร | PASSED |
+| ปิดบัญชีเจ้าหน้าที่ / อีเมลที่ไม่มี → ปฏิเสธ | PASSED |
+| ฐานข้อมูลล่มกลางทาง (ปิดบัญชี และ retention) → rollback ทั้งหมด แล้วรันใหม่ได้ | PASSED |
+| retention: ยังไม่ครบ 90 วันไม่ลบ, dry-run นับตรงกับลบจริง, ข้อมูลระบุตัวตนหาย, รันซ้ำ, สมัครอีเมลเดิมได้ | PASSED |
+| retention: License ชำระเงิน + order_reference + องค์กรถูกเก็บ, อุปกรณ์ถูกล้างข้อมูล | PASSED |
+| retention: audit อายุเกิน 1 ปีลบ ที่ใหม่กว่าไม่ลบ | PASSED |
+| PostgreSQL trigger: ลบแถวใหม่ไม่ได้แม้เปิดสวิตช์, ลบโดยไม่เปิดสวิตช์ไม่ได้, UPDATE ไม่ได้ | PASSED (PostgreSQL) |
+| export: มีข้อมูลครบ ไม่มี password_hash / token / MFA secret (ตรวจทั้งชื่อ field และค่า) | PASSED |
+| CLI close-account / retention / export-user, exit code 2 เมื่อปฏิเสธ, ไม่เขียนทับไฟล์ | PASSED |
+
+ทั้งชุด: SQLite 222 PASSED / 5 SKIPPED (ต้องใช้ PostgreSQL) · PostgreSQL 227 PASSED · ruff ผ่าน · validate_contracts ผ่าน
+
+NOT RUN: รันบน production (ห้ามจนกว่าเจ้าของอนุมัติ), cron จริง, log rotation (ยังเป็นข้อเสนอ), smoke.sh ผ่าน gateway (แก้แค่ grep)

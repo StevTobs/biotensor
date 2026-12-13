@@ -38,7 +38,7 @@ check "web sign-in 200" "$(echo "$HDR" | head -1 | tr -d '\r' | awk '{print $2}'
 SC=$(echo "$HDR" | grep -i '^set-cookie: bt_session=' | tr -d '\r')
 for attr in "HttpOnly" "Secure" "SameSite=strict" "Path=/api/license"; do check "cookie $attr" "$(echo "$SC" | grep -ci "$attr")" "1"; done
 CSRF=$(python -c "import json;print(json.load(open('$S/login.json'))['csrf_token'])" | tr -d '\r')
-check "session token not in body" "$(grep -c "$(echo "$SC" | sed 's/.*bt_session=\([^;]*\).*/\1/')" "$S/login.json")" "0"
+check "session token not in body" "$(grep -cF -e "$(echo "$SC" | sed 's/.*bt_session=\([^;]*\).*/\1/')" -- "$S/login.json")" "0"
 check "me with cookie" "$($C -b "$J" $A/v1/me | python -c 'import sys,json;print(json.load(sys.stdin)["email"])')" "$E"
 check "download without CSRF refused" "$(code -b "$J" -H 'Content-Type: application/json' -d '{"product":"vision-forge","version":"1.0.0"}' $A/v1/downloads)" "403"
 check "download: no release yet" "$($C -b "$J" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' -d '{"product":"vision-forge","version":"1.0.0"}' $A/v1/downloads | python -c 'import sys,json;print(json.load(sys.stdin)["code"])')" "BT-LIC-4404"

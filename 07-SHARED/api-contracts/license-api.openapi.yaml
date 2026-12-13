@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.3.1
+  version: 0.3.2
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,8 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.3.2: /auth/session error responses (POST 401/403, GET 401, DELETE 403) now reference the
+    Problem schema (problem+json body was already returned; documentation only, no behaviour change).
     CHANGELOG 0.3.1 (BT-03.01.01): POST /accounts documents what the server already enforces —
     RegisterRequest rejects unknown fields (additionalProperties false), accept_terms_version length 1–40,
     email normalisation, a per-email limit on top of the per-IP limit, and 503 when the database is down.
@@ -141,8 +143,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WebSession' }
-        '401': { description: BT-LIC-1402 wrong email or password (same answer for unknown email) }
-        '403': { description: BT-LIC-1403 email not verified, BT-LIC-1408 account locked }
+        '401': { $ref: '#/components/responses/Problem', description: BT-LIC-1402 wrong email or password (same answer for unknown email) }
+        '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1403 email not verified, BT-LIC-1408 account locked }
         '429': { $ref: '#/components/responses/Problem' }
     get:
       tags: [account]
@@ -155,7 +157,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WebSession' }
-        '401': { description: BT-LIC-1401 not signed in or session ended }
+        '401': { $ref: '#/components/responses/Problem', description: BT-LIC-1401 not signed in or session ended }
     delete:
       tags: [account]
       summary: Website sign-out. Always clears the cookie; a live session needs X-CSRF-Token.
@@ -163,7 +165,7 @@ paths:
         - webSession: []
       responses:
         '204': { description: Signed out }
-        '403': { description: BT-LIC-1405 CSRF token missing or wrong }
+        '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1405 CSRF token missing or wrong }
   /auth/token:
     post:
       tags: [account]

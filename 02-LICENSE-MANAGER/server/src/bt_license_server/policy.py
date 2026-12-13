@@ -36,6 +36,13 @@ LOGIN_LOCK_FOR = timedelta(minutes=15)
 PASSWORD_MIN_LENGTH = 10
 IDEMPOTENCY_TTL = timedelta(hours=24)
 
+# Data retention (Privacy Policy section 6, BT-02.01.16). "Proposed, pending review" on the website: the owner
+# confirms the numbers. CLOSED_ACCOUNT_RETENTION: closed account -> anonymised. SECURITY_LOG_RETENTION: audit_log
+# rows (they hold IP addresses) are deleted after this; the PostgreSQL guard in migration 0004 refuses younger rows.
+CLOSED_ACCOUNT_RETENTION = timedelta(days=90)
+SECURITY_LOG_RETENTION = timedelta(days=365)
+STALE_ROW_RETENTION = timedelta(days=30)      # expired sessions / one-time links / download links kept this long
+
 # Rate limits: (max requests, window). AUTH_ARCHITECTURE §4.
 RATE_LIMITS: dict[str, tuple[int, timedelta]] = {
     "register_ip": (10, timedelta(hours=1)),

@@ -83,7 +83,9 @@ class User(Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    __table_args__ = (CheckConstraint("status IN ('active','locked','deleted')", name="ck_users_status"),)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)       # account closed (Terms 8), sign-in refused
+    anonymized_at: Mapped[datetime | None] = mapped_column(UTCDateTime)   # personal data removed (Privacy 6)
+    __table_args__ = (CheckConstraint("status IN ('active','locked','closed','deleted')", name="ck_users_status"),)
 
 
 class Membership(Base):

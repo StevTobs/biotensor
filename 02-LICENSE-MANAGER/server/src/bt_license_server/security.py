@@ -60,11 +60,19 @@ def totp_now(secret_b32: str, at: float | None = None) -> str:
     return _hotp(secret_b32, int((time.time() if at is None else at) // 30))
 
 
-def verify_totp(secret_b32: str, code: str, at: float | None = None, window: int = 1) -> bool:
+def totp_step(secret_b32: str, code: str, at: float | None = None, window: int = 1) -> int | None:
+    """Time step the code belongs to (±window), or None. Callers reject steps already used (replay)."""
     if not code or not code.isdigit() or len(code) != 6:
-        return False
+        return None
     counter = int((time.time() if at is None else at) // 30)
-    return any(hmac.compare_digest(_hotp(secret_b32, counter + d), code) for d in range(-window, window + 1))
+    for d in range(-window, window + 1):
+        if hmac.compare_digest(_hotp(secret_b32, counter + d), code):
+            return counter + d
+    return None
+
+
+def verify_totp(secret_b32: str, code: str, at: float | None = None, window: int = 1) -> bool:
+    return totp_step(secret_b32, code, at, window) is not None
 
 
 def totp_uri(secret_b32: str, email: str) -> str:

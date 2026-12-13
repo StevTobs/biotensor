@@ -24,6 +24,8 @@ NOT_FOUND = _c("BT-LIC-0404", 404, "Not found")
 IDEMPOTENCY_MISMATCH = _c("BT-LIC-0422", 422, "Idempotency-Key was reused with a different request")
 RATE_LIMITED = _c("BT-LIC-0429", 429, "Too many requests")
 TOKEN_INVALID = _c("BT-LIC-0401", 400, "Token is invalid or expired")
+TOKEN_EXPIRED = _c("BT-LIC-0402", 400, "Link has expired")
+TOKEN_USED = _c("BT-LIC-0403", 400, "Link was already used")
 
 AUTH_REQUIRED = _c("BT-LIC-1401", 401, "Authentication required")
 AUTH_FAILED = _c("BT-LIC-1402", 401, "Email, password or code is incorrect")
@@ -35,6 +37,7 @@ REPLAY_DETECTED = _c("BT-LIC-1407", 401, "Request was already used or is too old
 ACCOUNT_LOCKED = _c("BT-LIC-1408", 403, "Account is locked")
 
 EDITION_NOT_ALLOWED = _c("BT-LIC-4402", 402, "This licence does not cover the requested product")
+RELEASE_NOT_AVAILABLE = _c("BT-LIC-4404", 404, "No installer has been released for this product yet")
 TRIAL_NOT_ALLOWED = _c("BT-LIC-4403", 409, "A trial was already used")
 LICENSE_NOT_ACTIVE = _c("BT-LIC-4405", 403, "Licence is suspended or revoked")
 SEAT_LIMIT = _c("BT-LIC-4409", 409, "All seats are in use")
@@ -48,6 +51,7 @@ CONFLICT = _c("BT-LIC-4429", 409, "Request conflicts with the current state")
 
 INTERNAL = _c("BT-LIC-5500", 500, "Internal error")
 UNAVAILABLE = _c("BT-LIC-5503", 503, "Service unavailable")
+MAIL_UNAVAILABLE = _c("BT-LIC-5504", 503, "Email could not be sent, try again later")
 SIGNING_KEY_MISSING = _c("BT-LIC-5510", 503, "No active signing key")
 
 ALL_CODES: tuple[ErrorCode, ...] = tuple(v for v in globals().values() if isinstance(v, ErrorCode))

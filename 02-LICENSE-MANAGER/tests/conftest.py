@@ -73,6 +73,16 @@ def ctx(tmp_path: Path) -> AppContext:
 
 
 @pytest.fixture
+def sample_release(ctx: AppContext, tmp_path: Path) -> dict[str, str]:
+    """A SAMPLE release (test data only, no installer exists) so download tests have something to link to."""
+    release = {"product": "vision-forge", "version": "0.1.0", "released_at": "2026-12-01", "platforms": ["windows-x64"]}
+    path = tmp_path / "releases.sample.json"
+    path.write_text(json.dumps({"version": 1, "releases": [release]}), encoding="utf-8")
+    object.__setattr__(ctx.settings, "releases_file", path)
+    return release
+
+
+@pytest.fixture
 def client(ctx: AppContext) -> TestClient:
     with TestClient(create_app(ctx=ctx), raise_server_exceptions=False) as c:
         yield c

@@ -3,15 +3,18 @@ from __future__ import annotations
 
 import logging
 import smtplib
+import ssl
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
 from sqlalchemy.orm import Session
 
+from . import errors
 from .catalog import Catalog, load_catalog
 from .config import Settings
 from .db import Database
+from .errors import ProblemError
 from .models import EmailOutbox
 from .security import DataCipher
 from .signing import KeyRing
@@ -52,11 +55,16 @@ class Mailer:
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = self.settings.smtp_from, to_addr, subject
         msg.set_content(body)
-        with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=15) as smtp:
-            smtp.starttls()
-            if self.settings.smtp_user:
-                smtp.login(self.settings.smtp_user, self.settings.smtp_password)
-            smtp.send_message(msg)
+        try:
+            with smtplib.SMTP(self.settings.smtp_host, self.settings.smtp_port, timeout=15) as smtp:
+                smtp.starttls(context=ssl.create_default_context())  # verify the server certificate (tokens in mail)
+                if self.settings.smtp_user:
+                    smtp.login(self.settings.smtp_user, self.settings.smtp_password)
+                smtp.send_message(msg)
+        except (smtplib.SMTPException, OSError) as exc:
+            # The caller's transaction rolls back (no account / token without its email); the client may retry.
+            log.error("email failed", extra={"event": "email.failed", "subject": subject, "error": type(exc).__name__})
+            raise ProblemError(errors.MAIL_UNAVAILABLE, headers={"Retry-After": "60"}) from None
         log.info("email sent", extra={"event": "email.sent", "subject": subject})
 
 

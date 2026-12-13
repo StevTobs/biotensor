@@ -7,10 +7,13 @@ export MSYS_NO_PATHCONV=1  # Git Bash on Windows: do not rewrite /keys into a Wi
 WITH_KEYS=0
 if [ "${1:-}" = "--with-keys" ]; then WITH_KEYS=1; shift; fi
 OUT="${1:-02-LICENSE-MANAGER/backups}"
-COMPOSE="docker compose -f 02-LICENSE-MANAGER/deployment/docker-compose.yml ${BT_LICENSE_ENV_FILE:+--env-file $BT_LICENSE_ENV_FILE}"
+# Production on the website server: BT_LICENSE_COMPOSE="docker compose -f 08-INFRASTRUCTURE/docker-compose.yml \
+#   -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml" BT_LICENSE_DB_SERVICE=license-db
+COMPOSE="${BT_LICENSE_COMPOSE:-docker compose -f 02-LICENSE-MANAGER/deployment/docker-compose.yml ${BT_LICENSE_ENV_FILE:+--env-file $BT_LICENSE_ENV_FILE}}"
+DB="${BT_LICENSE_DB_SERVICE:-postgres}"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p "$OUT"
-$COMPOSE exec -T postgres pg_dump -U bt_license -d bt_license --format=custom --no-owner > "$OUT/bt-license-$STAMP.dump"
+$COMPOSE exec -T "$DB" pg_dump -U bt_license -d bt_license --format=custom --no-owner > "$OUT/bt-license-$STAMP.dump"
 test -s "$OUT/bt-license-$STAMP.dump"
 echo "database: $OUT/bt-license-$STAMP.dump"
 if [ "$WITH_KEYS" = 1 ]; then

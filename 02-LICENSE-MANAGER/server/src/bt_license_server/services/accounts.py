@@ -1,6 +1,9 @@
 """Accounts, email verification and authentication (BT-03.01.01–03)."""
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import uuid
 from dataclasses import dataclass
 
@@ -13,11 +16,19 @@ from ..context import AppContext
 from ..errors import ProblemError
 from ..guards import audit
 from ..models import AuthSession, Membership, OneTimeToken, Organization, StaffRole, User
-from ..security import hash_password, needs_rehash, new_token, token_hash, verify_password, verify_totp
+from ..security import hash_password, needs_rehash, new_token, token_hash, totp_step, verify_password
+
+# Website pages that read ?token= and call the API (BT-02 builds them; BT-03.01.50).
+VERIFY_PAGE = "/account/verify/"
+RESET_PAGE = "/account/reset/"
 
 
 def normalize_email(email: str) -> str:
     return email.strip().lower()
+
+
+def web_link(ctx: AppContext, page: str, token: str) -> str:
+    return f"{ctx.settings.public_base_url}{page}?token={token}"
 
 
 def check_password_policy(password: str) -> None:
@@ -36,7 +47,7 @@ def _issue_one_time(ctx: AppContext, session: Session, user: User, purpose: str)
 
 def _send_verification(ctx: AppContext, session: Session, user: User) -> None:
     token = _issue_one_time(ctx, session, user, "verify_email")
-    link = f"{ctx.settings.public_base_url}/verify-email#token={token}"
+    link = web_link(ctx, VERIFY_PAGE, token)
     ctx.mailer.send(session, user.email, "ยืนยันอีเมล BIOTENSOR / Verify your BIOTENSOR email",
                     f"เปิดลิงก์นี้ภายใน 24 ชั่วโมงเพื่อยืนยันอีเมล / Open within 24 hours:\n{link}\n")
 
@@ -92,7 +103,13 @@ def _use_one_time(ctx: AppContext, session: Session, token: str, purpose: str) -
         .returning(OneTimeToken.user_id)
     ).first()
     if row is None:
-        raise ProblemError(errors.TOKEN_INVALID)
+        # Tell the page why, so it can say "already verified" or offer a new link. The token itself is a
+        # 256-bit secret, so this reveals nothing to someone who does not already hold it.
+        old = session.execute(select(OneTimeToken.used_at, OneTimeToken.expires_at)
+                              .where(OneTimeToken.token_hash == token_hash(token), OneTimeToken.purpose == purpose)).first()
+        if old is None:
+            raise ProblemError(errors.TOKEN_INVALID)
+        raise ProblemError(errors.TOKEN_USED if old.used_at is not None else errors.TOKEN_EXPIRED)
     return session.get(OneTimeToken, token_hash(token))
 
 
@@ -110,7 +127,7 @@ def request_password_reset(ctx: AppContext, session: Session, email: str) -> Non
         return
     token = _issue_one_time(ctx, session, user, "reset_password")
     ctx.mailer.send(session, user.email, "ตั้งรหัสผ่านใหม่ BIOTENSOR / Reset your password",
-                    f"ลิงก์ใช้ได้ 30 นาที / Valid for 30 minutes:\n{ctx.settings.public_base_url}/reset-password#token={token}\n")
+                    f"ลิงก์ใช้ได้ 30 นาที / Valid for 30 minutes:\n{web_link(ctx, RESET_PAGE, token)}\n")
 
 
 def reset_password(ctx: AppContext, session: Session, token: str, new_password: str) -> None:
@@ -218,7 +235,8 @@ def session_user(ctx: AppContext, session: Session, token: str, kinds: tuple[str
     now = ctx.now()
     if row is None or row.kind not in kinds or row.revoked_at is not None or row.expires_at <= now:
         raise ProblemError(errors.AUTH_REQUIRED)
-    if row.kind == "admin" and row.last_used_at is not None and now - row.last_used_at > policy.ADMIN_SESSION_IDLE:
+    idle = {"admin": policy.ADMIN_SESSION_IDLE, "web": policy.WEB_SESSION_IDLE}.get(row.kind)
+    if idle is not None and row.last_used_at is not None and now - row.last_used_at > idle:
         row.revoked_at = now
         session.commit()
         raise ProblemError(errors.AUTH_REQUIRED, "Session expired after inactivity")
@@ -238,11 +256,13 @@ def admin_login(ctx: AppContext, session: Session, email: str, password: str, to
     user = authenticate(ctx, session, email, password, ip)
     if not staff_roles(session, user.id) or user.mfa_secret_enc is None:
         raise ProblemError(errors.AUTH_FAILED)
-    if not verify_totp(ctx.cipher.decrypt(user.mfa_secret_enc), totp, at=ctx.now().timestamp()):
+    step = totp_step(ctx.cipher.decrypt(user.mfa_secret_enc), totp, at=ctx.now().timestamp())
+    if step is None or (user.mfa_last_step is not None and step <= user.mfa_last_step):
         uid = user.id
         session.rollback()
         _record_failed_login(ctx, uid, ip)
         raise ProblemError(errors.AUTH_FAILED)
+    user.mfa_last_step = step
     token = new_token()
     csrf = new_token(24)
     session.add(AuthSession(token_hash=token_hash(token), kind="admin", user_id=user.id, csrf_hash=token_hash(csrf),
@@ -256,3 +276,30 @@ def user_org_ids(session: Session, user_id: uuid.UUID, roles: tuple[str, ...] | 
     if roles:
         q = q.where(Membership.role.in_(roles))
     return list(session.execute(q).scalars())
+
+
+# ------------------------------------------------------------------ website session (BT-03.01.50)
+
+
+def web_csrf(session_token: str) -> str:
+    """CSRF token derived from the HttpOnly session token: stable for the session, unknowable without the cookie."""
+    mac = hmac.new(session_token.encode(), b"bt-web-csrf-v1", hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(mac).rstrip(b"=").decode()
+
+
+def check_web_csrf(session_token: str, header: str) -> None:
+    if not header or not hmac.compare_digest(web_csrf(session_token), header):
+        raise ProblemError(errors.CSRF_FAILED)
+
+
+def web_login(ctx: AppContext, session: Session, email: str, password: str, ip: str | None) -> tuple[str, User]:
+    """Same checks as /v1/auth/token; the session token goes into an HttpOnly cookie, never to page scripts."""
+    user = authenticate(ctx, session, email, password, ip)
+    if user.email_verified_at is None:
+        raise ProblemError(errors.EMAIL_NOT_VERIFIED)
+    token = new_token()
+    now = ctx.now()
+    session.add(AuthSession(token_hash=token_hash(token), kind="web", user_id=user.id,
+                            expires_at=now + policy.WEB_SESSION_TTL, last_used_at=now))
+    audit(session, "account.login", "user", user.id, actor=user.id, ip=ip, via="web")
+    return token, user

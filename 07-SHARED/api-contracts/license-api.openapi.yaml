@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.2.1
+  version: 0.3.1
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -13,13 +13,21 @@ info:
     and RefreshRequest add optional `components`; lease adds optional `catalog_version`; admin PATCH adds
     `custom_entitlements`; IssueLicenseRequest adds `custom_entitlements`; error code examples corrected.
 
-    CHANGELOG 0.2.1 (BT-03.01.01): POST /accounts documents what the server already enforces —
+    CHANGELOG 0.3.0 (BT-03.01.50–51, website integration): website sign-in with a server-set HttpOnly cookie
+    (`/auth/session`, security scheme `webSession`; any bearer endpoint also accepts it); `/releases`;
+    `/downloads` answers BT-LIC-4404 while no installer is released; verify / reset links point to the website
+    (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
+    (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
+    02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.3.1 (BT-03.01.01): POST /accounts documents what the server already enforces —
     RegisterRequest rejects unknown fields (additionalProperties false), accept_terms_version length 1–40,
     email normalisation, a per-email limit on top of the per-IP limit, and 503 when the database is down.
     No field or status code that a client already relies on changed.
 servers:
-  - url: https://license.example.invalid/v1
-    description: Placeholder; the real domain is decided in BT-10.
+  - url: https://www.biotensor.tech/api/license/v1
+    description: Production, same origin as the website (gateway strips /api/license). Not deployed yet.
+  - url: http://127.0.0.1:8080/v1
+    description: Local development
 tags:
   - name: account
   - name: activation
@@ -27,6 +35,7 @@ tags:
   - name: admin
 security:
   - bearer: []
+  - webSession: []
 paths:
   /accounts:
     post:
@@ -49,7 +58,9 @@ paths:
         '202': { description: Accepted. A verification email is sent if the address can be used; the response does not reveal whether it already exists. Empty body. }
         '400': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
-        '503': { $ref: '#/components/responses/Problem' }
+        '503':
+          $ref: '#/components/responses/Problem'
+          description: BT-LIC-5504 email could not be sent (nothing was saved; ask the user to try again later) or BT-LIC-5503 database unavailable.
   /accounts/verify-email:
     post:
       tags: [account]
@@ -62,7 +73,10 @@ paths:
             schema: { $ref: '#/components/schemas/TokenRequest' }
       responses:
         '204': { description: Verified. }
-        '400': { $ref: '#/components/responses/Problem' }
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: BT-LIC-0402 link expired (offer a new link by registering again), BT-LIC-0403 already used (say "already verified, sign in"), BT-LIC-0401 unknown token, BT-LIC-0400 malformed.
+        '429': { $ref: '#/components/responses/Problem' }
   /accounts/password-reset:
     post:
       tags: [account]
@@ -80,6 +94,7 @@ paths:
       responses:
         '202': { description: Accepted }
         '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /accounts/password-reset/confirm:
     post:
       tags: [account]
@@ -97,7 +112,58 @@ paths:
                 new_password: { type: string, minLength: 10, maxLength: 256, writeOnly: true }
       responses:
         '204': { description: Password changed }
-        '400': { $ref: '#/components/responses/Problem' }
+        '400':
+          $ref: '#/components/responses/Problem'
+          description: BT-LIC-0402 expired (30 min), BT-LIC-0403 already used, BT-LIC-0401 unknown, BT-LIC-0400 password too short / too long.
+  /auth/session:
+    post:
+      tags: [account]
+      summary: Website sign-in. Sets the HttpOnly session cookie; returns the user and a CSRF token.
+      description: |
+        Same checks and rate limits as /auth/token. The cookie `bt_session` is HttpOnly, Secure, SameSite=Strict,
+        Path=/api/license (production), 7 days, ends after 24 h without use. The page keeps only `csrf_token`
+        (in memory or sessionStorage) and sends it as X-CSRF-Token on every POST / PATCH / DELETE.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+                password: { type: string, minLength: 1, maxLength: 256, writeOnly: true }
+      responses:
+        '200':
+          description: Signed in. Set-Cookie bt_session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebSession' }
+        '401': { description: BT-LIC-1402 wrong email or password (same answer for unknown email) }
+        '403': { description: BT-LIC-1403 email not verified, BT-LIC-1408 account locked }
+        '429': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [account]
+      summary: Who is signed in (cookie), with the CSRF token again after a page reload
+      security:
+        - webSession: []
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebSession' }
+        '401': { description: BT-LIC-1401 not signed in or session ended }
+    delete:
+      tags: [account]
+      summary: Website sign-out. Always clears the cookie; a live session needs X-CSRF-Token.
+      security:
+        - webSession: []
+      responses:
+        '204': { description: Signed out }
+        '403': { description: BT-LIC-1405 CSRF token missing or wrong }
   /auth/token:
     post:
       tags: [account]
@@ -306,10 +372,40 @@ paths:
                 properties:
                   catalog_version: { type: integer, minimum: 1 }
                   products: { type: object }
+  /releases:
+    get:
+      tags: [public]
+      summary: Published installers (BT-03.01.51). Empty list = nothing released yet.
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [releases]
+                properties:
+                  releases:
+                    type: array
+                    items:
+                      type: object
+                      required: [product, version]
+                      properties:
+                        product: { enum: [vision-forge, vision-runtime] }
+                        version: { type: string }
+                        released_at: { type: [string, 'null'], format: date }
+                        platforms: { type: array, items: { type: string } }
   /downloads:
     post:
       tags: [account]
       summary: One-time download link (10 minutes) for a verified user (BT-03.01.51)
+      description: |
+        Errors the page must handle: 401 BT-LIC-1401 not signed in; 403 BT-LIC-1403 email not verified;
+        403 BT-LIC-1405 missing X-CSRF-Token (cookie session); 404 BT-LIC-4404 no installer released for that
+        product / version (the current state — show "not available yet", never a fake link); 429 BT-LIC-0429
+        (20 / hour per user); 503 BT-LIC-5503 downloads not configured. Redeeming the link twice or after
+        10 minutes gives 400 BT-LIC-0401.
       requestBody:
         required: true
         content:
@@ -567,6 +663,11 @@ components:
         Ed25519 signature by the device key (base64url) over
         "BT-DEVICE-V1\n{METHOD}\n{path}\n{X-BT-Timestamp}\n{X-BT-Nonce}\n{sha256_hex(body)}".
         X-BT-Timestamp is Unix seconds (±5 min); X-BT-Nonce (16–64 chars) can be used once.
+    webSession:
+      type: apiKey
+      in: cookie
+      name: bt_session
+      description: Website sign-in from POST /auth/session. HttpOnly, Secure, SameSite=Strict. State-changing requests also need X-CSRF-Token. Ignored when an Authorization header is present.
     adminSession:
       type: apiKey
       in: cookie
@@ -643,6 +744,15 @@ components:
       required: [token]
       properties:
         token: { type: string, minLength: 32, maxLength: 128 }
+    WebSession:
+      type: object
+      required: [csrf_token, user_id, email, name, email_verified]
+      properties:
+        csrf_token: { type: string, description: Send as X-CSRF-Token. Useless without the HttpOnly cookie. }
+        user_id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        name: { type: string }
+        email_verified: { type: boolean }
     TokenPair:
       type: object
       required: [access_token, refresh_token, token_type, expires_in]

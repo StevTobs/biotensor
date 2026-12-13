@@ -26,6 +26,8 @@ ACCESS_TOKEN_TTL = timedelta(minutes=15)
 REFRESH_TOKEN_TTL = timedelta(days=30)
 ADMIN_SESSION_TTL = timedelta(hours=8)
 ADMIN_SESSION_IDLE = timedelta(hours=1)
+WEB_SESSION_TTL = timedelta(days=7)           # website HttpOnly cookie session (BT-03.01.50), proposed W-1
+WEB_SESSION_IDLE = timedelta(hours=24)
 VERIFY_EMAIL_TTL = timedelta(hours=24)
 RESET_PASSWORD_TTL = timedelta(minutes=30)
 DOWNLOAD_TOKEN_TTL = timedelta(minutes=10)

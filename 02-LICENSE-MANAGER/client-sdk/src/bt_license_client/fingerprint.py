@@ -44,10 +44,20 @@ def collect_components() -> dict[str, str]:
     raw = {
         "machine": _machine_guid(),
         "cpu": f"{platform.machine()}|{platform.processor()}|{_cpu_count()}",
-        "mac": f"{uuid.getnode():012x}",
+        "mac": _mac(),
         "os": f"{platform.system()}|{platform.release()}",
     }
     return {k: _hash(v) for k, v in raw.items()}
+
+
+def _mac() -> str:
+    """MAC address, or "" when the OS does not expose one.
+
+    uuid.getnode() then returns a RANDOM number with the multicast bit set, different in every process,
+    which made each start look like new hardware ("hardware changed since the lease was issued").
+    """
+    node = uuid.getnode()
+    return "" if node & (1 << 40) else f"{node:012x}"
 
 
 def _cpu_count() -> int:

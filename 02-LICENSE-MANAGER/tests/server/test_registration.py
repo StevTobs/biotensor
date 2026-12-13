@@ -162,7 +162,7 @@ def test_10_account_persists_after_restart(client, ctx):
         with TestClient(create_app(ctx=restarted), raise_server_exceptions=False) as c2:
             with restarted.db.session() as s:
                 mail = s.execute(select(EmailOutbox.body).where(EmailOutbox.to_addr == "new.user@example.com")).scalar_one()
-            token = mail.split("#token=")[1].split()[0]
+            token = mail.split("?token=")[1].split()[0]
             assert c2.post("/v1/accounts/verify-email", json={"token": token}).status_code == 204
             r = c2.post("/v1/auth/token", json={"email": "new.user@example.com", "password": PASSWORD})
             assert r.status_code == 200  # the stored password hash survived the restart

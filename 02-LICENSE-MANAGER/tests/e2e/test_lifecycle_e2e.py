@@ -113,7 +113,8 @@ def test_full_lifecycle_through_real_processes(e2e):
     assert st["entitlements"]["forge.workflow.max_ai_nodes"] == 2
 
     # scenario 16: 2 AI nodes allowed, 3 refused
-    assert e2e.tc("workflow", "--ai-nodes", "2").returncode == 0
+    r = e2e.tc("workflow", "--ai-nodes", "2")
+    assert r.returncode == 0, (r.stdout, e2e.tc("status").stdout)  # status shows the reason if the lease is not usable
     r = e2e.tc("workflow", "--ai-nodes", "3")
     assert r.returncode == 2 and json.loads(r.stdout) == {"allowed": False, "used": 3, "limit": 2}
 

@@ -113,10 +113,10 @@ def cmd_purge(_args: argparse.Namespace) -> int:
 
 
 def cmd_seed_demo(_args: argparse.Namespace) -> int:
-    """Sample data for local demos only. Every name says it is sample data (AGENTS.md)."""
+    """Sample data for local demos and staging (never production). Every name says it is sample data (AGENTS.md)."""
     ctx = _ctx()
-    if ctx.settings.env not in ("local", "test"):
-        raise SystemExit("seed-demo is only allowed when BT_LICENSE_ENV is local or test")
+    if ctx.settings.env not in ("local", "test", "staging"):
+        raise SystemExit("seed-demo is only allowed when BT_LICENSE_ENV is local, test or staging")
     password = _read_password()
     check_password_policy(password)
     with ctx.db.session() as s:
@@ -125,6 +125,7 @@ def cmd_seed_demo(_args: argparse.Namespace) -> int:
             ("ตัวอย่าง บริษัท เอ (Sample)", "professional", "annual"),
             ("ตัวอย่าง โรงงาน บี (Sample)", "enterprise", "lifetime"),
             ("Sample Runtime Customer", "runtime-pro", "annual"),
+            ("Sample Expired Customer", "professional", "annual-expired"),  # for the "licence expired" page
         ], start=1):
             email = f"sample{i}@example.com"
             if s.execute(select(User).where(User.email == email)).scalar_one_or_none():
@@ -137,6 +138,8 @@ def cmd_seed_demo(_args: argparse.Namespace) -> int:
             s.add(Membership(user_id=user.id, organization_id=org.id, role="org_owner"))
             product = "vision-runtime" if edition == "runtime-pro" else "vision-forge"
             start = datetime.now(UTC).replace(microsecond=0)
+            if term == "annual-expired":
+                term, start = "annual", start.replace(year=start.year - 2)  # ended a year ago
             s.add(License(organization_id=org.id, product=product, edition=edition, term=term, seats=2, status="active",
                           starts_at=start, expires_at=start.replace(year=start.year + 1) if term == "annual" else None,
                           catalog_version=ctx.catalog.version, custom_entitlements={},

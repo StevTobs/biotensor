@@ -98,3 +98,23 @@ jobs:
       - run: npm ci
       - run: npx astro check
       - run: npm run build
+
+  vision-forge-desktop:
+    name: Vision Forge desktop (BT-04)
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: 03-VISION-FORGE/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: 03-VISION-FORGE/desktop/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=high
+      - run: npm run test:e2e

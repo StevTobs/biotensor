@@ -1,0 +1,7 @@
+.splash-body {
+  overflow: hidden;
+  background: var(--bt-color-ink-950);
+}
+.splash-body .bt-splash {
+  border-radius: 0;
+}

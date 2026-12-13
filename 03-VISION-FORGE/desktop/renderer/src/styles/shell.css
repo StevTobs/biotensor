@@ -1,0 +1,138 @@
+/* Application shell layout (BT-04.01.01). Semantic tokens only, so the light theme works later. */
+.shell {
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  grid-template-rows: 1fr auto;
+  height: 100vh;
+  min-height: 0;
+}
+
+.shell__nav {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-1);
+  padding: var(--bt-space-4) var(--bt-space-3);
+  background: var(--bt-surface);
+  border-right: 1px solid var(--bt-border);
+  overflow-y: auto;
+}
+
+.shell__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-3);
+  padding: var(--bt-space-1) var(--bt-space-2) var(--bt-space-4);
+  font-weight: var(--bt-font-weight-semibold);
+}
+.shell__brand img {
+  width: 28px;
+  height: 28px;
+}
+.shell__brand small {
+  display: block;
+  font-weight: var(--bt-font-weight-regular);
+  color: var(--bt-text-muted);
+  font-size: var(--bt-font-size-xs);
+}
+
+.shell__group-label {
+  margin: var(--bt-space-3) var(--bt-space-2) var(--bt-space-1);
+  color: var(--bt-text-muted);
+  font-size: var(--bt-font-size-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.shell__link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bt-space-2);
+  min-height: 36px;
+  padding: 0 var(--bt-space-3);
+  border-radius: var(--bt-radius-md);
+  color: var(--bt-text-muted);
+  text-decoration: none;
+  transition: background var(--bt-motion-fast) var(--bt-motion-ease);
+}
+.shell__link:hover {
+  background: var(--bt-surface-raised);
+  color: var(--bt-text);
+}
+.shell__link[aria-current='page'] {
+  background: var(--bt-surface-raised);
+  color: var(--bt-text);
+  box-shadow: inset 3px 0 0 var(--bt-accent);
+}
+.shell__step {
+  font-family: var(--bt-font-family-mono);
+  font-size: var(--bt-font-size-xs);
+  color: var(--bt-text-muted);
+}
+
+.shell__spacer {
+  flex: 1;
+}
+
+.shell__main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--bt-space-8) var(--bt-space-10);
+}
+.shell__main:focus {
+  outline: none;
+}
+
+.shell__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--bt-space-4);
+  margin-bottom: var(--bt-space-6);
+}
+.shell__project {
+  color: var(--bt-text-muted);
+  font-size: var(--bt-font-size-sm);
+}
+
+.shell__status {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-4);
+  min-height: 28px;
+  padding: 0 var(--bt-space-4);
+  border-top: 1px solid var(--bt-border);
+  background: var(--bt-surface);
+  color: var(--bt-text-muted);
+  font-size: var(--bt-font-size-xs);
+}
+.shell__status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+.shell__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bt-text-muted);
+}
+.shell__dot[data-state='ok'] {
+  background: var(--bt-success);
+}
+.shell__dot[data-state='warn'] {
+  background: var(--bt-warning);
+}
+
+.placeholder {
+  max-width: 720px;
+}
+.placeholder ul {
+  margin: var(--bt-space-2) 0 0;
+  padding-left: var(--bt-space-5);
+  color: var(--bt-text-muted);
+  text-align: left;
+}

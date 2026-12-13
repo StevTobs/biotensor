@@ -147,6 +147,7 @@ class License(Base):
     starts_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     custom_entitlements: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    trial_days: Mapped[int | None] = mapped_column(Integer)  # trial length set by bt_admin; NULL = catalog default
     catalog_version: Mapped[int] = mapped_column(Integer)
     order_reference: Mapped[str | None] = mapped_column(String(100))
     status_reason: Mapped[str | None] = mapped_column(String(500))

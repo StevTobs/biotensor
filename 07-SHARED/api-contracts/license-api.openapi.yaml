@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,9 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.5.0: Vision Forge Lite trial is 7 days (was 90, owner 2026-12-13), still counted from the first
+    activation. PATCH /admin/licenses/{id} accepts trial_days (bt_admin) and expires_at for started trials; License
+    gains trial_days. Client SDK checks once a day after the licence end, so an extension or renewal reaches the app.
     CHANGELOG 0.4.0: RegisterRequest gains phone (E.164 after normalisation; required once the server enables
     it) and line_id (optional, may start with @); organization becomes required (the website already requires it).
     GET /me adds organization (name). GET /me and GET /auth/session return phone, line_id (null for older accounts) and
@@ -288,7 +291,7 @@ paths:
   /trials:
     post:
       tags: [activation]
-      summary: Create the Vision Forge Lite trial (one per organization and per computer); the 90 days start at first activation
+      summary: Create the Vision Forge Lite trial (one per organization and per computer); the trial (default 7 days, catalog trial_days) starts at first activation
       responses:
         '201':
           description: Trial license created
@@ -593,7 +596,12 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
     patch:
       tags: [admin]
-      summary: Renew (expires_at), suspend / reinstate / revoke (status, bt_admin), seats, custom entitlements (bt_admin); audited
+      summary: Renew (expires_at), suspend / reinstate / revoke (status, bt_admin), seats, custom entitlements (bt_admin), trial length (bt_admin); audited
+      description: |
+        Trial licences (bt_admin only): `trial_days` sets the whole trial length counted from starts_at (1–365).
+        Not started yet: stored and applied at the first activation. Started: expires_at = starts_at + trial_days.
+        A started trial may get `expires_at` instead (after starts_at, at most 365 days after it). Not both at once.
+        The audit log keeps before / after (expires_at, trial_days) and who did it.
       security:
         - adminSession: []
       parameters:
@@ -613,6 +621,7 @@ paths:
                 seats: { type: integer, minimum: 1 }
                 reason: { type: string, maxLength: 500, description: required for suspended / revoked }
                 custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
+                trial_days: { type: integer, minimum: 1, maximum: 365, description: trial licences only (bt_admin) }
       responses:
         '200':
           description: Updated
@@ -845,6 +854,7 @@ components:
         expires_at: { type: [string, 'null'], format: date-time }
         organization: { type: string }
         order_reference: { type: [string, 'null'] }
+        trial_days: { type: [integer, 'null'], description: 'Trial length set by staff; null = catalog default (7 days). Always null for non-trial licences.' }
         custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
         entitlements: { $ref: '#/components/schemas/Entitlements' }
     ActivationSummary:

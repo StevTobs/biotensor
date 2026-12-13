@@ -40,7 +40,7 @@
 ## 3. Licence lifecycle
 
 ```text
-Trial:  สร้าง (not_started) ─Activate ครั้งแรก→ active (90 วัน) ─ครบ→ expired
+Trial:  สร้าง (not_started) ─Activate ครั้งแรก→ active (7 วัน; bt_admin ตั้งระยะได้) ─ครบ→ expired
 Paid:   ออกโดย bt_sales/bt_admin → active ─ต่ออายุ→ active │ suspended ⇄ active │ revoked (ถาวร)
 Seat:   activate → active ─deactivate (ย้ายเครื่อง, จำกัด/ปี) / reset (Support) / revoke→ ended
 ```

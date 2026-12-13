@@ -195,6 +195,12 @@ class Api:
         assert r.status_code == 200, r.text
         return {"X-CSRF-Token": r.json()["csrf_token"]}
 
+    def set_trial_days(self, license_id: str, days: int) -> None:
+        """Test shortcut for what bt_admin does with PATCH /admin/licenses/{id} {trial_days}."""
+        from bt_license_server.models import License
+        with self.ctx.db.session() as s:
+            s.get(License, uuid.UUID(license_id)).trial_days = days
+
     def org_id(self, auth: dict[str, str]) -> str:
         return self.c.get("/v1/me", headers=auth).json()["organizations"][0]
 

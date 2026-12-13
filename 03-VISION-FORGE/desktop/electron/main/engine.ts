@@ -46,6 +46,7 @@ interface RpcErrorBody {
     reason?: unknown;
     feature?: unknown;
     same_computer?: unknown;
+    read_only_reason?: unknown;
   };
 }
 
@@ -60,6 +61,12 @@ function toForgeError(body: RpcErrorBody): ForgeError {
   if (typeof data.reason === 'string') err.reason = data.reason.slice(0, 64);
   if (typeof data.feature === 'string') err.feature = data.feature.slice(0, 64);
   if (typeof data.same_computer === 'boolean') err.same_computer = data.same_computer;
+  if (
+    data.read_only_reason === 'licence' ||
+    data.read_only_reason === 'newer_schema' ||
+    data.read_only_reason === 'folder_read_only'
+  )
+    err.read_only_reason = data.read_only_reason;
   return err;
 }
 

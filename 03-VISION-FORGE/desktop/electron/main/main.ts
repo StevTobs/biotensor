@@ -31,6 +31,7 @@ import {
   recentPathsOf,
   sanitizeCreateProject,
   sanitizeOpenProject,
+  sanitizeProjectUpdate,
 } from './project-params';
 import {
   APP_HOST,
@@ -352,6 +353,20 @@ if (!app.requestSingleInstanceLock()) {
       if (!folder || !engine)
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
       return engine.call('project.forgetRecent', { path: folder }, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectSettings, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      // Counting files in a large Project can take a while
+      return engine.call('project.settings', {}, PROJECT_OPEN_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectUpdate, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
+      const changes = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeProjectUpdate(raw)
+        : null;
+      if (!changes || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.update', { ...changes }, PROJECT_CREATE_TIMEOUT_MS);
     });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();

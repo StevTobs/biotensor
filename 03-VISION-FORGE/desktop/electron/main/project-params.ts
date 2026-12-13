@@ -6,7 +6,7 @@
  * so a compromised page cannot write into arbitrary locations. The engine host validates everything again.
  */
 import * as path from 'node:path';
-import type { CreateProjectRequest, ProjectTask } from '../../shared/ipc';
+import type { CreateProjectRequest, ProjectTask, ProjectUpdate } from '../../shared/ipc';
 
 export const PROJECT_TASKS: readonly ProjectTask[] = ['classification', 'detection', 'instance-segmentation'];
 export const PROJECT_CREATE_TIMEOUT_MS = 30_000;
@@ -54,6 +54,25 @@ export function sanitizeCreateProject(
   if (typeof location !== 'string' || location.length === 0 || location.length > PATH_MAX) return null;
   if (location.includes('\0') || !locations.isAllowed(location)) return null;
   return { name, task: task as ProjectTask, location: path.resolve(location) };
+}
+
+/** Accepts only { name?, task? } with sane values; the engine validates the name itself. */
+export function sanitizeProjectUpdate(raw: unknown): ProjectUpdate | null {
+  if (!isRecord(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length === 0 || keys.some((k) => k !== 'name' && k !== 'task')) return null;
+  const out: ProjectUpdate = {};
+  if ('name' in raw) {
+    const { name } = raw;
+    if (typeof name !== 'string' || name.length === 0 || name.length > NAME_MAX * 2) return null;
+    out.name = name;
+  }
+  if ('task' in raw) {
+    const { task } = raw;
+    if (typeof task !== 'string' || !(PROJECT_TASKS as readonly string[]).includes(task)) return null;
+    out.task = task as ProjectTask;
+  }
+  return out;
 }
 
 /** Returns the folder to open, or null unless the user picked it or it was created / opened this session. */

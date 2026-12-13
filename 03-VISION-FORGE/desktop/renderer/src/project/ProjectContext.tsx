@@ -3,7 +3,13 @@
  * summary. After a UI reload the engine is asked which Project is still open, so nothing is lost.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { ForgeError, OpenProjectInfo, RecentProject } from '../../../shared/ipc';
+import type {
+  ForgeError,
+  ForgeResult,
+  OpenProjectInfo,
+  ProjectUpdate,
+  RecentProject,
+} from '../../../shared/ipc';
 
 export interface ProjectContextValue {
   current: OpenProjectInfo | null;
@@ -20,6 +26,8 @@ export interface ProjectContextValue {
   refreshRecent: () => Promise<void>;
   /** Removes an entry from the list (the Project folder is not touched). */
   forgetRecent: (path: string) => Promise<void>;
+  /** Renames the open Project and / or changes its task (BT-04.01.07). */
+  update: (changes: ProjectUpdate) => Promise<ForgeResult<OpenProjectInfo>>;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -110,6 +118,20 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     [refreshRecent],
   );
 
+  const update = useCallback(
+    async (changes: ProjectUpdate): Promise<ForgeResult<OpenProjectInfo>> => {
+      const bridge = window.forge?.project;
+      if (!bridge) return { ok: false, error: { code: 'BT-ENG-0001', message: 'engine unavailable' } };
+      const res = await bridge.update(changes);
+      if (res.ok) {
+        setCurrent(res.value);
+        void refreshRecent();
+      }
+      return res;
+    },
+    [refreshRecent],
+  );
+
   const clearError = useCallback(() => {
     setError(null);
   }, []);
@@ -126,8 +148,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       recent,
       refreshRecent,
       forgetRecent,
+      update,
     }),
-    [current, busy, error, open, chooseAndOpen, close, clearError, recent, refreshRecent, forgetRecent],
+    [
+      current,
+      busy,
+      error,
+      open,
+      chooseAndOpen,
+      close,
+      clearError,
+      recent,
+      refreshRecent,
+      forgetRecent,
+      update,
+    ],
   );
   return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 }

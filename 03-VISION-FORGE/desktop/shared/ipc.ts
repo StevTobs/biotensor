@@ -19,6 +19,8 @@ export const IPC = {
   projectCurrent: 'forge:project:current',
   projectRecent: 'forge:project:recent',
   projectForgetRecent: 'forge:project:forget-recent',
+  projectSettings: 'forge:project:settings',
+  projectUpdate: 'forge:project:update',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -116,6 +118,8 @@ export interface ForgeError {
   feature?: string;
   /** BT-ENG-2010: the other program is on this computer (false: another computer, shared folder). */
   same_computer?: boolean;
+  /** BT-ENG-2014: why the open Project is read-only. */
+  read_only_reason?: ReadOnlyReason;
 }
 
 export type ForgeResult<T> = { ok: true; value: T } | { ok: false; error: ForgeError };
@@ -184,6 +188,10 @@ export interface ProjectBridge {
   recent(): Promise<ForgeResult<{ projects: RecentProject[] }>>;
   /** Removes an entry from the list (the Project itself is not touched). */
   forgetRecent(path: string): Promise<ForgeResult<{ removed: boolean }>>;
+  /** Details of the open Project for the settings page (BT-04.01.07). */
+  settings(): Promise<ForgeResult<ProjectSettings>>;
+  /** Renames the open Project and / or changes its task; the folder keeps its name. */
+  update(changes: ProjectUpdate): Promise<ForgeResult<OpenProjectInfo>>;
 }
 
 export interface RecentProject {
@@ -198,6 +206,25 @@ export interface RecentProject {
 
 /** Why an open Project cannot be changed. */
 export type ReadOnlyReason = 'licence' | 'newer_schema' | 'folder_read_only';
+
+export interface ProjectUpdate {
+  name?: string;
+  task?: ProjectTask;
+}
+
+export interface ProjectSettings extends OpenProjectInfo {
+  images: number;
+  annotations: number;
+  classes: number;
+  training_runs: number;
+  models: number;
+  size_bytes: number;
+  size_files: number;
+  /** false when counting stopped early on a very large Project. */
+  size_complete: boolean;
+  /** The task cannot change once there are annotations or training runs. */
+  task_locked: boolean;
+}
 
 export interface OpenProjectInfo extends ProjectSummary {
   updated_at: string;

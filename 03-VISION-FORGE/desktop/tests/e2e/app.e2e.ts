@@ -94,6 +94,10 @@ test('every area opens from the navigation', async () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
     await expect(page.getByText(`ยังไม่พร้อมใช้งาน · ${step}`)).toBeVisible();
   }
+  // Project Settings (BT-04.01.07) is built: without an open Project it says so
+  await page.getByRole('link', { name: 'ตั้งค่า Project', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('ตั้งค่า Project');
+  await expect(page.getByTestId('project-settings-none')).toBeVisible();
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.01-settings.png') });
   expect(consoleErrors).toEqual([]);
 });
@@ -112,7 +116,7 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
     process: 'undefined',
     bridge: ['app', 'license', 'project', 'shell'],
     shellKeys: ['openExternal', 'rendererReady'],
-    // BT-04.01.04–06
+    // BT-04.01.04–07
     projectKeys: [
       'chooseLocation',
       'chooseProject',
@@ -123,6 +127,8 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
       'forgetRecent',
       'open',
       'recent',
+      'settings',
+      'update',
     ],
     frozen: true,
   });

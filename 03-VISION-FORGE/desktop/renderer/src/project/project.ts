@@ -119,3 +119,36 @@ const READ_ONLY_REASONS: Record<ReadOnlyReason, string> = {
 
 export const readOnlyMessage = (reason: ReadOnlyReason | null): string =>
   reason ? READ_ONLY_REASONS[reason] : 'เปิดแบบอ่านอย่างเดียว';
+
+// ---------------------------------------------------------------- Project Settings (BT-04.01.07)
+
+const SETTINGS_ERRORS: Record<string, string> = {
+  'BT-ENG-2004': 'พื้นที่ดิสก์เต็ม บันทึกไม่ได้ ลบไฟล์ที่ไม่ใช้แล้วลองอีกครั้ง',
+  'BT-ENG-2006': 'สิทธิ์ใช้งานของคุณไม่รวมงานประเภทนี้',
+  'BT-ENG-2007': 'สิทธิ์ใช้งานตอนนี้แก้ไข Project ไม่ได้',
+  'BT-ENG-2008': 'บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง',
+  'BT-ENG-2011': 'ไฟล์ Project เสียหาย บันทึกไม่ได้ ใช้ไฟล์สำรองถ้ามี หรือติดต่อฝ่ายสนับสนุน',
+  'BT-ENG-2012': 'เปลี่ยนประเภทงานไม่ได้ เพราะ Project มี Annotation หรือผล Training แล้ว',
+  'BT-ENG-2013': 'ยังไม่ได้เปิด Project',
+  'BT-ENG-0400': 'คำขอไม่ถูกต้อง ลองอีกครั้ง',
+};
+
+export function settingsErrorMessage(error: ForgeError): string {
+  if (error.code === 'BT-ENG-2014') return readOnlyMessage(error.read_only_reason ?? null);
+  if (error.code === 'BT-ENG-2001') return NAME_PROBLEMS[error.reason ?? ''] ?? 'ชื่อ Project ใช้ไม่ได้';
+  return SETTINGS_ERRORS[error.code] ?? errorMessage(error);
+}
+
+/** 1536 -> "1.5 KB" (1 KB = 1024 bytes, as Windows Explorer shows). */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '-';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const digits = unit === 0 || value >= 100 ? 0 : 1;
+  return `${value.toLocaleString('th-TH', { maximumFractionDigits: digits, minimumFractionDigits: 0 })} ${units[unit] ?? 'B'}`;
+}

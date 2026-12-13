@@ -4,6 +4,7 @@
  */
 export type RouteId =
   | 'home'
+  | 'project'
   | 'dataset'
   | 'annotation'
   | 'training'
@@ -30,6 +31,14 @@ export const ROUTES: readonly RouteDef[] = [
     group: 'main',
     description: 'ภาพรวม Project ล่าสุด และทางลัดเริ่มงาน',
     planned: ['สร้าง / เปิด Project', 'Project ล่าสุด', 'สถานะงานที่กำลังทำ'],
+  },
+  {
+    id: 'project',
+    label: 'ตั้งค่า Project',
+    step: 'BT-04.01.07',
+    group: 'main',
+    description: 'ชื่อ ประเภทงาน และข้อมูลของ Project ที่เปิดอยู่',
+    planned: ['เปลี่ยนชื่อ Project', 'เปลี่ยนประเภทงาน (ก่อนมี Annotation)', 'ข้อมูลและขนาดของ Project'],
   },
   {
     id: 'dataset',

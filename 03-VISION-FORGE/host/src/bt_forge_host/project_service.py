@@ -62,6 +62,11 @@ WRITE_FAILED = "BT-ENG-2008"
 NOT_A_PROJECT = "BT-ENG-2009"
 IN_USE = "BT-ENG-2010"
 DAMAGED = "BT-ENG-2011"
+TASK_LOCKED = "BT-ENG-2012"        # the task cannot change once the project has annotations or training runs
+NO_OPEN_PROJECT = "BT-ENG-2013"
+PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
+
+SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
 
 _FORBIDDEN_CHARS = set('<>:"/\\|?*')
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
@@ -316,6 +321,88 @@ class ProjectService:
         """The open project (after a UI reload the engine still has it), or None."""
         return self._open.summary if self._open else None
 
+    # ------------------------------------------------------------------ project settings (BT-04.01.07)
+
+    def _require_open(self) -> OpenProject:
+        if self._open is None:
+            raise app_error(NO_OPEN_PROJECT, "no project is open")
+        return self._open
+
+    def settings(self, _params: dict[str, Any]) -> dict[str, Any]:
+        """The open project's summary plus what it holds, for the settings page. Reading only."""
+        current = self._require_open()
+        try:
+            counts = {table: current.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608
+                      for table in ("image", "annotation", "training_run", "model_version")}
+            classes = current.conn.execute("SELECT COUNT(*) FROM class WHERE deleted = 0").fetchone()[0]
+        except sqlite3.Error:
+            raise app_error(DAMAGED, "the project database cannot be read") from None
+        size, files, complete = _folder_size(current.path)
+        return {**current.summary, "images": counts["image"], "annotations": counts["annotation"],
+                "classes": classes, "training_runs": counts["training_run"], "models": counts["model_version"],
+                "size_bytes": size, "size_files": files, "size_complete": complete,
+                "task_locked": bool(counts["annotation"] or counts["training_run"])}
+
+    def update(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Rename the project and / or change its task. The folder keeps its name (it is open and locked)."""
+        current = self._require_open()
+        unknown = set(params) - {"name", "task"}
+        if unknown or not params:
+            raise RpcError(INVALID_PARAMS, "send name and / or task")
+        if current.summary["read_only"]:
+            raise app_error(PROJECT_READ_ONLY, "this project is open read-only",
+                            read_only_reason=current.summary["read_only_reason"])
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow changing projects now",
+                            state=None if st is None else st.state.value)
+
+        changes: dict[str, Any] = {}
+        if "name" in params:
+            name = validate_name(params["name"])
+            if name != current.summary["name"]:
+                changes["name"] = name
+        if "task" in params:
+            task = params["task"]
+            if task not in TASK_FEATURES:
+                raise RpcError(INVALID_PARAMS, "unknown project task")
+            if task != current.summary["task"]:
+                if not st.has(TASK_FEATURES[task]):
+                    raise app_error(TASK_NOT_LICENSED, "this licence does not include the project task",
+                                    feature=TASK_FEATURES[task])
+                changes["task"] = task
+        if not changes:
+            return current.summary
+
+        now = _now()
+        conn = current.conn
+        try:
+            with conn:  # one transaction: the lock check and the change cannot interleave with another writer
+                if "task" in changes:
+                    used = conn.execute("SELECT (SELECT COUNT(*) FROM annotation) + "
+                                        "(SELECT COUNT(*) FROM training_run)").fetchone()[0]
+                    if used:
+                        raise app_error(TASK_LOCKED, "the task cannot change once the project has annotations "
+                                        "or training runs")
+                sets = ", ".join(f"{k} = ?" for k in changes)  # keys are fixed column names, not user input
+                cur = conn.execute(f"UPDATE project SET {sets}, updated_at = ? WHERE id = ?",  # noqa: S608
+                                   (*changes.values(), now, current.summary["id"]))
+                if cur.rowcount != 1:
+                    raise app_error(DAMAGED, "the project database is damaged")
+        except sqlite3.Error as exc:
+            if _disk_full(exc):
+                raise app_error(DISK_FULL, "the disk is full") from None
+            raise app_error(WRITE_FAILED, "the project could not be written") from None
+
+        current.summary.update(changes, updated_at=now)
+        if "task" in changes:
+            st_now = self._license_status()
+            current.summary["task_included"] = bool(st_now and st_now.has(TASK_FEATURES[changes["task"]]))
+        if self.recent:
+            self.recent.record(current.summary)
+        log("project_updated", fields=sorted(changes))  # never the name itself
+        return current.summary
+
     # ------------------------------------------------------------------ recent projects (BT-04.01.06)
 
     def recent_list(self, _params: dict[str, Any]) -> dict[str, Any]:
@@ -401,7 +488,27 @@ class ProjectService:
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"project.create": self.create, "project.open": self.open, "project.close": self.close,
                 "project.current": self.current, "project.recent": self.recent_list,
-                "project.forgetRecent": self.forget_recent}
+                "project.forgetRecent": self.forget_recent, "project.settings": self.settings,
+                "project.update": self.update}
+
+
+def _disk_full(exc: sqlite3.Error) -> bool:
+    return isinstance(exc, sqlite3.OperationalError) and "full" in str(exc).lower()
+
+
+def _folder_size(folder: Path) -> tuple[int, int, bool]:
+    """Total size of the files in the project folder; stops after SIZE_SCAN_MAX_FILES (complete = False)."""
+    total = files = 0
+    for root, _dirs, names in os.walk(folder):
+        for n in names:
+            if files >= SIZE_SCAN_MAX_FILES:
+                return total, files, False
+            try:
+                total += os.stat(os.path.join(root, n)).st_size
+            except OSError:
+                continue
+            files += 1
+    return total, files, True
 
 
 def _statements(script: str) -> list[str]:

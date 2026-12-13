@@ -8,6 +8,7 @@ import { useOptionalLicense } from '../license/LicenseContext';
 import { useOptionalProject } from '../project/ProjectContext';
 import { HomeView } from '../views/HomeView';
 import { PlaceholderView } from '../views/PlaceholderView';
+import { ProjectSettingsView } from '../views/ProjectSettingsView';
 import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
 
@@ -67,7 +68,13 @@ export function AppShell() {
         </header>
         {license && <LicenseBanner />}
         {license && route.id === 'settings' && <LicensePanel />}
-        {route.id === 'home' ? <HomeView license={license} info={info} /> : <PlaceholderView route={route} />}
+        {route.id === 'home' ? (
+          <HomeView license={license} info={info} />
+        ) : route.id === 'project' ? (
+          <ProjectSettingsView license={license} />
+        ) : (
+          <PlaceholderView route={route} />
+        )}
       </main>
       <StatusBar info={info} license={license} />
     </div>

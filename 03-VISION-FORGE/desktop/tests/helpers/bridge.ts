@@ -10,6 +10,8 @@ import type {
   OpenProjectInfo,
   ProjectBridge,
   ProjectSummary,
+  ProjectSettings,
+  ProjectUpdate,
   RecentProject,
 } from '../../shared/ipc';
 
@@ -107,7 +109,24 @@ export function openProject(overrides: Partial<OpenProjectInfo> = {}): OpenProje
   };
 }
 
+export function projectSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings {
+  return {
+    ...openProject(),
+    images: 0,
+    annotations: 0,
+    classes: 0,
+    training_runs: 0,
+    models: 0,
+    size_bytes: 151552,
+    size_files: 3,
+    size_complete: true,
+    task_locked: false,
+    ...overrides,
+  };
+}
+
 export function projectBridge() {
+  const saved: ProjectUpdate = {};
   return {
     defaultLocation: vi.fn(async () => ok(SAMPLE_LOCATION)),
     chooseLocation: vi.fn(async (): Promise<string | null> => 'D:\\Sample Data'),
@@ -127,6 +146,12 @@ export function projectBridge() {
     current: vi.fn(async () => ok<OpenProjectInfo | null>(null)),
     recent: vi.fn(async () => ok<{ projects: RecentProject[] }>({ projects: [] })),
     forgetRecent: vi.fn(async () => ok({ removed: true })),
+    // Like the engine: a saved change shows in later reads
+    settings: vi.fn(async () => ok<ProjectSettings>(projectSettings({ ...saved }))),
+    update: vi.fn(async (changes: ProjectUpdate) => {
+      Object.assign(saved, changes);
+      return ok<OpenProjectInfo>(openProject({ ...saved }));
+    }),
   } satisfies ProjectBridge;
 }
 

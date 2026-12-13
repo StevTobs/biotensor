@@ -4,3 +4,6 @@ dist-electron/
 test-results/
 playwright-report/
 evidence/
+
+# local licence server config (BT-04.01.02)
+config/forge.config.local.json

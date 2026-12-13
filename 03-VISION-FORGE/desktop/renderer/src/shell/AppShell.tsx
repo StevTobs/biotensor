@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppInfo } from '../../../shared/ipc';
 import { findRoute } from '../routes';
 import { useHashRoute } from '../useHashRoute';
+import { LicenseBanner } from '../license/LicenseGate';
+import { LicensePanel } from '../license/LicensePanel';
+import { useOptionalLicense } from '../license/LicenseContext';
 import { PlaceholderView } from '../views/PlaceholderView';
 import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
@@ -12,6 +15,7 @@ export function AppShell() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const firstRender = useRef(true);
+  const license = useOptionalLicense();
 
   useEffect(() => {
     const bridge = window.forge;
@@ -49,9 +53,11 @@ export function AppShell() {
             ยังไม่ได้เปิด Project
           </span>
         </header>
+        {license && <LicenseBanner />}
+        {license && route.id === 'settings' && <LicensePanel />}
         <PlaceholderView route={route} />
       </main>
-      <StatusBar info={info} />
+      <StatusBar info={info} license={license} />
     </div>
   );
 }

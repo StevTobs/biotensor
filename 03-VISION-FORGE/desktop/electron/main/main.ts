@@ -1,12 +1,16 @@
 /**
- * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell).
+ * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell, BT-04.01.02 licensing).
  * Security model: sandboxed renderer without Node.js, content served from the app:// scheme with a strict
  * CSP, every navigation / new window / permission refused unless explicitly allowed, IPC sender checked.
  */
-import { promises as fs } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, promises as fs } from 'node:fs';
 import * as path from 'node:path';
 import { app, BrowserWindow, ipcMain, Menu, protocol, session, shell, type WebContents } from 'electron';
-import { IPC, type AppInfo } from '../../shared/ipc';
+import { IPC, type AppInfo, type ForgeResult } from '../../shared/ipc';
+import { EngineClient } from './engine';
+import { resolveEngineLaunch } from './engine-launch';
+import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
 import {
   APP_HOST,
   APP_ORIGIN,
@@ -51,6 +55,7 @@ if (!app.requestSingleInstanceLock()) {
   let splash: BrowserWindow | null = null;
   let splashShownAt = 0;
   let revealed = false;
+  let engine: EngineClient | null = null;
 
   const pageUrl = (page: 'index.html' | 'splash.html', query = ''): string =>
     DEV_SERVER_URL ? new URL(page + query, DEV_SERVER_URL).toString() : `${APP_ORIGIN}/${page}${query}`;
@@ -220,6 +225,20 @@ if (!app.requestSingleInstanceLock()) {
       await shell.openExternal(url as string);
       return true;
     });
+    ipcMain.handle(
+      IPC.licenseCall,
+      async (event, method: unknown, params: unknown): Promise<ForgeResult<unknown>> => {
+        const refused: ForgeResult<unknown> = {
+          ok: false,
+          error: { code: 'BT-ENG-0400', message: 'request refused' },
+        };
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !isLicenseMethod(method))
+          return refused;
+        const clean = sanitizeLicenseParams(method, params);
+        if (!clean || !engine) return refused;
+        return engine.call(method, clean, LICENSE_TIMEOUT_MS[method]);
+      },
+    );
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
     });
@@ -236,10 +255,33 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
 
+  app.on('will-quit', () => {
+    engine?.stop();
+  });
+
+  function createEngine(): EngineClient {
+    const plan = resolveEngineLaunch(
+      {
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        platform: process.platform,
+        env: process.env,
+        exists: existsSync,
+      },
+      app.getPath('userData'),
+      app.getVersion(),
+    );
+    if (!plan) log('warn', 'engine_not_bundled');
+    else log('info', 'engine_plan', { config: path.basename(plan.configPath) });
+    return new EngineClient(plan, spawn, log);
+  }
+
   void app.whenReady().then(async () => {
     if (app.isPackaged || !DEV_SERVER_URL) Menu.setApplicationMenu(null);
     hardenSession();
     serveAppProtocol();
+    engine = createEngine();
     registerIpc();
     createSplash();
     await createMainWindow();

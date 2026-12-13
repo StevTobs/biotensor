@@ -1,55 +1,42 @@
 /**
  * End-to-end tests of the built app (BT-04.01.01): real Electron, real windows, real app:// protocol.
- * Run with `npm run test:e2e` (builds first).
+ * The app needs an activated licence to open the shell (BT-04.01.02), so a real local License Server runs
+ * and one profile is activated once; every test starts from a copy of that profile.
+ * Run with `npm run test:e2e` (builds first; needs `uv sync` in 03-VISION-FORGE/host).
  */
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { APP_DIR, SHOTS, VERSION, activate, launch, mainWindow, newProfile } from './support/app';
+import { startLicenseServer, type LicenseServer } from './support/license-server';
 
-const APP_DIR = path.resolve(__dirname, '..', '..');
-const VERSION = (JSON.parse(readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')) as { version: string })
-  .version;
-const SHOTS = path.join(APP_DIR, 'evidence', 'tmp');
-
-async function launch(userData: string): Promise<ElectronApplication> {
-  const env = { ...process.env, BT_FORGE_USER_DATA_DIR: userData } as Record<string, string>;
-  delete env['VITE_DEV_SERVER_URL'];
-  delete env['ELECTRON_RUN_AS_NODE'];
-  return electron.launch({ args: [APP_DIR], env, cwd: APP_DIR });
-}
-
-async function mainWindow(app: ElectronApplication): Promise<Page> {
-  await expect
-    .poll(
-      async () =>
-        app.windows().some((w) => w.url().endsWith('/index.html') || w.url().includes('/index.html#')),
-      {
-        timeout: 20_000,
-      },
-    )
-    .toBe(true);
-  const page = app.windows().find((w) => w.url().includes('/index.html'))!;
-  await page.waitForSelector('h1');
-  // The splash closes at least 600 ms after it appeared; wait so tests start from the normal state.
-  await expect
-    .poll(async () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), {
-      timeout: 20_000,
-    })
-    .toBe(1);
-  return page;
-}
-
+let server: LicenseServer;
+let template: string;
 let userData: string;
 let app: ElectronApplication;
 let page: Page;
 const consoleErrors: string[] = [];
 
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  server = await startLicenseServer(18091);
+  template = newProfile();
+  const first = await launch(template, server.configPath);
+  const p = await mainWindow(first);
+  await activate(p, 'sample1@example.com', server.password);
+  await first.close();
+});
+
+test.afterAll(async () => {
+  await server.stop();
+  rmSync(template, { recursive: true, force: true });
+});
+
 test.beforeEach(async () => {
-  userData = mkdtempSync(path.join(tmpdir(), 'bt-forge-e2e-'));
+  userData = newProfile(template);
   consoleErrors.length = 0;
-  app = await launch(userData);
+  app = await launch(userData, server.configPath);
   app.on('window', (w) => w.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text())));
   page = await mainWindow(app);
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
@@ -106,7 +93,7 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
   expect(result).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['app', 'shell'],
+    bridge: ['app', 'license', 'shell'],
     shellKeys: ['openExternal', 'rendererReady'],
     frozen: true,
   });
@@ -185,7 +172,7 @@ test('window size is remembered without drifting, and a damaged state file falls
   const sizes: { width: number; height: number }[] = [];
   for (let i = 0; i < 2; i++) {
     await app.close();
-    app = await launch(userData);
+    app = await launch(userData, server.configPath);
     page = await mainWindow(app);
     sizes.push(await content());
   }
@@ -199,7 +186,7 @@ test('window size is remembered without drifting, and a damaged state file falls
 
   await app.close();
   writeFileSync(path.join(userData, 'window-state.json'), '{not json');
-  app = await launch(userData);
+  app = await launch(userData, server.configPath);
   page = await mainWindow(app);
   const fallback = await content();
   expect(fallback.width).toBeGreaterThanOrEqual(1024);

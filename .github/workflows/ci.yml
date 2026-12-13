@@ -145,6 +145,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: 03-VISION-FORGE/desktop/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+      # Engine host (BT-04.01.02): BT-03 SDK + the License Server used by the host tests and the E2E tests
+      - run: uv sync --frozen --python 3.11
+        working-directory: 03-VISION-FORGE/host
+      - run: uv run ruff check .
+        working-directory: 03-VISION-FORGE/host
+      - run: uv run pytest -q
+        working-directory: 03-VISION-FORGE/host
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck

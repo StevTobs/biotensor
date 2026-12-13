@@ -126,6 +126,9 @@
 .shell__dot[data-state='warn'] {
   background: var(--bt-warning);
 }
+.shell__dot[data-state='error'] {
+  background: var(--bt-danger);
+}
 
 .placeholder {
   max-width: 720px;

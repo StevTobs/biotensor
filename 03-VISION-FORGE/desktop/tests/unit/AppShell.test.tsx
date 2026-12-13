@@ -1,31 +1,19 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppInfo, ForgeBridge } from '../../shared/ipc';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { AppInfo } from '../../shared/ipc';
+import { appInfo, installBridge, licenseBridge, removeBridge } from '../helpers/bridge';
 import { ROUTES } from '../../renderer/src/routes';
 import { AppShell } from '../../renderer/src/shell/AppShell';
 
-const info: AppInfo = {
-  name: 'BIOTENSOR Vision Forge',
-  version: '0.1.0',
-  electron: '45',
-  chrome: '140',
-  platform: 'win32',
-  arch: 'x64',
-  development: false,
-};
+const info: AppInfo = appInfo;
 
-function installBridge(getInfo: () => Promise<AppInfo>): ForgeBridge {
-  const bridge: ForgeBridge = {
-    app: { getInfo: vi.fn(getInfo) },
-    shell: { openExternal: vi.fn(async () => false), rendererReady: vi.fn() },
-  };
-  Object.defineProperty(window, 'forge', { value: bridge, configurable: true });
-  return bridge;
+function installInfo(getInfo: () => Promise<AppInfo>): void {
+  installBridge(licenseBridge(), getInfo);
 }
 
 afterEach(() => {
-  Object.defineProperty(window, 'forge', { value: undefined, configurable: true });
+  removeBridge();
 });
 
 describe('AppShell', () => {
@@ -61,20 +49,20 @@ describe('AppShell', () => {
   });
 
   it('shows the version from the main process', async () => {
-    installBridge(async () => info);
+    installInfo(async () => info);
     render(<AppShell />);
     expect(await screen.findByText('v0.1.0')).toBeInTheDocument();
     expect(screen.queryByText('Development')).not.toBeInTheDocument();
   });
 
   it('marks development builds', async () => {
-    installBridge(async () => ({ ...info, development: true }));
+    installInfo(async () => ({ ...info, development: true }));
     render(<AppShell />);
     expect(await screen.findByText('Development')).toBeInTheDocument();
   });
 
   it('keeps working when the bridge call fails or is missing', async () => {
-    installBridge(async () => {
+    installInfo(async () => {
       throw new Error('ipc down');
     });
     render(<AppShell />);

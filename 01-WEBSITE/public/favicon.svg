@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="BIOTENSOR">
+<title>BIOTENSOR</title>
+<!-- Same mark as the License Admin dashboard (02-LICENSE-MANAGER/admin-dashboard/assets/mark.svg), on a Midnight Ink tile so it stays visible on light browser tabs. -->
+<rect width="128" height="128" rx="24" fill="#070E19"/>
+<g transform="translate(28.3 14) scale(0.862)"><path fill="#F4F7F6" d="M0 11.5h8v3H0zM0 34h8v3H0zM0 56.5h8v3H0zM0 79h8v3H0zM0 101.5h8v3H0z"/><path fill="#F4F7F6" d="M8 0h10v116H8z"/><path fill="#F4F7F6" fill-rule="evenodd" d="M18 12H64V59.4L80 106H18z M21 22V54H54V22z M21 64V96H66L55 64z"/><circle cx="76" cy="101" r="7" fill="#39E6B0"/></g>
+</svg>

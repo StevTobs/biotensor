@@ -269,3 +269,17 @@ main .section .account-panel h2 {
   color: var(--bt-color-red-700);
   font-weight: 700;
 }
+
+/* Contact details editor on the account page (features.contactFields). */
+.contact-edit {
+  margin-top: var(--bt-space-4);
+}
+.contact-edit > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--bt-color-blue-700);
+}
+.contact-edit > .form,
+.contact-edit > .hint {
+  margin-top: var(--bt-space-3);
+}

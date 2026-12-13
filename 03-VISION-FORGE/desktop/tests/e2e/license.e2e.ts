@@ -2,13 +2,11 @@
  * BT-04.01.02 Login / Activation end to end: built Electron app + real engine host (Python, BT-03 SDK)
  * + real BT-03 License Server on loopback. Synthetic accounts only (sample*@example.com, user-*@example.com).
  */
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { APP_DIR, SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
+import { SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
 import { startLicenseServer, type LicenseServer } from './support/license-server';
-
-const PRODUCTION_CONFIG = path.join(APP_DIR, 'config', 'forge.config.production.json');
 
 let server: LicenseServer;
 const profiles: string[] = [];
@@ -47,7 +45,16 @@ test.afterAll(async () => {
 });
 
 test('a build without a pinned key says so and cannot sign in', async () => {
-  const page = await open(profile(), PRODUCTION_CONFIG);
+  // A config with no public key (never contacts any server).
+  const noKey = path.join(server.dir, 'forge.config.nokey.json');
+  writeFileSync(
+    noKey,
+    JSON.stringify({
+      environment: 'e2e',
+      license: { base_url: 'https://www.biotensor.tech/api/license', pinned_keys: {} },
+    }),
+  );
+  const page = await open(profile(), noKey);
   await expect(page.getByTestId('activation-screen')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('ยังไม่ได้ตั้งค่าการตรวจสอบสิทธิ์');
   await expect(page.getByLabel('อีเมล')).toHaveCount(0); // this answer came from the engine host

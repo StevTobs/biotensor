@@ -8,6 +8,7 @@
 | `forge.config.local.json`      | ทดสอบกับ License Server ในเครื่อง (คัดลอกจาก `forge.config.local.example.json`) | ✗ (git-ignored) |
 | ไฟล์ใดก็ได้ผ่าน `BT_FORGE_CONFIG`  | E2E / environment อื่น (เฉพาะตอนพัฒนา ไม่มีผลในรุ่นติดตั้ง)                           | –               |
 
-- `pinned_keys` ของ production **ว่างไว้โดยตั้งใจ** จนกว่าจะติดตั้ง server จริงและรัน `bt-license-admin keys init` ห้ามใส่ค่าปลอม: ถ้าว่าง โปรแกรมจะแจ้งว่า "ยังไม่ได้ตั้งค่าการตรวจสอบสิทธิ์" และเปิดใช้งานไม่ได้
+- `pinned_keys` ของ production: public key ของ License Server จริง (`lease-20261213-003366`, ได้จาก BT-03 และตรงกับ `GET /v1/keys` ของ production เมื่อ 13 ธ.ค. 2026) เมื่อ server หมุน key ให้เพิ่ม key ใหม่ที่นี่ ห้ามใส่ค่าปลอม และถ้าไม่มี key โปรแกรมจะแจ้งว่า "ยังไม่ได้ตั้งค่าการตรวจสอบสิทธิ์"
+- ตอนพัฒนา ถ้าไม่มี `forge.config.local.json` และไม่ได้ตั้ง `BT_FORGE_CONFIG` โปรแกรมจะคุยกับ **production** ส่วน test อัตโนมัติใช้ server ในเครื่องเสมอ
 - `base_url` ต้องเป็น `https://` ยกเว้น `http://127.0.0.1` / `localhost` สำหรับ server ทดสอบในเครื่อง
 - รุ่นติดตั้งอ่าน `resources/forge.config.json` ที่สร้างตอน build (BT-04.01.18)

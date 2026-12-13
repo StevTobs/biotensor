@@ -187,3 +187,24 @@ def test_process_with_unreachable_server_keeps_running(tmp_path: Path):
 def test_process_refuses_bad_config(tmp_path: Path):
     out, err, code = run_host(tmp_path, {"environment": "test", "license": {"base_url": "http://example.com"}}, [])
     assert code == 2 and out == [] and "startup_failed" in err
+
+
+# ------------------------------------------------------------------ committed environment configs
+
+
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "desktop" / "config"
+
+
+def test_committed_production_config_is_valid_and_pinned():
+    c = load_config(CONFIG_DIR / "forge.config.production.json")
+    assert c.environment == "production"
+    assert c.license_base_url == "https://www.biotensor.tech/api/license"
+    assert c.licensing_configured  # public key from the production server (BT-03, 2026-12-13)
+    assert "lease-20261213-003366" in c.pinned_keys
+
+
+def test_committed_configs_hold_no_private_material():
+    for path in CONFIG_DIR.glob("*.json"):
+        text = path.read_text(encoding="utf-8").lower()
+        for word in ("private", "secret", "password", "token", "-----begin"):
+            assert word not in text, f"{path.name} contains {word}"

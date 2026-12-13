@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AppInfo } from '../../shared/ipc';
@@ -51,7 +51,9 @@ describe('AppShell', () => {
   it('shows the version from the main process', async () => {
     installInfo(async () => info);
     render(<AppShell />);
-    expect(await screen.findByTestId('status-version')).toHaveTextContent('v0.1.0');
+    await waitFor(() => {
+      expect(screen.getByTestId('status-version')).toHaveTextContent('v0.1.0');
+    });
     expect(screen.queryByText('Development')).not.toBeInTheDocument();
   });
 

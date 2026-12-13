@@ -2,6 +2,8 @@
   "environment": "production",
   "license": {
     "base_url": "https://www.biotensor.tech/api/license",
-    "pinned_keys": {}
+    "pinned_keys": {
+      "lease-20261213-003366": "T5w0M2qnueEPGfedm95v2MsQnsIelQG3owuGYxil1Dg"
+    }
   }
 }

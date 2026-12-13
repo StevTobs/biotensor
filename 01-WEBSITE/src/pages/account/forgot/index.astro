@@ -84,6 +84,7 @@ import '../../../styles/account.css';
         return;
       }
       showMessage(message, errorText(result, 'forgot'), 'error');
+      return result;
     }).catch(() => undefined);
   });
 </script>

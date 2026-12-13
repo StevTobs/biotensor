@@ -249,6 +249,12 @@ export function errorText(error: ApiError, context: MessageContext): Text {
       };
     case 'BT-LIC-0400': {
       const field = (error.detail ?? '').split(':')[0].split('.').pop() ?? '';
+      // A malformed email-link token is a bad link to the user, not a form field.
+      if (field === 'token' || context === 'verify')
+        return {
+          en: 'This link is not valid. Please use the latest link from your email.',
+          th: 'ลิงก์ไม่ถูกต้อง โปรดใช้ลิงก์ล่าสุดจากอีเมล',
+        };
       const name = fieldNames[field];
       return name
         ? {
@@ -337,11 +343,13 @@ export function errorText(error: ApiError, context: MessageContext): Text {
         th: `ส่งคำขอถี่เกินไป กรุณาลองใหม่ใน ${w.th}`,
       };
     }
-    case 'BT-LIC-5504':
+    case 'BT-LIC-5504': {
+      const w = wait ? waitText(wait) : null;
       return {
-        en: 'Our email service is not working right now, so nothing was saved. Please try again later.',
-        th: 'ระบบส่งอีเมลขัดข้อง ยังไม่มีการบันทึกข้อมูล กรุณาลองใหม่ภายหลัง',
+        en: `Our email service is not working right now, so nothing was saved. Please try again ${w ? `in ${w.en}` : 'later'}.`,
+        th: `ระบบส่งอีเมลขัดข้อง ยังไม่มีการบันทึกข้อมูล กรุณาลองใหม่${w ? `ใน ${w.th}` : 'ภายหลัง'}`,
       };
+    }
     case 'BT-LIC-5503': {
       const w = wait ? waitText(wait) : null;
       return {
@@ -377,7 +385,42 @@ export function showMessage(
   box.append(el('p', text));
 }
 
-/** Disable a form's controls while a request runs, so it cannot be sent twice. */
+/** Errors after which the server asks the client to wait (Retry-After) before sending again. */
+const WAIT_CODES = new Set(['BT-LIC-0429', 'BT-LIC-5504', 'BT-LIC-5503']);
+/** Longest time a submit button stays locked; the message still shows the server's full wait. */
+const MAX_HOLD_SECONDS = 3600;
+
+/** Keep a form's submit button disabled until Retry-After has passed. */
+export function holdForRetry(form: HTMLFormElement, result: unknown): void {
+  const error = result as Partial<ApiError> | null | undefined;
+  if (
+    !error ||
+    error.ok !== false ||
+    !error.code ||
+    !WAIT_CODES.has(error.code) ||
+    !error.retryAfter
+  )
+    return;
+  const seconds = Math.min(error.retryAfter, MAX_HOLD_SECONDS);
+  const buttons = Array.from(
+    form.querySelectorAll<HTMLButtonElement>('button[type=submit]'),
+  );
+  const until = Date.now() + seconds * 1000;
+  form.dataset.waitUntil = String(until);
+  buttons.forEach((b) => (b.disabled = true));
+  window.setTimeout(() => {
+    if (form.dataset.waitUntil !== String(until)) return;
+    delete form.dataset.waitUntil;
+    if (form.dataset.busy !== 'true')
+      buttons.forEach((b) => (b.disabled = false));
+  }, seconds * 1000);
+}
+
+/**
+ * Disable a form's controls while a request runs, so it cannot be sent twice.
+ * If the task returns an API error with Retry-After (429 / 5504 / 5503), the submit
+ * button stays disabled until that time has passed.
+ */
 export async function whileBusy<T>(
   form: HTMLFormElement,
   task: () => Promise<T>,
@@ -392,12 +435,15 @@ export async function whileBusy<T>(
   form.setAttribute('aria-busy', 'true');
   const wasDisabled = controls.map((c) => c.disabled);
   controls.forEach((c) => (c.disabled = true));
+  let value: T | undefined;
   try {
-    return await task();
+    value = await task();
+    return value;
   } finally {
     controls.forEach((c, i) => (c.disabled = wasDisabled[i]));
     form.dataset.busy = 'false';
     form.removeAttribute('aria-busy');
+    holdForRetry(form, value);
   }
 }
 

@@ -133,6 +133,7 @@ import '../../../styles/account.css';
       }
       // Validation, rate limit, network or service down: keep the form so the user can try again.
       showMessage(message, errorText(result, 'reset'), 'error');
+      return result;
     }).catch(() => undefined);
   });
 </script>

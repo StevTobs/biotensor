@@ -199,6 +199,7 @@ import '../../../styles/account.css';
         return;
       }
       showMessage(message, errorText(result, 'register'), 'error');
+      return result;
     }).catch(() => undefined);
   });
 

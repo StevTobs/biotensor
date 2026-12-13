@@ -10,6 +10,7 @@ from datetime import timedelta
 # Approved (Checklist BT-03.01.15–22 ticked, FEATURE_MATRIX ✅)
 TRIAL_DAYS = 7                                # Lite free trial (owner 2026-12-13; was 90). Source of truth: catalog trial_days
 TRIAL_MAX_DAYS = 365                          # guard against typos when bt_admin sets a longer trial (proposed)
+TRIAL_SOFT_MAX_DAYS = 30                      # owner 2026-12-14: should not exceed 30 days; longer needs a reason
 LEASE_REFRESH = timedelta(days=30)            # BT-03.01.18 monthly validation
 ANNUAL_TERM = timedelta(days=365)             # BT-03.01.21 annual licence
 

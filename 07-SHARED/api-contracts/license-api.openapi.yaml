@@ -601,6 +601,7 @@ paths:
         Trial licences (bt_admin only): `trial_days` sets the whole trial length counted from starts_at (1–365).
         Not started yet: stored and applied at the first activation. Started: expires_at = starts_at + trial_days.
         A started trial may get `expires_at` instead (after starts_at, at most 365 days after it). Not both at once.
+        Longer than 30 days (owner 2026-12-14: should not exceed 30) needs `reason`, else 400.
         The audit log keeps before / after (expires_at, trial_days) and who did it.
       security:
         - adminSession: []

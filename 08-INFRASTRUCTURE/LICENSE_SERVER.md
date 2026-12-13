@@ -111,6 +111,9 @@ curl -sI $A/healthz | grep -ci strict-transport-security    # 1
 ## Admin Dashboard (เจ้าหน้าที่เท่านั้น)
 
 ```bash
-ssh -L 18080:127.0.0.1:18080 <server>     # แล้วเปิด http://127.0.0.1:18080/admin/ ในเครื่องตัวเอง
+ssh -N -L 28080:127.0.0.1:18080 <server>  # แล้วเปิด http://127.0.0.1:28080/admin/ ในเครื่องตัวเอง
 ```
+ใช้ port ฝั่งเครื่องตัวเองเป็น `28080` (ไม่ใช่ 18080) — เครื่องนักพัฒนามักมี License Server ทดสอบ (`deployment/docker-compose.yml`) ผูก `127.0.0.1:18080` อยู่แล้ว ถ้าใช้ 18080 เบราว์เซอร์จะไปเจอตัวทดสอบในเครื่องแทน production และล็อกอินไม่ผ่าน
+
+**บัญชีเจ้าหน้าที่ production (2026-12-13):** `biotensor838+admin@gmail.com` สิทธิ์ `bt_admin` + MFA (แยกจากบัญชีลูกค้าทดสอบ `biotensor838@gmail.com`) · ถ้าส่งรหัสผ่านให้ `create-staff` ผ่าน `BT_LICENSE_NEW_STAFF_PASSWORD` จากไฟล์ที่สร้างบน Windows ให้ตัด `\r` ก่อน (`tr -d '\r'`) ไม่เช่นนั้นรหัสที่บันทึกจะมี `\r` ติดท้ายและล็อกอินไม่ผ่าน
 cookie ของ admin ตั้ง `Secure` จึงต้องใช้ผ่าน HTTPS หรือ browser ที่ยอม `Secure` บน `127.0.0.1` (Chrome / Firefox ยอม)

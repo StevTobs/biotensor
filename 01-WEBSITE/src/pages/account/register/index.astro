@@ -1,0 +1,215 @@
+---
+// Sign up (BT-02.01.11 · BT-03.01.50). POST /v1/accounts answers 202 even when the email already has an
+// account, so the page always says "check your email" and never reveals whether an account exists.
+import Layout from '../../../layouts/Layout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import T from '../../../components/T.astro';
+import { termsVersion } from '../../../data/site';
+import '../../../styles/pages.css';
+import '../../../styles/account.css';
+---
+
+<Layout
+  title="Create an account"
+  description="Create a BIOTENSOR account to register for downloads and the Vision Forge Lite trial."
+  noindex
+>
+  <PageHero
+    eyebrow="Account"
+    title={{ en: 'Create an account', th: 'สมัครสมาชิก' }}
+    lead={{
+      en: 'An account is needed to download installers when they are released and to start the Vision Forge Lite trial.',
+      th: 'ต้องมีบัญชีเพื่อดาวน์โหลดตัวติดตั้งเมื่อเปิดให้บริการ และเพื่อเริ่มทดลองใช้ Vision Forge Lite',
+    }}
+  />
+  <section class="section">
+    <div class="container">
+      <div class="account-panel">
+        <div class="message" id="register-message" hidden aria-live="polite">
+        </div>
+        <form
+          id="register-form"
+          class="form"
+          novalidate
+          data-terms-version={termsVersion}
+        >
+          <p class="form-required-note">
+            <span class="req" aria-hidden="true">*</span>
+            <T en="Required field" th="จำเป็นต้องกรอก" />
+          </p>
+          <div class="field">
+            <label for="register-name"><T en="Name" th="ชื่อ" /></label>
+            <input
+              id="register-name"
+              name="name"
+              type="text"
+              autocomplete="name"
+              maxlength="120"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="register-organization"
+              ><T
+                en="Workplace / organization"
+                th="สถานที่ทำงาน / องค์กร"
+              /></label
+            >
+            <input
+              id="register-organization"
+              name="organization"
+              type="text"
+              autocomplete="organization"
+              maxlength="200"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="register-email"><T en="Work email" th="อีเมล" /></label>
+            <input
+              id="register-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="254"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="register-password"
+              ><T en="Password" th="รหัสผ่าน" /></label
+            >
+            <input
+              id="register-password"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="10"
+              maxlength="256"
+              required
+              aria-describedby="register-password-hint"
+            />
+            <p class="hint" id="register-password-hint">
+              <T en="At least 10 characters." th="อย่างน้อย 10 ตัวอักษร" />
+            </p>
+          </div>
+          <div class="field">
+            <label for="register-password2"
+              ><T en="Confirm password" th="ยืนยันรหัสผ่าน" /></label
+            >
+            <input
+              id="register-password2"
+              name="password2"
+              type="password"
+              autocomplete="new-password"
+              minlength="10"
+              maxlength="256"
+              required
+            />
+          </div>
+          <div class="check">
+            <input id="register-terms" name="terms" type="checkbox" required />
+            <label for="register-terms">
+              <T
+                en="I accept the Terms of Service and EULA, and I have read the Privacy Policy."
+                th="ฉันยอมรับข้อกำหนดการใช้บริการและ EULA และได้อ่านนโยบายความเป็นส่วนตัวแล้ว"
+              />
+            </label>
+          </div>
+          <p class="form-links" style="margin-top: 0;">
+            <a href="/legal/terms/"
+              ><T en="Terms of Service" th="ข้อกำหนดการใช้บริการ" /></a
+            >
+            <a href="/legal/eula/">EULA</a>
+            <a href="/legal/privacy/"
+              ><T en="Privacy Policy" th="นโยบายความเป็นส่วนตัว" /></a
+            >
+          </p>
+          <div class="check">
+            <input id="register-marketing" name="marketing" type="checkbox" />
+            <label for="register-marketing">
+              <T
+                en="Send me product news by email (optional)."
+                th="ส่งข่าวสารผลิตภัณฑ์ทางอีเมล (ไม่บังคับ)"
+              />
+            </label>
+          </div>
+          <button class="button button-primary" type="submit"
+            ><T en="Create account" th="สมัครสมาชิก" /></button
+          >
+        </form>
+        <p class="form-links">
+          <a href="/account/login/"
+            ><T
+              en="Already have an account? Sign in"
+              th="มีบัญชีแล้ว? เข้าสู่ระบบ"
+            /></a
+          >
+        </p>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import {
+    api,
+    errorText,
+    showMessage,
+    whileBusy,
+  } from '../../../scripts/license-api';
+
+  const form = document.querySelector<HTMLFormElement>('#register-form')!;
+  const message = document.querySelector('#register-message');
+  const password2 = form.querySelector<HTMLInputElement>(
+    '#register-password2',
+  )!;
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const password = String(data.get('password') ?? '');
+    password2.setCustomValidity(
+      password2.value && password2.value !== password
+        ? document.documentElement.lang === 'th'
+          ? 'รหัสผ่านไม่ตรงกัน'
+          : 'Passwords do not match.'
+        : '',
+    );
+    if (!form.reportValidity()) return;
+
+    const organization = String(data.get('organization') ?? '').trim();
+    whileBusy(form, async () => {
+      showMessage(message, null);
+      const result = await api('/accounts', {
+        method: 'POST',
+        body: {
+          name: String(data.get('name') ?? '').trim(),
+          email: String(data.get('email') ?? '').trim(),
+          password,
+          accept_terms_version: form.dataset.termsVersion,
+          marketing_opt_in: data.get('marketing') === 'on',
+          organization,
+        },
+      });
+      if (result.ok) {
+        // Same answer for a new or an existing email (no account disclosure).
+        form.reset();
+        form.hidden = true;
+        showMessage(
+          message,
+          {
+            en: 'Please check your email. If this address can be used, we have sent a verification link. The link works for 24 hours.',
+            th: 'โปรดตรวจอีเมล หากใช้อีเมลนี้ได้ เราได้ส่งลิงก์ยืนยันไปแล้ว ลิงก์ใช้ได้ภายใน 24 ชั่วโมง',
+          },
+          'success',
+        );
+        return;
+      }
+      showMessage(message, errorText(result, 'register'), 'error');
+      return result;
+    }).catch(() => undefined);
+  });
+
+  password2.addEventListener('input', () => password2.setCustomValidity(''));
+</script>

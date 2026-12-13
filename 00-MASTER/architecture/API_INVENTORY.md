@@ -6,10 +6,10 @@ Contract ทุกตัวอยู่ใน [`07-SHARED/api-contracts/`](../..
 
 | # | Interface | ผู้เรียก → ผู้ให้บริการ | รูปแบบ | Contract | สถานะ |
 |---|---|---|---|---|---|
-| 1 | Account API (สมัคร, ยืนยัน Email) | Website → License Server | HTTPS REST | `license-api.openapi.yaml` `/accounts*` | ร่าง 0.1 |
-| 2 | Activation API (Trial, Activate, Refresh, Deactivate) | Forge / Runtime Pro → License Server | HTTPS REST | `license-api.openapi.yaml` `/trials`, `/activations*` | ร่าง 0.1 |
-| 3 | License Lease | License Server → Forge / Runtime (ไฟล์ในเครื่อง) | JSON ลงลายเซ็น Ed25519 | `license-lease.schema.json` | ร่าง 0.1 |
-| 4 | Admin API | Business Console → License Server | HTTPS REST | `license-api.openapi.yaml` `/admin/*` | ร่าง 0.1 (เฉพาะงานหลัก) |
+| 1 | Account API (สมัคร, ยืนยัน Email) | Website → License Server | HTTPS REST | `license-api.openapi.yaml` `/accounts*`, `/auth/*`, `/me*`, `/downloads` | 0.2 (BT-03 ใช้งาน) |
+| 2 | Activation API (Trial, Activate, Refresh, Deactivate) | Forge / Runtime Pro → License Server | HTTPS REST | `license-api.openapi.yaml` `/trials`, `/activations*`, `/keys`, `/catalog` | 0.2 (BT-03 ใช้งาน) |
+| 3 | License Lease | License Server → Forge / Runtime (ไฟล์ในเครื่อง) | JSON ลงลายเซ็น Ed25519 | `license-lease.schema.json` | schema_version 1 (BT-03 ใช้งาน) |
+| 4 | Admin API | Business Console → License Server | HTTPS REST | `license-api.openapi.yaml` `/admin/*` | 0.2 (Admin Dashboard ของ BT-03) |
 | 5 | Download API (ลิงก์ดาวน์โหลดแบบมีอายุ) | Website → License Server | HTTPS REST | ยังไม่ร่าง | BT-02.01.11 |
 | 6 | Model Package (`.btpkg`) | Forge → Runtime (ไฟล์) | zip + `manifest.json` | `model-package.schema.json` | ร่าง 0.1 |
 | 7 | Engine RPC | Forge UI ↔ AI Engine (ในเครื่อง) | JSON-RPC 2.0 ผ่าน stdio | [AI_ENGINE_ARCHITECTURE.md](AI_ENGINE_ARCHITECTURE.md) §3 | ร่าง (รายการ method) |

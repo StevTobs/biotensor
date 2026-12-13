@@ -1,8 +1,106 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+import Text from '../../components/LocalizedText.astro';
+import PageHero from '../../components/PageHero.astro';
+import ProductAvailability from '../../components/ProductAvailability.astro';
+import SalesCta from '../../components/SalesCta.astro';
+import { copy, products } from '../../content/home';
+import { common, productsPage, runtimeCopy } from '../../content/site';
+import '../../styles/home.css';
+import '../../styles/pages.css';
 ---
-<Layout title="Products" description="Explore Vision Forge and TGTS from BIOTENSOR AI FORGE.">
-  <section class="page-hero"><div class="container"><p class="eyebrow">The product suite</p><h1><span data-i18n data-en="Two products" data-th="สองผลิตภัณฑ์">Two products</span><br /><span data-i18n data-en="one connected system" data-th="หนึ่งระบบนิเวศ">one connected system</span></h1><p class="lead" data-i18n data-en="Tools for the people who build models, and systems for the people who use their results in the field." data-th="เครื่องมือสำหรับคนสร้างโมเดล และระบบสำหรับคนใช้ผลจากโมเดลในภาคสนาม">Tools for the people who build models, and systems for the people who use their results in the field.</p></div></section>
-  <section class="section"><div class="container"><div class="cards"><a class="card" href="/products/vision-forge/"><div class="card-icon">◉</div><h3>Vision Forge</h3><p data-i18n data-en="A Computer Vision workflow from data preparation to model export, ready for Runtime." data-th="เวิร์กโฟลว์ Computer Vision ตั้งแต่เตรียมข้อมูลจนถึงส่งออกโมเดลที่พร้อมให้ Runtime ใช้งาน">A Computer Vision workflow from data preparation to model export, ready for Runtime.</p><span class="card-link"><span data-i18n data-en="View details" data-th="ดูรายละเอียด">View details</span> <span>↗</span></span></a><a class="card" href="/products/tgts/"><div class="card-icon">⌁</div><h3>TGTS</h3><p data-i18n data-en="Track red tilapia growth from images with measurement results, evidence, and trends." data-th="ติดตามการเติบโตของปลาทับทิมจากภาพ พร้อมผลวัด ภาพหลักฐาน และข้อมูลแนวโน้ม">Track red tilapia growth from images with measurement results, evidence, and trends.</p><span class="card-link"><span data-i18n data-en="View details" data-th="ดูรายละเอียด">View details</span> <span>↗</span></span></a></div></div></section>
-  <section class="section dark-section"><div class="container"><p class="eyebrow">Designed to connect</p><h2><span data-i18n data-en="Forge builds." data-th="Forge สร้าง">Forge builds.</span><br /><span data-i18n data-en="Runtime runs." data-th="Runtime นำไปใช้">Runtime runs.</span></h2><p class="lead" data-i18n data-en="Every package carries the model version, task type, input preparation, and output interpretation needed for traceable execution." data-th="ทุกแพ็กเกจควรมีรุ่นของโมเดล ประเภทงาน การเตรียมอินพุต และข้อมูลแปลผลลัพธ์ เพื่อให้การรันตรวจสอบได้">Every package carries the model version, task type, input preparation, and output interpretation needed for traceable execution.</p></div></section>
+
+<Layout
+  title="Products"
+  description="BIOTENSOR products: Vision Forge, Vision Runtime, TGTS, and Enterprise Services. All products are coming soon."
+>
+  <div class="corporate-home">
+    <PageHero
+      eyebrow="Products"
+      title={productsPage.title}
+      lead={productsPage.lead}
+    />
+    <section class="section" aria-labelledby="suite-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Product ecosystem</p><h2 id="suite-title">
+            <Text text={copy.ecosystem} />
+          </h2><p class="muted"><Text text={common.planned} /></p>
+        </div>
+        <div class="cards">
+          {
+            products.map((product) => (
+              <article class="card product-card">
+                <div class="product-identity">
+                  <span class="product-mark" aria-hidden="true">
+                    {product.mark}
+                  </span>
+                  <span>{product.role}</span>
+                </div>
+                <h3>{product.name}</h3>
+                <p>
+                  <Text text={product} />
+                </p>
+                <ProductAvailability status="Coming Soon" />
+                <a class="card-link" href={product.href ?? '/contact/'}>
+                  <Text
+                    text={
+                      product.href ? common.viewDetails : common.contactSales
+                    }
+                  />
+                  <span aria-hidden="true"> ↗</span>
+                </a>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+    <section class="section principles-section" aria-labelledby="roles-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">How it works</p><h2 id="roles-title">
+            <Text text={copy.workflow} />
+          </h2><p class="muted"><Text text={copy.workflowNote} /></p>
+        </div>
+        <div class="capability-grid">
+          <article class="capability">
+            <h3><Text text={copy.forgeRole} /></h3>
+            <p class="muted">Data → Label → Train → Evaluate → Export</p>
+          </article>
+          <article class="capability">
+            <h3><Text text={copy.runtimeRole} /></h3>
+            <p class="muted"><Text text={runtimeCopy.role} /></p>
+          </article>
+          <article class="capability">
+            <h3>Platforms</h3>
+            <p class="muted"><Text text={runtimeCopy.targets} /></p>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="editions-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Editions</p><h2 id="editions-title">
+            <Text text={productsPage.editionsTitle} />
+          </h2><p class="muted"><Text text={productsPage.editionsNote} /></p>
+        </div>
+        <div class="capability-grid">
+          {
+            productsPage.editions.map((item) => (
+              <article class="capability">
+                <h3>{item.name}</h3>
+                <p>{item.tiers}</p>
+                <p class="muted">
+                  <Text text={item} />
+                </p>
+              </article>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+    <SalesCta title={copy.enterprise} note={copy.enterpriseNote} />
+  </div>
 </Layout>

@@ -1,0 +1,5 @@
+{
+  "$comment": "Published installers (BT-03.01.51). Add an entry only after the installer is uploaded to BT_LICENSE_DOWNLOAD_BASE_URL/<product>/<version>/. Empty = nothing released yet; POST /v1/downloads answers BT-LIC-4404. Entry shape: {\"product\": \"vision-forge\", \"version\": \"1.0.0\", \"released_at\": \"2027-01-31\", \"platforms\": [\"windows-x64\"]}",
+  "version": 1,
+  "releases": []
+}

@@ -1,0 +1,12 @@
+# Production override (BT-02.01.23): HTTPS for www.biotensor.tech.
+# Use on the server only:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Certificates live on the server in /etc/letsencrypt (never in Git).
+services:
+  gateway:
+    ports:
+      - "443:443"
+    volumes:
+      - ./gateway/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+      - /var/www/certbot:/var/www/certbot:ro

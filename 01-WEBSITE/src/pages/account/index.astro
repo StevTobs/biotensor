@@ -1,0 +1,418 @@
+---
+// Account portal (BT-02.01.21 · BT-03.01.50): profile, email status, licenses, Vision Forge Lite trial.
+// All data comes from the License Server for the signed-in user. Never shows prices.
+import Layout from '../../layouts/Layout.astro';
+import PageHero from '../../components/PageHero.astro';
+import T from '../../components/T.astro';
+import '../../styles/pages.css';
+import '../../styles/account.css';
+---
+
+<Layout
+  title="Account"
+  description="Your BIOTENSOR account, licenses and trial."
+  noindex
+>
+  <PageHero
+    eyebrow="Account"
+    title={{ en: 'Your account', th: 'บัญชีของคุณ' }}
+    lead={{
+      en: 'See your licenses, start the Vision Forge Lite trial, and manage your session.',
+      th: 'ดูสิทธิ์การใช้งาน เริ่มทดลองใช้ Vision Forge Lite และจัดการการเข้าสู่ระบบ',
+    }}
+  />
+  <section class="section">
+    <div class="container">
+      <div class="message" id="account-message" aria-live="polite">
+        <p>
+          <T
+            en="Loading your account… This page needs JavaScript."
+            th="กำลังโหลดข้อมูลบัญชี… หน้านี้ต้องเปิด JavaScript"
+          />
+        </p>
+      </div>
+      <div class="message-actions" id="account-retry"></div>
+
+      <div class="account-panel" id="signed-out" hidden>
+        <h2><T en="You are not signed in" th="ยังไม่ได้เข้าสู่ระบบ" /></h2>
+        <p class="muted">
+          <T
+            en="Sign in to see your licenses, or create an account first."
+            th="เข้าสู่ระบบเพื่อดูสิทธิ์การใช้งาน หรือสมัครสมาชิกก่อน"
+          />
+        </p>
+        <div class="account-actions">
+          <a class="button button-primary" href="/account/login/?next=/account/"
+            ><T en="Sign in" th="เข้าสู่ระบบ" /></a
+          >
+          <a class="button button-outline" href="/account/register/"
+            ><T en="Create an account" th="สมัครสมาชิก" /></a
+          >
+        </div>
+      </div>
+
+      <div class="account-grid" id="signed-in" hidden>
+        <div class="account-panel">
+          <h2><T en="Profile" th="ข้อมูลผู้ใช้" /></h2>
+          <dl class="account-facts">
+            <div>
+              <dt><T en="Name" th="ชื่อ" /></dt>
+              <dd id="profile-name"></dd>
+            </div>
+            <div>
+              <dt><T en="Email" th="อีเมล" /></dt>
+              <dd id="profile-email"></dd>
+            </div>
+            <div>
+              <dt><T en="Email status" th="สถานะอีเมล" /></dt>
+              <dd id="profile-verified"></dd>
+            </div>
+          </dl>
+          <div class="account-actions">
+            <a class="button button-outline" href="/download/"
+              ><T en="Download Center" th="ศูนย์ดาวน์โหลด" /></a
+            >
+            <button class="button button-outline" type="button" id="sign-out"
+              ><T en="Sign out" th="ออกจากระบบ" /></button
+            >
+          </div>
+          <div class="message" id="profile-message" hidden aria-live="polite">
+          </div>
+        </div>
+
+        <div class="account-panel">
+          <div class="account-section">
+            <h2><T en="Licenses" th="สิทธิ์การใช้งาน (License)" /></h2>
+            <ul class="license-list" id="license-list"></ul>
+            <p class="empty-state" id="license-empty" hidden>
+              <T
+                en="No licenses yet. Start the free Vision Forge Lite trial, or contact sales for Professional and Enterprise."
+                th="ยังไม่มีสิทธิ์การใช้งาน เริ่มทดลองใช้ Vision Forge Lite ฟรี หรือติดต่อฝ่ายขายสำหรับรุ่น Professional และ Enterprise"
+              />
+            </p>
+            <div class="account-actions" id="trial-actions" hidden>
+              <button
+                class="button button-primary"
+                type="button"
+                id="start-trial"
+                ><T
+                  en="Start Vision Forge Lite trial"
+                  th="ทดลองใช้ Vision Forge Lite"
+                /></button
+              >
+              <a class="button button-outline" href="/contact/"
+                ><T en="Contact Sales" th="ติดต่อฝ่ายขาย" /></a
+              >
+            </div>
+            <p class="hint muted" id="trial-hint" hidden>
+              <T
+                en="One trial per organization and per computer. The 7 days start when you first activate the app."
+                th="ทดลองได้ 1 ครั้งต่อองค์กรและต่อเครื่อง นับ 7 วันเมื่อเปิดใช้งานโปรแกรมครั้งแรก"
+              />
+            </p>
+            <div class="message" id="trial-message" hidden aria-live="polite">
+            </div>
+          </div>
+          <div class="account-section">
+            <h2><T en="Activated computers" th="เครื่องที่เปิดใช้งาน" /></h2>
+            <ul class="activation-list" id="activation-list"></ul>
+            <p class="empty-state" id="activation-empty" hidden>
+              <T
+                en="No computers activated yet. Activation happens in the desktop app."
+                th="ยังไม่มีเครื่องที่เปิดใช้งาน การเปิดใช้งานทำในโปรแกรมบนเครื่อง"
+              />
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import {
+    api,
+    buttonBusy,
+    el,
+    errorText,
+    loadSession,
+    setCsrf,
+    setText,
+    showMessage,
+    type Activation,
+    type ApiError,
+    type License,
+    type Text,
+    type WebSession,
+  } from '../../scripts/license-api';
+
+  const $ = <T extends Element = HTMLElement>(s: string) =>
+    document.querySelector<T>(s)!;
+  const message = $('#account-message');
+  const retryBox = $('#account-retry');
+
+  const productName: Record<string, string> = {
+    'vision-forge': 'Vision Forge',
+    'vision-runtime': 'Vision Runtime',
+  };
+  const editionName: Record<string, string> = {
+    lite: 'Lite',
+    professional: 'Professional',
+    enterprise: 'Enterprise',
+    'runtime-pro': 'Pro',
+  };
+  const termText: Record<string, Text> = {
+    trial: { en: 'Trial', th: 'ทดลองใช้' },
+    annual: { en: 'Annual', th: 'รายปี' },
+    lifetime: { en: 'Lifetime', th: 'ตลอดอายุการใช้งาน' },
+  };
+  const statusText: Record<License['status'], Text> = {
+    active: { en: 'Active', th: 'ใช้งานได้' },
+    expired: { en: 'Expired', th: 'หมดอายุ' },
+    suspended: { en: 'Suspended', th: 'ถูกระงับ' },
+    revoked: { en: 'Revoked', th: 'ถูกเพิกถอน' },
+    not_started: { en: 'Not started', th: 'ยังไม่เริ่มนับ' },
+    pending: { en: 'Pending', th: 'รอดำเนินการ' },
+  };
+  const statusNote: Partial<Record<License['status'], Text>> = {
+    expired: {
+      en: 'This license has expired. Your account still works. Contact sales to renew.',
+      th: 'สิทธิ์นี้หมดอายุแล้ว บัญชียังใช้งานได้ตามปกติ ติดต่อฝ่ายขายเพื่อต่ออายุ',
+    },
+    suspended: {
+      en: 'This license is suspended. Please contact us.',
+      th: 'สิทธิ์นี้ถูกระงับ กรุณาติดต่อทีมงาน',
+    },
+    revoked: {
+      en: 'This license has been revoked. Please contact us.',
+      th: 'สิทธิ์นี้ถูกเพิกถอน กรุณาติดต่อทีมงาน',
+    },
+    not_started: {
+      en: 'The term starts when you first activate the app on a computer.',
+      th: 'เริ่มนับอายุเมื่อเปิดใช้งานโปรแกรมบนเครื่องครั้งแรก',
+    },
+    pending: {
+      en: 'This license is being prepared.',
+      th: 'สิทธิ์นี้อยู่ระหว่างดำเนินการ',
+    },
+  };
+
+  function dateText(value: string | null | undefined): Text {
+    if (!value) return { en: '—', th: '—' };
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return { en: '—', th: '—' };
+    const opts: Intl.DateTimeFormatOptions = {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    };
+    return {
+      en: d.toLocaleDateString('en-GB', opts),
+      th: d.toLocaleDateString('th-TH', opts),
+    };
+  }
+
+  function span(prefix: Text, value: Text) {
+    return el('span', {
+      en: `${prefix.en}: ${value.en}`,
+      th: `${prefix.th}: ${value.th}`,
+    });
+  }
+
+  function showSignedOut() {
+    showMessage(message, null);
+    retryBox.replaceChildren();
+    $('#signed-in').hidden = true;
+    $('#signed-out').hidden = false;
+  }
+
+  function showFailure(error: ApiError) {
+    if (error.code === 'BT-LIC-1401') {
+      showSignedOut();
+      return;
+    }
+    showMessage(message, errorText(error, 'account'), 'error');
+    const retry = el(
+      'button',
+      { en: 'Try again', th: 'ลองใหม่' },
+      'button button-primary',
+    );
+    retry.type = 'button';
+    retry.addEventListener('click', () => load());
+    retryBox.replaceChildren(retry);
+  }
+
+  function renderLicenses(licenses: License[]) {
+    const list = $('#license-list');
+    list.replaceChildren(
+      ...licenses.map((lic) => {
+        const item = el('li', undefined, 'license-item');
+        const head = el('div', undefined, 'license-head');
+        const title = el('h3');
+        title.textContent = `${productName[lic.product] ?? lic.product} ${editionName[lic.edition] ?? lic.edition}`;
+        const badge = el(
+          'span',
+          statusText[lic.status] ?? { en: lic.status, th: lic.status },
+          'license-status',
+        );
+        badge.dataset.status = lic.status;
+        head.append(title, badge);
+        const meta = el('p', undefined, 'license-meta');
+        if (lic.term && termText[lic.term])
+          meta.append(span({ en: 'Term', th: 'ประเภท' }, termText[lic.term]));
+        meta.append(
+          span(
+            { en: 'Seats', th: 'จำนวนเครื่อง' },
+            {
+              en: `${lic.seats_used} of ${lic.seats} in use`,
+              th: `ใช้ ${lic.seats_used} จาก ${lic.seats}`,
+            },
+          ),
+          span({ en: 'Starts', th: 'เริ่ม' }, dateText(lic.starts_at)),
+          span(
+            { en: 'Expires', th: 'หมดอายุ' },
+            lic.expires_at
+              ? dateText(lic.expires_at)
+              : lic.status === 'not_started' || lic.status === 'pending'
+                ? {
+                    en: 'Set at first activation',
+                    th: 'กำหนดเมื่อเปิดใช้งานครั้งแรก',
+                  }
+                : { en: 'No end date', th: 'ไม่มีวันหมดอายุ' },
+          ),
+        );
+        if (lic.organization) {
+          const org = el('span');
+          org.textContent = lic.organization;
+          meta.append(org);
+        }
+        item.append(head, meta);
+        const note = statusNote[lic.status];
+        if (note) {
+          const p = el('p', undefined, 'license-note');
+          p.append(el('span', note));
+          if (['expired', 'suspended', 'revoked'].includes(lic.status)) {
+            p.append(' ');
+            const a = el('a', { en: 'Contact Sales', th: 'ติดต่อฝ่ายขาย' });
+            a.href = '/contact/';
+            p.append(a);
+          }
+          item.append(p);
+        }
+        return item;
+      }),
+    );
+    $('#license-empty').hidden = licenses.length > 0;
+    const hasLite = licenses.some((l) => l.edition === 'lite');
+    $('#trial-actions').hidden = hasLite;
+    $('#trial-hint').hidden = hasLite;
+  }
+
+  function renderActivations(activations: Activation[]) {
+    $('#activation-list').replaceChildren(
+      ...activations.map((a) => {
+        const item = el('li', undefined, 'activation-item');
+        const label = el('strong');
+        label.textContent = a.device_label || `Seat ${a.seat_no}`;
+        const meta = el('p', undefined, 'license-meta');
+        if (a.app_product)
+          meta.append(
+            el('span', {
+              en: `${productName[a.app_product] ?? a.app_product}${a.app_version ? ` ${a.app_version}` : ''}`,
+              th: `${productName[a.app_product] ?? a.app_product}${a.app_version ? ` ${a.app_version}` : ''}`,
+            }),
+          );
+        meta.append(
+          span({ en: 'Activated', th: 'เปิดใช้งาน' }, dateText(a.activated_at)),
+        );
+        item.append(label, meta);
+        return item;
+      }),
+    );
+    $('#activation-empty').hidden = activations.length > 0;
+  }
+
+  async function loadLicenses(): Promise<boolean> {
+    const [licenses, activations] = await Promise.all([
+      api<License[]>('/me/licenses'),
+      api<Activation[]>('/me/activations'),
+    ]);
+    if (!licenses.ok) {
+      showFailure(licenses);
+      return false;
+    }
+    renderLicenses(licenses.data ?? []);
+    renderActivations(activations.ok ? (activations.data ?? []) : []);
+    return true;
+  }
+
+  async function load() {
+    retryBox.replaceChildren();
+    showMessage(message, {
+      en: 'Loading your account…',
+      th: 'กำลังโหลดข้อมูลบัญชี…',
+    });
+    const session = await loadSession();
+    if (!session.ok) {
+      showFailure(session);
+      return;
+    }
+    const user: WebSession = session.data;
+    $('#profile-name').textContent = user.name || '—';
+    $('#profile-email').textContent = user.email;
+    setText(
+      $('#profile-verified'),
+      user.email_verified
+        ? { en: 'Verified', th: 'ยืนยันแล้ว' }
+        : {
+            en: 'Not verified — check your email',
+            th: 'ยังไม่ยืนยัน — กรุณาตรวจอีเมล',
+          },
+    );
+    if (!(await loadLicenses())) return;
+    showMessage(message, null);
+    $('#signed-out').hidden = true;
+    $('#signed-in').hidden = false;
+  }
+
+  $<HTMLButtonElement>('#start-trial').addEventListener('click', (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const box = $('#trial-message');
+    buttonBusy(button, async () => {
+      showMessage(box, null);
+      const result = await api<License>('/trials', { method: 'POST' });
+      if (result.ok) {
+        showMessage(
+          box,
+          {
+            en: 'Your Vision Forge Lite trial is ready. The 7 days start when you first activate the app.',
+            th: 'สร้างสิทธิ์ทดลองใช้ Vision Forge Lite แล้ว นับ 7 วันเมื่อเปิดใช้งานโปรแกรมครั้งแรก',
+          },
+          'success',
+        );
+        await loadLicenses();
+        return;
+      }
+      if (result.code === 'BT-LIC-1401') {
+        showSignedOut();
+        return;
+      }
+      showMessage(box, errorText(result, 'trial'), 'error');
+    }).catch(() => undefined);
+  });
+
+  $<HTMLButtonElement>('#sign-out').addEventListener('click', (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    buttonBusy(button, async () => {
+      const result = await api('/auth/session', { method: 'DELETE' });
+      if (result.ok || result.code === 'BT-LIC-1401') {
+        setCsrf(null);
+        location.replace('/account/login/?signed_out=1');
+        return;
+      }
+      showMessage($('#profile-message'), errorText(result, 'account'), 'error');
+    }).catch(() => undefined);
+  });
+
+  load();
+</script>

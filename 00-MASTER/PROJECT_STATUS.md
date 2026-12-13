@@ -5,7 +5,7 @@
 | Step | ระบบ | สถานะ | หมายเหตุ |
 |---|---|---|---|
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
-| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 4 หน้า (Home, Products, Vision Forge, TGTS), TH/EN toggle, build ผ่าน |
+| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 24 routes TH/EN + ระบบบัญชี / Download เชื่อม License Server (e2e ในเครื่อง 21/21) · production `d27ed4f` (HTTPS + License Server, ระบบบัญชี + Legal ฉบับใช้งาน ขึ้นแล้ว 2026-12-13) · ติดขัด: ชื่อนิติบุคคล + นักกฎหมายตรวจ Legal (ฉบับใช้งาน `2026-12-13-review` ขึ้นแล้ว), Case Studies จริง, ช่องทาง Contact Sales · ตาราง: `01-WEBSITE/docs/BT-02.01-REVIEW.md` |
 | BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
@@ -56,6 +56,43 @@
 - **ยังไม่ได้ทดสอบ:** PostgreSQL schema (Docker daemon ไม่ได้เปิด, ทดสอบใน CI job `license-db-schema`) · GitHub Actions ยังไม่เคยรัน (ยังไม่ได้ push)
 - **การตัดสินใจที่ต้องอนุมัติ:** Tech Stack T-01–T-05 (Electron + React, Python + FastAPI + PostgreSQL, Caddy, uv, Windows-first)
 - **ตรวจรับ:** เจ้าของโครงการอนุมัติ 2026-12-13
+
+### BT-02.01.03 Corporate Home Page — 2026-12-13
+
+- **Commit ที่ตรวจ:** `00b1c6b`, `734b0f3` (branch `bt-02.01.03-corporate-home`, push แล้ว ยังไม่ merge main)
+- **ไฟล์:** `01-WEBSITE/src/pages/index.astro`, `src/content/home.ts`, `src/components/LocalizedText.astro`, `ProductAvailability.astro`, `src/styles/home.css`, `global.css`, `tokens.css` (สร้างจาก 07-SHARED), `src/layouts/Layout.astro`, `tests/home.browser.mjs` · รายละเอียดใน `01-WEBSITE/docs/BT-02.01.03-REVIEW.md`
+- **เนื้อหา:** ครบ 9 ส่วน (Navigation, Hero, Core Technology, Product Ecosystem, How It Works, Why BIOTENSOR, Industry Solutions, Enterprise Contact, Footer) · แยก Vision Forge (สร้าง) / Vision Runtime (ใช้งาน) · ไม่มีราคา, download, ลูกค้าอ้างอิง, testimonial หรือ metric ที่แต่งขึ้น · สถานะผลิตภัณฑ์ทั้ง 4 เป็น Coming Soon ตามที่เจ้าของโครงการกำหนด
+- **ตรวจแล้ว:** `npm run build` ผ่าน · `astro check` 0 error · lint (tokens + Prettier) ผ่าน · Playwright 48 กรณี (4 routes × 2 ภาษา × 360/390/768/1024/1440/1920 px) ไม่มี overflow / ภาพเสีย / console error · axe WCAG A/AA 8 audits 0 violations · แก้ flow How It Works ตัดบรรทัดที่ 360/390 px
+- **ยังไม่ได้ทดสอบ:** Lighthouse, browser อื่นนอกจาก Chromium, screen reader, Docker smoke test, deployment
+- **ตัดสินใจแล้ว (2026-12-13):** domain `https://www.biotensor.tech` · สถานะผลิตภัณฑ์ทั้ง 4 = Coming Soon
+- **การตัดสินใจที่ยังเปิด:** ช่องทางติดต่อฝ่ายขาย · npm audit moderate 4 รายการ (Astro → svgo chain) · `$id` ใน 07-SHARED schemas ยังเป็น biotensor.ai
+- **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
+
+### BT-02.01 Website pages (BT-02.01.04–09, 14, 15, 19, 20) — 2026-12-13
+
+- **Branch:** `bt-02.01-website-completion` · รายละเอียดและตารางสถานะ: `01-WEBSITE/docs/BT-02.01-REVIEW.md`
+- **ตรวจแล้ว:** build 11 หน้า · `astro check` 0 error · lint ผ่าน · Playwright 120 กรณี + axe 20 audits 0 violations · Docker build + smoke test ในเครื่องผ่าน
+- **ติดขัด:** 10 Case Studies (ไม่มีข้อมูลจริง) · 11–13 Download / Email (รอตัวติดตั้งและ BT-03) · 14 ช่องทางฝ่ายขาย · 16–18 เนื้อหากฎหมาย · 21 License Manager · 22–23 สิทธิ์เข้าเซิร์ฟเวอร์ `www.biotensor.tech` และ HTTPS
+- **รวมกับ `origin/bt-02.01-website`** และ deploy ขึ้น production แล้ว (`DEPLOYED_COMMIT=57f9f0a`, HTTP) · ตรวจบนโดเมนจริงแล้ว 0 console error · HTTPS เตรียม config ไว้ ยังไม่ได้ใช้งาน
+- **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
+
+### BT-03 License Manager (BT-03.01.01–51) — 2026-12-13
+
+- **Branch:** `feature/bt-03-license-manager` (ยังไม่ merge) · รายละเอียด `02-LICENSE-MANAGER/docs/`
+- **ตรวจแล้ว (ในเครื่อง):** pytest SQLite 115 ผ่าน / 1 ข้าม (PG-only) · PostgreSQL 112/112 ผ่าน · Playwright (Edge) ผ่าน · ruff ผ่าน · `validate_contracts.py` 0 problem · pip-audit 0 vulnerability · Docker build + compose + backup/restore + restart smoke test ผ่าน
+- **ยังไม่ได้ทดสอบ:** GitHub Actions job `license-manager`, staging จริง (ไม่มี environment), load test, pentest ภายนอก
+- **BLOCKED:** BT-03.01.50 (เชื่อมเว็บไซต์ — นอกขอบเขต BT-03)
+- **การตัดสินใจที่ต้องอนุมัติ:** D-02, D-03, D-04, D-05, D-09, D-10, D-11, D-12, C-1…C-5 (`02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md`)
+- **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+
+### BT-02 เชื่อมเว็บกับ License Server (BT-02.01.11–13, 21 · BT-03.01.50–51 ฝั่งเว็บ) — 2026-12-13
+
+- **Branch:** `bt-02.01-website-completion` (merge `origin/main` b579e42 แล้ว) · รายละเอียด `01-WEBSITE/docs/BT-02.01-ACCOUNT-INTEGRATION.md`
+- **หน้า:** สมัคร, เข้าสู่ระบบ/ออก, ลืมรหัสผ่าน, `/account/verify/`, `/account/reset/`, หน้าบัญชี (License + ทดลองใช้ Lite), Download Center อ่าน releases จาก API
+- **ตรวจแล้ว:** check 0 error · build 25 หน้า · lint · verify · Playwright static 288 กรณี + axe 48 ครั้ง 0 ปัญหา · e2e กับ License Server จริงในเครื่อง (gateway-localtest + Mailpit) 21/21 ผ่าน รวม SMTP ล่ม, License Server ล่ม, เน็ตหลุด, 429, CSRF
+- **ยังไม่ได้ทดสอบ:** production (ยังไม่ deploy: รอ HTTPS + SMTP), ดาวน์โหลดไฟล์จริง (ยังไม่มี release), ปลดเครื่อง, 1408, License หมดอายุบนหน้าเว็บ
+- **ต้องตัดสินใจ:** `accept_terms_version` (ตอนนี้ `draft-2026-12-13`), ลำดับ deploy เว็บกับ API, ลิงก์เข้าสู่ระบบใน header, ปุ่มปลดเครื่อง · แจ้ง BT-03: ไม่มี endpoint ส่งลิงก์ยืนยันใหม่
+- **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
 
 ## ประวัติ
 

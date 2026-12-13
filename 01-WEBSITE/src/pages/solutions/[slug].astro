@@ -1,0 +1,82 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Text from '../../components/LocalizedText.astro';
+import PageHero from '../../components/PageHero.astro';
+import SalesCta from '../../components/SalesCta.astro';
+import { copy } from '../../content/home';
+import { common, solutions, solutionsPage } from '../../content/site';
+import type { Solution } from '../../content/site';
+import '../../styles/home.css';
+import '../../styles/pages.css';
+
+export function getStaticPaths() {
+  return solutions.map((solution) => ({
+    params: { slug: solution.slug },
+    props: { solution },
+  }));
+}
+const { solution } = Astro.props as { solution: Solution };
+---
+
+<Layout
+  title={solution.name.en}
+  description={`${solution.summary.en} ${common.feasibility.en}`}
+>
+  <div class="corporate-home">
+    <PageHero
+      eyebrow="Solutions"
+      title={solution.name}
+      lead={solution.summary}
+    />
+    <section class="section" aria-labelledby="context-title">
+      <div class="container product-intro">
+        <div>
+          <p class="eyebrow">Context</p>
+          <h2 id="context-title"><Text text={solution.summary} /></h2>
+          <p class="muted"><Text text={solution.context} /></p>
+          <p class="muted"><Text text={common.feasibility} /></p>
+        </div>
+        <div>
+          <h3><Text text={solutionsPage.tasksTitle} /></h3>
+          <div class="capability-grid single-column">
+            {
+              solution.tasks.map((task) => (
+                <article class="capability">
+                  <h4>{task.name}</h4>
+                  <p class="muted">
+                    <Text text={task} />
+                  </p>
+                </article>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="section principles-section" aria-labelledby="fit-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Products</p><h2 id="fit-title">
+            <Text text={solutionsPage.fitTitle} />
+          </h2><p class="muted"><Text text={common.planned} /></p>
+        </div>
+        <ul class="plain-list">
+          {
+            solution.fit.map((item) => (
+              <li>
+                <Text text={item} />
+              </li>
+            ))
+          }
+        </ul>
+        <p>
+          <a class="card-link" href="/solutions/"
+            ><Text text={common.allSolutions} />
+            <span aria-hidden="true">↗</span></a
+          >
+        </p>
+      </div>
+    </section>
+    <SalesCta title={copy.enterprise} note={copy.enterpriseNote} />
+  </div>
+</Layout>

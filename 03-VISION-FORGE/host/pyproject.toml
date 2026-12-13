@@ -1,0 +1,46 @@
+[project]
+name = "bt-forge-host"
+version = "0.1.0.dev0"
+description = "Vision Forge engine host (BT-04.01.02): JSON-RPC over stdio between the desktop UI and Python services"
+requires-python = ">=3.11"
+dependencies = [
+    "bt-license-client", # BT-03 Client SDK (02-LICENSE-MANAGER/client-sdk), used as-is
+]
+
+[project.scripts]
+bt-forge-host = "bt_forge_host.__main__:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    # Tests run the SDK against the real License Server app in-process (no network, synthetic data only).
+    "bt-license-server",
+]
+
+[tool.uv.sources]
+bt-license-client = { path = "../../02-LICENSE-MANAGER/client-sdk" }
+bt-license-server = { path = "../../02-LICENSE-MANAGER/server" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bt_forge_host"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = ["error::DeprecationWarning:bt_forge_host.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "BLE", "SIM", "RUF"]
+ignore = ["S101", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bt_forge_host"]

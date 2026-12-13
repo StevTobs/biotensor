@@ -1,0 +1,60 @@
+# BIOTENSOR License Server: local / staging stack (BT-03). Not for production (BT-10 owns production).
+# From the workspace root:
+#   cp 02-LICENSE-MANAGER/deployment/.env.example 02-LICENSE-MANAGER/deployment/.env   # then edit
+#   docker compose -f 02-LICENSE-MANAGER/deployment/docker-compose.yml --env-file 02-LICENSE-MANAGER/deployment/.env up -d --build
+name: bt-license
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bt_license
+      POSTGRES_USER: bt_license
+      POSTGRES_PASSWORD: ${BT_LICENSE_DB_PASSWORD:?set BT_LICENSE_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bt_license -d bt_license"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [internal]
+
+  license-server:
+    build:
+      context: ../..
+      dockerfile: 02-LICENSE-MANAGER/deployment/Dockerfile
+    image: biotensor/license-server:${BT_LICENSE_IMAGE_TAG:-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BT_LICENSE_ENV: ${BT_LICENSE_ENV:-local}
+      BT_LICENSE_DATABASE_URL: postgresql+psycopg://bt_license:${BT_LICENSE_DB_PASSWORD}@postgres:5432/bt_license
+      BT_LICENSE_PUBLIC_BASE_URL: ${BT_LICENSE_PUBLIC_BASE_URL:-http://127.0.0.1:8080}
+      BT_LICENSE_DOWNLOAD_BASE_URL: ${BT_LICENSE_DOWNLOAD_BASE_URL:-}
+      BT_LICENSE_COOKIE_SECURE: ${BT_LICENSE_COOKIE_SECURE:-false}
+      BT_LICENSE_TRUSTED_PROXY_COUNT: ${BT_LICENSE_TRUSTED_PROXY_COUNT:-0}
+      BT_LICENSE_SMTP_HOST: ${BT_LICENSE_SMTP_HOST:-}
+      BT_LICENSE_SMTP_PORT: ${BT_LICENSE_SMTP_PORT:-587}
+      BT_LICENSE_SMTP_USER: ${BT_LICENSE_SMTP_USER:-}
+      BT_LICENSE_SMTP_PASSWORD: ${BT_LICENSE_SMTP_PASSWORD:-}
+      BT_LICENSE_SMTP_FROM: ${BT_LICENSE_SMTP_FROM:-no-reply@biotensor.invalid}
+    volumes:
+      - keys:/keys
+    ports:
+      - "127.0.0.1:${BT_LICENSE_HTTP_PORT:-8080}:8080"   # loopback only; a TLS proxy publishes it
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [internal]
+
+volumes:
+  pgdata:
+  keys:
+
+networks:
+  internal:

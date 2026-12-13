@@ -1,8 +1,146 @@
 ---
 import Layout from '../../../layouts/Layout.astro';
+import ProductAvailability from '../../../components/ProductAvailability.astro';
+import Text from '../../../components/LocalizedText.astro';
+import { common } from '../../../content/site';
+import '../../../styles/pages.css';
 ---
-<Layout title="Vision Forge" description="Prepare data, train, evaluate, and export Computer Vision models with Vision Forge.">
-  <section class="page-hero"><div class="container"><p class="eyebrow">Product / Vision Forge</p><h1><span data-i18n data-en="Build models" data-th="สร้างโมเดลที่">Build models</span><br /><span data-i18n data-en="that move forward" data-th="ส่งต่อได้จริง">that move forward</span></h1><p class="lead" data-i18n data-en="One workflow for teams turning image datasets into evaluated Computer Vision models ready for deployment." data-th="เวิร์กโฟลว์เดียวสำหรับทีมที่ต้องการเปลี่ยนชุดข้อมูลให้เป็นโมเดล Computer Vision ที่ประเมินผลและนำไปใช้งานต่อได้">One workflow for teams turning image datasets into evaluated Computer Vision models ready for deployment.</p></div></section>
-  <section class="section"><div class="container product-intro"><div><p class="eyebrow">The workflow</p><h2><span data-i18n data-en="Every step" data-th="ทุกขั้นตอน">Every step</span><br /><span data-i18n data-en="in one view" data-th="อยู่ในมุมมองเดียว">in one view</span></h2><p class="muted" data-i18n data-en="Vision Forge covers the core work of model creation, with results you can review before export." data-th="Vision Forge ครอบคลุมงานหลักของการสร้างโมเดล โดยออกแบบให้ผลลัพธ์แต่ละขั้นตรวจสอบได้ก่อนส่งออก">Vision Forge covers the core work of model creation, with results you can review before export.</p></div><div class="feature-list"><div class="feature"><strong data-i18n data-en="01 · Prepare data" data-th="01 · เตรียมข้อมูล">01 · Prepare data</strong><p data-i18n data-en="Import, organize, and build a workflow for your image data." data-th="นำเข้า จัดระเบียบ และสร้าง workflow สำหรับข้อมูลภาพของคุณ">Import, organize, and build a workflow for your image data.</p></div><div class="feature"><strong data-i18n data-en="02 · Train models" data-th="02 · ฝึกโมเดล">02 · Train models</strong><p data-i18n data-en="Choose a task type and train a model through the defined pipeline." data-th="เลือกประเภทงานและฝึกโมเดลตาม pipeline ที่กำหนด">Choose a task type and train a model through the defined pipeline.</p></div><div class="feature"><strong data-i18n data-en="03 · Evaluate results" data-th="03 · ประเมินผล">03 · Evaluate results</strong><p data-i18n data-en="Review quality and confidence before taking the model into use." data-th="ตรวจสอบคุณภาพและความมั่นใจก่อนนำไปใช้งาน">Review quality and confidence before taking the model into use.</p></div><div class="feature"><strong data-i18n data-en="04 · Export" data-th="04 · ส่งออก">04 · Export</strong><p data-i18n data-en="Create a Model Package with the metadata Runtime needs." data-th="สร้าง Model Package ที่มีข้อมูลที่ Runtime ต้องใช้ครบถ้วน">Create a Model Package with the metadata Runtime needs.</p></div></div></div></section>
-  <section class="section dark-section"><div class="container"><div class="section-heading"><p class="eyebrow">Supported tasks</p><h2><span data-i18n data-en="Choose the task" data-th="เลือกงานให้ตรงกับ">Choose the task</span><br /><span data-i18n data-en="that matches what you see" data-th="สิ่งที่ต้องการมองเห็น">that matches what you see</span></h2></div><div class="spec-grid"><article class="spec"><h3>Classification</h3><p data-i18n data-en="Classify images or objects into defined groups." data-th="จัดประเภทภาพหรือวัตถุเป็นกลุ่มที่กำหนด">Classify images or objects into defined groups.</p></article><article class="spec"><h3>Detection</h3><p data-i18n data-en="Find objects and locate them within an image." data-th="ค้นหาและระบุตำแหน่งวัตถุในภาพ">Find objects and locate them within an image.</p></article><article class="spec"><h3>Segmentation</h3><p data-i18n data-en="Separate an object's area or shape with detail." data-th="แยกพื้นที่หรือรูปร่างของวัตถุอย่างละเอียด">Separate an object's area or shape with detail.</p></article></div></div></section>
+
+<Layout
+  title="Vision Forge"
+  description="Vision Forge is a planned no-code desktop workspace to prepare data, train, evaluate, and export Computer Vision models. Coming soon."
+>
+  <section class="page-hero">
+    <div class="container">
+      <p class="eyebrow">Product / Vision Forge</p><h1>
+        <span data-i18n data-en="Build models" data-th="สร้างโมเดลที่"
+          >Build models</span
+        ><br /><span
+          data-i18n
+          data-en="that move forward"
+          data-th="ส่งต่อได้จริง">that move forward</span
+        >
+      </h1><p
+        class="lead"
+        data-i18n
+        data-en="One workflow for teams turning image datasets into evaluated Computer Vision models ready for deployment."
+        data-th="เวิร์กโฟลว์เดียวสำหรับทีมที่ต้องการเปลี่ยนชุดข้อมูลให้เป็นโมเดล Computer Vision ที่ประเมินผลและนำไปใช้งานต่อได้"
+      >
+        One workflow for teams turning image datasets into evaluated Computer
+        Vision models ready for deployment.
+      </p><ProductAvailability status="Coming Soon" /><p class="hero-note">
+        <Text text={common.planned} />
+      </p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="container product-intro">
+      <div>
+        <p class="eyebrow">The workflow</p><h2>
+          <span data-i18n data-en="Every step" data-th="ทุกขั้นตอน"
+            >Every step</span
+          ><br /><span
+            data-i18n
+            data-en="in one view"
+            data-th="อยู่ในมุมมองเดียว">in one view</span
+          >
+        </h2><p
+          class="muted"
+          data-i18n
+          data-en="Vision Forge covers the core work of model creation, with results you can review before export."
+          data-th="Vision Forge ครอบคลุมงานหลักของการสร้างโมเดล โดยออกแบบให้ผลลัพธ์แต่ละขั้นตรวจสอบได้ก่อนส่งออก"
+        >
+          Vision Forge covers the core work of model creation, with results you
+          can review before export.
+        </p>
+      </div><div class="feature-list">
+        <div class="feature">
+          <strong
+            data-i18n
+            data-en="01 · Prepare data"
+            data-th="01 · เตรียมข้อมูล">01 · Prepare data</strong
+          ><p
+            data-i18n
+            data-en="Import, organize, and build a workflow for your image data."
+            data-th="นำเข้า จัดระเบียบ และสร้าง workflow สำหรับข้อมูลภาพของคุณ"
+          >
+            Import, organize, and build a workflow for your image data.
+          </p>
+        </div><div class="feature">
+          <strong data-i18n data-en="02 · Train models" data-th="02 · ฝึกโมเดล"
+            >02 · Train models</strong
+          ><p
+            data-i18n
+            data-en="Choose a task type and train a model through the defined pipeline."
+            data-th="เลือกประเภทงานและฝึกโมเดลตาม pipeline ที่กำหนด"
+          >
+            Choose a task type and train a model through the defined pipeline.
+          </p>
+        </div><div class="feature">
+          <strong
+            data-i18n
+            data-en="03 · Evaluate results"
+            data-th="03 · ประเมินผล">03 · Evaluate results</strong
+          ><p
+            data-i18n
+            data-en="Review quality and confidence before taking the model into use."
+            data-th="ตรวจสอบคุณภาพและความมั่นใจก่อนนำไปใช้งาน"
+          >
+            Review quality and confidence before taking the model into use.
+          </p>
+        </div><div class="feature">
+          <strong data-i18n data-en="04 · Export" data-th="04 · ส่งออก"
+            >04 · Export</strong
+          ><p
+            data-i18n
+            data-en="Create a Model Package with the metadata Runtime needs."
+            data-th="สร้าง Model Package ที่มีข้อมูลที่ Runtime ต้องใช้ครบถ้วน"
+          >
+            Create a Model Package with the metadata Runtime needs.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="section dark-section">
+    <div class="container">
+      <div class="section-heading">
+        <p class="eyebrow">Supported tasks</p><h2>
+          <span data-i18n data-en="Choose the task" data-th="เลือกงานให้ตรงกับ"
+            >Choose the task</span
+          ><br /><span
+            data-i18n
+            data-en="that matches what you see"
+            data-th="สิ่งที่ต้องการมองเห็น">that matches what you see</span
+          >
+        </h2>
+      </div><div class="spec-grid">
+        <article class="spec">
+          <h3>Classification</h3><p
+            data-i18n
+            data-en="Classify images or objects into defined groups."
+            data-th="จัดประเภทภาพหรือวัตถุเป็นกลุ่มที่กำหนด"
+          >
+            Classify images or objects into defined groups.
+          </p>
+        </article><article class="spec">
+          <h3>Detection</h3><p
+            data-i18n
+            data-en="Find objects and locate them within an image."
+            data-th="ค้นหาและระบุตำแหน่งวัตถุในภาพ"
+          >
+            Find objects and locate them within an image.
+          </p>
+        </article><article class="spec">
+          <h3>Segmentation</h3><p
+            data-i18n
+            data-en="Separate an object's area or shape with detail."
+            data-th="แยกพื้นที่หรือรูปร่างของวัตถุอย่างละเอียด"
+          >
+            Separate an object's area or shape with detail.
+          </p>
+        </article>
+      </div>
+    </div>
+  </section>
 </Layout>

@@ -1,0 +1,228 @@
+---
+// BT-02.01.18 EULA for BIOTENSOR software (Vision Forge, Vision Runtime). Based on
+// 00-MASTER/COMMERCIAL_LICENSE_AGREEMENT.md. D-03/D-04/D-05 approved by the owner 2026-12-13
+// (02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md). Still open and NOT stated here: D-06 Lite model use,
+// D-07 air-gapped, warranty period, liability cap.
+// Numbers come from 02-LICENSE-MANAGER/server/src/bt_license_server/policy.py.
+import LegalPage from '../../../components/LegalPage.astro';
+import T from '../../../components/T.astro';
+import { legal } from '../../../data/site';
+
+type L = { en: string; th: string };
+type Block = { h: L; p?: L[]; li?: L[] };
+
+const email = legal.privacyEmail;
+const blocks: Block[] = [
+  {
+    h: { en: '1. Agreement', th: '1. ข้อตกลง' },
+    p: [
+      {
+        en: 'This End User License Agreement ("EULA") is between you (or the organization you install the software for) and BIOTENSOR (the provider named at the top of this page). It covers BIOTENSOR software, including Vision Forge and Vision Runtime, its updates and documentation ("the Software"). You accept it when you install, activate or use the Software. If you have a signed order form or commercial agreement with us, that document prevails where it differs from this EULA.',
+        th: 'ข้อตกลงอนุญาตให้ใช้สิทธิ์สำหรับผู้ใช้ปลายทาง ("EULA") นี้ทำขึ้นระหว่างคุณ (หรือองค์กรที่คุณติดตั้งซอฟต์แวร์ให้) กับ BIOTENSOR (ผู้ให้บริการที่ระบุด้านบนของหน้านี้) ครอบคลุมซอฟต์แวร์ BIOTENSOR รวมถึง Vision Forge และ Vision Runtime อัปเดต และเอกสารประกอบ ("ซอฟต์แวร์") คุณยอมรับข้อตกลงนี้เมื่อติดตั้ง เปิดใช้งาน หรือใช้ซอฟต์แวร์ หากมีใบสั่งซื้อหรือสัญญาเชิงพาณิชย์ที่ลงนามกับเรา เอกสารนั้นมีผลเหนือ EULA นี้ในส่วนที่ต่างกัน',
+      },
+    ],
+  },
+  {
+    h: { en: '2. License grant', th: '2. การให้สิทธิ์' },
+    p: [
+      {
+        en: 'We grant you a non-exclusive, non-transferable license to use the Software for your own internal business, within the edition, number of seats and term of your license. The Software is licensed, not sold. The features you can use depend on your edition (Lite, Professional or Enterprise) as shown in the Software and on your license.',
+        th: 'เราให้สิทธิ์แบบไม่ผูกขาดและโอนต่อไม่ได้แก่คุณ เพื่อใช้ซอฟต์แวร์ในกิจการภายในของคุณ ตามรุ่น จำนวน Seat และระยะเวลาของ License ซอฟต์แวร์เป็นการให้สิทธิ์ใช้งาน ไม่ใช่การขายกรรมสิทธิ์ ฟีเจอร์ที่ใช้ได้ขึ้นกับรุ่นของคุณ (Lite, Professional หรือ Enterprise) ตามที่แสดงในซอฟต์แวร์และใน License',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '3. Editions and term',
+      th: '3. รุ่นและระยะเวลา',
+    },
+    li: [
+      {
+        en: 'Vision Forge Lite: free trial for 7 days from first activation on a computer. One trial per organization and per computer.',
+        th: 'Vision Forge Lite: ทดลองใช้ฟรี 7 วันนับจากเปิดใช้งานบนเครื่องครั้งแรก ได้ 1 ครั้งต่อองค์กรและต่อเครื่อง',
+      },
+      {
+        en: 'Professional: annual license, renewed by a new order.',
+        th: 'Professional: License รายปี ต่ออายุด้วยการสั่งซื้อใหม่',
+      },
+      {
+        en: 'Enterprise: lifetime license for the versions delivered; updates and support as set in your agreement.',
+        th: 'Enterprise: License ตลอดอายุการใช้งานสำหรับเวอร์ชันที่ส่งมอบ อัปเดตและการสนับสนุนเป็นไปตามสัญญาของคุณ',
+      },
+      {
+        en: 'When a license or trial ends, the Software becomes read-only: you can still open your projects and the files you exported, but you cannot train or export new models until you have a valid license.',
+        th: 'เมื่อ License หรือสิทธิ์ทดลองสิ้นสุด ซอฟต์แวร์จะเป็นแบบอ่านอย่างเดียว: ยังเปิด Project และไฟล์ที่ส่งออกไว้ได้ แต่ฝึกหรือส่งออกโมเดลใหม่ไม่ได้จนกว่าจะมี License ที่ใช้ได้',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '4. Activation, devices and license checks',
+      th: '4. การเปิดใช้งาน อุปกรณ์ และการตรวจสอบสิทธิ์',
+    },
+    li: [
+      {
+        en: 'The first activation needs an internet connection. After that the Software works offline.',
+        th: 'การเปิดใช้งานครั้งแรกต้องเชื่อมต่ออินเทอร์เน็ต หลังจากนั้นซอฟต์แวร์ทำงานออฟไลน์ได้',
+      },
+      {
+        en: 'The Software checks the license online every 30 days. If it cannot connect, it keeps working for a further 14-day grace period (up to 44 days offline in total) before it asks you to connect.',
+        th: 'ซอฟต์แวร์ตรวจสอบสิทธิ์ออนไลน์ทุก 30 วัน หากเชื่อมต่อไม่ได้ จะยังทำงานต่อได้อีก 14 วันในช่วงผ่อนผัน (ออฟไลน์ได้รวมสูงสุด 44 วัน) ก่อนขอให้เชื่อมต่อ',
+      },
+      {
+        en: 'Each seat may be active on one computer at a time. You may move a seat to another computer yourself up to 3 times in any 365 days. After that, contact support to reset it; a reset by support does not count toward the limit.',
+        th: '1 Seat ใช้งานได้บน 1 เครื่องในเวลาเดียวกัน ย้าย Seat ไปเครื่องอื่นด้วยตนเองได้ 3 ครั้งในรอบ 365 วัน เกินจากนั้นให้ติดต่อฝ่ายสนับสนุนเพื่อ Reset โดยการ Reset จากฝ่ายสนับสนุนไม่นับรวมในจำนวนนี้',
+      },
+      {
+        en: 'For activation and checks the Software sends only: license details, a device identifier derived from hardware information, a device key, operating system, Software version and time. It never sends your data or models. See the Privacy Policy.',
+        th: 'การเปิดใช้งานและการตรวจสอบสิทธิ์ส่งเฉพาะ: ข้อมูล License รหัสระบุเครื่องที่สร้างจากข้อมูลฮาร์ดแวร์ กุญแจของเครื่อง ระบบปฏิบัติการ เวอร์ชันซอฟต์แวร์ และเวลา ไม่ส่งข้อมูลหรือโมเดลของคุณ ดูนโยบายความเป็นส่วนตัว',
+      },
+    ],
+  },
+  {
+    h: { en: '5. Restrictions', th: '5. ข้อห้าม' },
+    p: [{ en: 'You must not:', th: 'คุณต้องไม่:' }],
+    li: [
+      {
+        en: 'reverse engineer, decompile or modify the Software, except where the law allows it despite this restriction;',
+        th: 'ทำวิศวกรรมย้อนกลับ แยกส่วน หรือดัดแปลงซอฟต์แวร์ เว้นแต่กฎหมายอนุญาตแม้มีข้อห้ามนี้',
+      },
+      {
+        en: 'bypass, disable or tamper with license checks, including turning back a computer’s clock;',
+        th: 'หลีกเลี่ยง ปิด หรือแก้ไขกลไกตรวจสอบสิทธิ์ รวมถึงการย้อนเวลาของเครื่อง',
+      },
+      {
+        en: 'use more seats or a higher edition than you are licensed for;',
+        th: 'ใช้งานเกินจำนวน Seat หรือสูงกว่ารุ่นที่ได้รับสิทธิ์',
+      },
+      {
+        en: 'rent, resell, sublicense or offer the Software as a service to others without our written agreement.',
+        th: 'ให้เช่า ขายต่อ ให้สิทธิ์ช่วง หรือให้บริการซอฟต์แวร์แก่ผู้อื่นในรูปแบบบริการ โดยไม่มีข้อตกลงเป็นหนังสือกับเรา',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '6. Your data and your models',
+      th: '6. ข้อมูลและโมเดลของคุณ',
+    },
+    li: [
+      {
+        en: 'The Software processes your datasets and images on your own computers and does not upload them to the cloud automatically.',
+        th: 'ซอฟต์แวร์ประมวลผล Dataset และภาพของคุณในเครื่องของคุณ และไม่อัปโหลดขึ้น Cloud โดยอัตโนมัติ',
+      },
+      {
+        en: 'You own your data. We get no rights in it.',
+        th: 'คุณเป็นเจ้าของข้อมูลของคุณ เราไม่ได้รับสิทธิ์ใดในข้อมูลนั้น',
+      },
+      {
+        en: 'You own the models you train with the Software, subject to the licenses of any pretrained models or third-party components they are built on (section 7). Conditions for models made with the Lite edition are shown in the Software.',
+        th: 'คุณเป็นเจ้าของโมเดลที่ฝึกด้วยซอฟต์แวร์ ภายใต้เงื่อนไขของโมเดลตั้งต้นหรือส่วนประกอบของบุคคลที่สามที่ใช้สร้าง (ข้อ 7) เงื่อนไขของโมเดลที่สร้างด้วยรุ่น Lite แสดงไว้ในซอฟต์แวร์',
+      },
+      {
+        en: 'Usage statistics (telemetry) are off unless you turn them on, and never include images or datasets.',
+        th: 'การส่งสถิติการใช้งาน (telemetry) ปิดไว้จนกว่าคุณจะเปิดเอง และไม่รวมภาพหรือ Dataset',
+      },
+      {
+        en: 'You are responsible for having the right to use the data you put into the Software.',
+        th: 'คุณรับผิดชอบการมีสิทธิ์โดยชอบในข้อมูลที่นำเข้าซอฟต์แวร์',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '7. Third-party components',
+      th: '7. ส่วนประกอบของบุคคลที่สาม',
+    },
+    p: [
+      {
+        en: 'The Software includes open-source components, AI frameworks and pretrained models of third parties under their own licenses. Their notices are delivered with the Software, and those licenses apply to those components.',
+        th: 'ซอฟต์แวร์มีส่วนประกอบโอเพนซอร์ส AI Framework และ Pretrained Model ของบุคคลที่สามภายใต้สัญญาอนุญาตของแต่ละราย ประกาศของส่วนประกอบเหล่านั้นส่งมอบพร้อมซอฟต์แวร์ และสัญญาอนุญาตนั้นใช้กับส่วนประกอบดังกล่าว',
+      },
+    ],
+  },
+  {
+    h: { en: '8. Updates', th: '8. อัปเดต' },
+    p: [
+      {
+        en: 'Updates are digitally signed and delivered through BIOTENSOR channels. Your license decides which updates you receive. Updates keep your existing projects.',
+        th: 'อัปเดตลงลายเซ็นดิจิทัลและส่งผ่านช่องทางของ BIOTENSOR License ของคุณเป็นตัวกำหนดว่าได้รับอัปเดตใด อัปเดตรักษา Project เดิมของคุณไว้',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '9. AI results and warranty',
+      th: '9. ผลลัพธ์ของ AI และการรับประกัน',
+    },
+    li: [
+      {
+        en: 'How accurate a model is depends on your data, labels and settings. We do not guarantee the accuracy or results of any model unless a signed project agreement says so.',
+        th: 'ความแม่นยำของโมเดลขึ้นกับข้อมูล การ Annotate และการตั้งค่าของคุณ เราไม่รับประกันความแม่นยำหรือผลลัพธ์ของโมเดลใด เว้นแต่ระบุในสัญญาโครงการที่ลงนาม',
+      },
+      {
+        en: 'Check model results before using them for decisions that affect safety, health or property.',
+        th: 'ตรวจสอบผลของโมเดลก่อนใช้ตัดสินใจที่มีผลต่อความปลอดภัย สุขภาพ หรือทรัพย์สิน',
+      },
+      {
+        en: 'Except for any warranty in your commercial agreement, the Software is provided "as is". Keep your own backups.',
+        th: 'นอกจากการรับประกันที่ระบุในสัญญาเชิงพาณิชย์ของคุณ ซอฟต์แวร์ให้ไว้ "ตามสภาพ" โปรดสำรองข้อมูลของคุณเอง',
+      },
+    ],
+  },
+  {
+    h: { en: '10. Liability', th: '10. ความรับผิด' },
+    p: [
+      {
+        en: 'To the extent Thai law allows, we are not liable for indirect loss, lost profit or lost data. For the free Lite edition we have no further liability. For paid licenses, our total liability is limited as set in your commercial agreement. Nothing limits liability for intentional acts, gross negligence or anything else the law does not allow to be limited.',
+        th: 'เท่าที่กฎหมายไทยอนุญาต เราไม่รับผิดในความเสียหายทางอ้อม การสูญเสียกำไร หรือข้อมูลสูญหาย สำหรับรุ่น Lite ที่ไม่มีค่าใช้จ่าย เราไม่มีความรับผิดเพิ่มเติม สำหรับ License แบบชำระเงิน ความรับผิดรวมเป็นไปตามที่กำหนดในสัญญาเชิงพาณิชย์ ข้อตกลงนี้ไม่จำกัดความรับผิดจากการกระทำโดยจงใจ ประมาทเลินเล่ออย่างร้ายแรง หรือเรื่องที่กฎหมายไม่อนุญาตให้จำกัด',
+      },
+    ],
+  },
+  {
+    h: { en: '11. Ending the license', th: '11. การสิ้นสุดสิทธิ์' },
+    p: [
+      {
+        en: 'Your license ends when its term ends or if you materially break this EULA and do not fix it within 30 days of our notice. We may suspend a license at once if license checks are bypassed or tampered with. Models you exported before the license ended remain yours under section 6.',
+        th: 'สิทธิ์สิ้นสุดเมื่อครบระยะเวลา หรือเมื่อคุณผิดข้อตกลงนี้ในสาระสำคัญและไม่แก้ไขภายใน 30 วันหลังได้รับแจ้ง เราอาจระงับ License ทันทีหากมีการหลีกเลี่ยงหรือแก้ไขกลไกตรวจสอบสิทธิ์ โมเดลที่ส่งออกก่อนสิทธิ์สิ้นสุดยังเป็นของคุณตามข้อ 6',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '12. Law, language and contact',
+      th: '12. กฎหมาย ภาษา และการติดต่อ',
+    },
+    p: [
+      {
+        en: `This EULA is governed by the laws of Thailand and disputes go to the Thai courts. If the Thai and English versions differ, the Thai version prevails. Contact: ${email}.`,
+        th: `EULA นี้อยู่ภายใต้กฎหมายไทย และข้อพิพาทอยู่ในเขตอำนาจของศาลไทย หากฉบับภาษาไทยและภาษาอังกฤษต่างกัน ให้ถือฉบับภาษาไทยเป็นหลัก ติดต่อ: ${email}`,
+      },
+    ],
+  },
+];
+---
+
+<LegalPage
+  title="End User License Agreement (EULA)"
+  titleTh="ข้อตกลงอนุญาตให้ใช้สิทธิ์สำหรับผู้ใช้ปลายทาง (EULA)"
+  description="License terms for BIOTENSOR software: Vision Forge and Vision Runtime."
+>
+  {
+    blocks.map((b) => (
+      <>
+        <T as="h2" en={b.h.en} th={b.h.th} />
+        {b.p?.slice(0, b.li ? 1 : undefined).map((x) => (
+          <T as="p" en={x.en} th={x.th} />
+        ))}
+        {b.li && (
+          <ul>
+            {b.li.map((x) => (
+              <T as="li" en={x.en} th={x.th} />
+            ))}
+          </ul>
+        )}
+      </>
+    ))
+  }
+</LegalPage>

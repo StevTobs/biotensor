@@ -1,0 +1,201 @@
+@import './tokens.css';
+.corporate-home {
+  color-scheme: light;
+}
+.corporate-home h2 {
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  max-width: 650px;
+}
+.corporate-home .eyebrow {
+  color: var(--bt-color-blue-700);
+}
+.corporate-home .dark-section .eyebrow,
+.corporate-home .hero .eyebrow {
+  color: var(--bt-accent);
+}
+.corporate-home .muted,
+.corporate-home .card p {
+  color: var(--bt-color-steel-600);
+}
+.corporate-home .dark-section .muted {
+  color: var(--bt-color-steel-400);
+}
+.home-hero::after {
+  display: none;
+}
+.home-hero .hero-grid {
+  grid-template-columns: 1fr 1.12fr;
+  gap: var(--bt-space-12);
+}
+.home-hero h1 {
+  font-size: clamp(2rem, 3.5vw, 3rem);
+  line-height: 1.25;
+}
+.home-hero figure {
+  margin: 0;
+}
+.home-hero .inspection-card {
+  box-shadow: none;
+  border-radius: var(--bt-radius-lg);
+}
+.control-message {
+  font-size: 1rem;
+  color: var(--bt-color-soft-100);
+  margin-top: var(--bt-space-6);
+}
+.capability-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bt-space-10) var(--bt-space-8);
+}
+.capability {
+  border-top: 1px solid var(--bt-color-mist-300);
+  padding-top: var(--bt-space-6);
+}
+.capability h3 {
+  font-size: 1.1rem;
+}
+.capability p {
+  margin-bottom: 0;
+}
+.product-card {
+  border-radius: var(--bt-radius-lg);
+  box-shadow: none;
+}
+.product-card:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: var(--bt-color-mist-300);
+}
+.product-card h3 {
+  color: var(--bt-color-ink-950);
+}
+.product-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-4);
+  color: var(--bt-color-steel-600);
+  font-size: 0.8rem;
+  margin-bottom: var(--bt-space-6);
+}
+.product-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--bt-color-mist-300);
+  border-radius: var(--bt-radius-md);
+  color: var(--bt-color-blue-700);
+}
+.availability {
+  font-size: 0.8rem;
+  color: var(--bt-color-steel-600);
+  margin-top: auto;
+  margin-bottom: var(--bt-space-4);
+}
+.product-card .card-link {
+  margin-top: 0;
+  color: var(--bt-color-ink-950);
+  align-self: flex-start;
+}
+.product-card .card-link span {
+  color: inherit;
+}
+.ecosystem-flow {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--bt-space-6);
+}
+.flow-group {
+  min-width: 0;
+  border: 1px solid var(--bt-color-mist-300);
+  border-radius: var(--bt-radius-lg);
+  padding: var(--bt-space-6);
+}
+.flow-group h3 {
+  font-size: 1rem;
+  margin-bottom: var(--bt-space-6);
+}
+.flow-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flow-steps li {
+  display: flex;
+  gap: var(--bt-space-6);
+  align-items: center;
+}
+.flow-steps li:not(:last-child)::after {
+  content: '→';
+  color: var(--bt-color-steel-600);
+}
+.principles-section {
+  background: var(--bt-color-mist-200);
+}
+.industry-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.industry-list li {
+  display: flex;
+  gap: var(--bt-space-8);
+  padding: var(--bt-space-5) 0;
+  border-top: 1px solid var(--bt-color-mist-300);
+  font-weight: 500;
+}
+.industry-index {
+  color: var(--bt-color-steel-600);
+  font-size: 0.85rem;
+  padding-top: 3px;
+}
+.contact-status {
+  max-width: 690px;
+  color: var(--bt-color-steel-400);
+  border-left: 2px solid var(--bt-accent);
+  padding-left: var(--bt-space-5);
+  margin: var(--bt-space-8) 0 0;
+}
+@media (max-width: 900px) {
+  .capability-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ecosystem-flow {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .home-hero .hero-grid,
+  .capability-grid {
+    grid-template-columns: 1fr;
+  }
+  .home-hero .hero-grid {
+    gap: var(--bt-space-10);
+  }
+  .corporate-home .section {
+    padding-block: var(--bt-space-12);
+  }
+  .home-hero .eyebrow {
+    font-size: 0.72rem;
+  }
+  .flow-group {
+    padding: var(--bt-space-5);
+  }
+  .flow-steps,
+  .flow-steps li {
+    gap: var(--bt-space-3);
+  }
+}
+@media (max-width: 400px) {
+  .flow-group {
+    padding: var(--bt-space-4);
+  }
+  .flow-steps,
+  .flow-steps li {
+    gap: var(--bt-space-2);
+  }
+}

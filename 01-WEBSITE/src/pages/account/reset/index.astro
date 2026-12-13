@@ -1,0 +1,139 @@
+---
+// Set a new password (BT-03.01.50): /account/reset/?token=...
+// The token is removed from the address bar at once; no-referrer keeps it out of Referer headers.
+import Layout from '../../../layouts/Layout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import T from '../../../components/T.astro';
+import '../../../styles/pages.css';
+import '../../../styles/account.css';
+---
+
+<Layout
+  title="Set a new password"
+  description="Set a new password for your BIOTENSOR account."
+  noindex
+  noReferrer
+>
+  <PageHero
+    eyebrow="Account"
+    title={{ en: 'Set a new password', th: 'ตั้งรหัสผ่านใหม่' }}
+    lead={{
+      en: 'After the change, you will be signed out everywhere and can sign in with the new password.',
+      th: 'เมื่อเปลี่ยนแล้ว ระบบจะออกจากระบบทุกอุปกรณ์ และให้เข้าสู่ระบบใหม่ด้วยรหัสผ่านใหม่',
+    }}
+  />
+  <section class="section">
+    <div class="container">
+      <div class="account-panel">
+        <div class="message" id="reset-message" hidden aria-live="polite"></div>
+        <form id="reset-form" class="form" novalidate>
+          <div class="field">
+            <label for="reset-password"
+              ><T en="New password" th="รหัสผ่านใหม่" /></label
+            >
+            <input
+              id="reset-password"
+              name="password"
+              type="password"
+              autocomplete="new-password"
+              minlength="10"
+              maxlength="256"
+              required
+              aria-describedby="reset-password-hint"
+            />
+            <p class="hint" id="reset-password-hint">
+              <T en="At least 10 characters." th="อย่างน้อย 10 ตัวอักษร" />
+            </p>
+          </div>
+          <div class="field">
+            <label for="reset-password2"
+              ><T en="Confirm new password" th="ยืนยันรหัสผ่านใหม่" /></label
+            >
+            <input
+              id="reset-password2"
+              name="password2"
+              type="password"
+              autocomplete="new-password"
+              minlength="10"
+              maxlength="256"
+              required
+            />
+          </div>
+          <button class="button button-primary" type="submit"
+            ><T en="Change password" th="เปลี่ยนรหัสผ่าน" /></button
+          >
+        </form>
+        <div class="message-actions" id="reset-actions"></div>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import {
+    api,
+    el,
+    errorText,
+    showMessage,
+    takeTokenFromUrl,
+    whileBusy,
+  } from '../../../scripts/license-api';
+
+  const token = takeTokenFromUrl();
+  const form = document.querySelector<HTMLFormElement>('#reset-form')!;
+  const message = document.querySelector('#reset-message');
+  const actions = document.querySelector('#reset-actions')!;
+  const password2 = form.querySelector<HTMLInputElement>('#reset-password2')!;
+
+  function linkIsDead(text: { en: string; th: string }) {
+    form.hidden = true;
+    showMessage(message, text, 'error');
+    const again = el(
+      'a',
+      { en: 'Send a new link', th: 'ส่งลิงก์ใหม่' },
+      'button button-primary',
+    );
+    again.href = '/account/forgot/';
+    actions.replaceChildren(again);
+  }
+
+  if (!token) {
+    linkIsDead({
+      en: 'This link is not valid. Please use the latest link from your email.',
+      th: 'ลิงก์ไม่ถูกต้อง โปรดใช้ลิงก์ล่าสุดจากอีเมล',
+    });
+  }
+
+  password2.addEventListener('input', () => password2.setCustomValidity(''));
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const password = String(new FormData(form).get('password') ?? '');
+    password2.setCustomValidity(
+      password2.value && password2.value !== password
+        ? document.documentElement.lang === 'th'
+          ? 'รหัสผ่านไม่ตรงกัน'
+          : 'Passwords do not match.'
+        : '',
+    );
+    if (!form.reportValidity() || !token) return;
+    whileBusy(form, async () => {
+      showMessage(message, null);
+      const result = await api('/accounts/password-reset/confirm', {
+        method: 'POST',
+        body: { token, new_password: password },
+      });
+      if (result.ok) {
+        location.replace('/account/login/?reset=1');
+        return;
+      }
+      if (['BT-LIC-0401', 'BT-LIC-0402', 'BT-LIC-0403'].includes(result.code)) {
+        linkIsDead(errorText(result, 'reset'));
+        return;
+      }
+      // Validation, rate limit, network or service down: keep the form so the user can try again.
+      showMessage(message, errorText(result, 'reset'), 'error');
+      return result;
+    }).catch(() => undefined);
+  });
+</script>

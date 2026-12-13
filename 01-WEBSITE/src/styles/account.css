@@ -1,0 +1,271 @@
+/* Account pages and Download Center client area (BT-02.01.11–13, BT-02.01.21). */
+
+.account-panel {
+  max-width: 34rem;
+  padding: var(--bt-space-8);
+  border: 1px solid var(--bt-color-mist-300);
+  border-radius: var(--bt-radius-lg);
+  background: #fff;
+}
+.account-panel.wide {
+  max-width: none;
+}
+main .section .account-panel h2 {
+  margin: 0 0 var(--bt-space-2);
+  font-size: 1.3rem;
+}
+.account-panel > .message:first-child {
+  margin-top: 0;
+}
+.account-panel > p:first-of-type {
+  margin-top: 0;
+}
+
+.form {
+  display: grid;
+  gap: var(--bt-space-5);
+  margin-top: var(--bt-space-6);
+}
+.field {
+  display: grid;
+  gap: var(--bt-space-2);
+}
+.field label,
+.check label {
+  font-weight: 600;
+  color: var(--bt-color-ink-900);
+}
+.field .hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--bt-color-steel-600);
+}
+.field input {
+  width: 100%;
+  min-height: 2.9rem;
+  padding: var(--bt-space-2) var(--bt-space-3);
+  border: 1px solid var(--bt-color-steel-400);
+  border-radius: var(--bt-radius-md);
+  background: #fff;
+  color: var(--bt-color-ink-900);
+  font: inherit;
+}
+.field input:focus-visible {
+  outline: 3px solid var(--bt-color-blue-500);
+  outline-offset: 1px;
+  border-color: var(--bt-color-blue-700);
+}
+.field input:disabled {
+  background: var(--bt-color-soft-100);
+}
+.check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--bt-space-3);
+  align-items: start;
+}
+.check input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.2rem;
+}
+.check label {
+  font-weight: 400;
+  color: var(--bt-color-slate-700);
+}
+.form .button,
+.account-actions .button {
+  justify-self: start;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.form .button-outline,
+.account-actions .button-outline {
+  border: 1px solid var(--bt-color-ink-900);
+  background: transparent;
+  color: var(--bt-color-ink-900);
+}
+.button:disabled,
+.button[aria-busy='true'] {
+  opacity: 0.6;
+  cursor: progress;
+  transform: none;
+}
+.form-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-2) var(--bt-space-5);
+  margin: var(--bt-space-6) 0 0;
+  font-size: 0.95rem;
+}
+.form-links a,
+.message a {
+  color: var(--bt-color-blue-700);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.message {
+  margin-top: var(--bt-space-5);
+  padding: var(--bt-space-3) var(--bt-space-4);
+  border: 1px solid var(--bt-color-mist-300);
+  border-left: 3px solid var(--bt-color-blue-700);
+  border-radius: var(--bt-radius-md);
+  background: var(--bt-color-soft-100);
+  color: var(--bt-color-slate-700);
+}
+.message[hidden] {
+  display: none;
+}
+.message p {
+  margin: 0;
+}
+.message[data-tone='success'] {
+  border-left-color: var(--bt-color-mint-700);
+}
+.message[data-tone='error'] {
+  border-left-color: var(--bt-color-red-700);
+  background: #fff5f6;
+}
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-3);
+  margin-top: var(--bt-space-4);
+}
+
+.account-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--bt-space-6);
+  align-items: start;
+}
+.account-grid > * {
+  max-width: none;
+}
+.account-facts {
+  display: grid;
+  gap: var(--bt-space-3);
+  margin: var(--bt-space-4) 0 0;
+}
+.account-facts dt {
+  font-size: 0.85rem;
+  color: var(--bt-color-steel-600);
+}
+.account-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--bt-color-ink-900);
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-3);
+  margin-top: var(--bt-space-6);
+}
+
+.license-list,
+.release-list,
+.activation-list {
+  display: grid;
+  gap: var(--bt-space-4);
+  margin: var(--bt-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.license-item,
+.release-item,
+.activation-item {
+  padding: var(--bt-space-4) var(--bt-space-5);
+  border: 1px solid var(--bt-color-mist-300);
+  border-radius: var(--bt-radius-md);
+}
+.license-item h3,
+.release-item h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.license-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-2) var(--bt-space-4);
+  align-items: center;
+  justify-content: space-between;
+}
+.license-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-1) var(--bt-space-5);
+  margin: var(--bt-space-2) 0 0;
+  font-size: 0.92rem;
+  color: var(--bt-color-steel-600);
+}
+.license-note {
+  margin: var(--bt-space-3) 0 0;
+  font-size: 0.92rem;
+}
+.license-note a {
+  color: var(--bt-color-blue-700);
+  text-decoration: underline;
+}
+.license-status {
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.license-status[data-status='active'] {
+  color: var(--bt-color-mint-700);
+}
+.license-status[data-status='expired'],
+.license-status[data-status='suspended'],
+.license-status[data-status='revoked'] {
+  color: var(--bt-color-red-700);
+}
+.license-status[data-status='pending'],
+.license-status[data-status='not_started'] {
+  color: var(--bt-color-amber-800);
+}
+.empty-state {
+  margin: var(--bt-space-4) 0 0;
+  color: var(--bt-color-steel-600);
+}
+.account-section + .account-section {
+  margin-top: var(--bt-space-8);
+}
+
+@media (max-width: 860px) {
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .account-panel {
+    padding: var(--bt-space-5);
+  }
+}
+
+/* Several blocks here set display; keep the hidden attribute authoritative. */
+[hidden] {
+  display: none !important;
+}
+
+/* Required fields: a red asterisk after the label (the input's `required` is what screen readers announce) */
+.field:has(input:required) > label::after,
+.check:has(input:required) > label::after {
+  content: ' *';
+  color: var(--bt-color-red-700);
+  font-weight: 700;
+}
+.form-required-note {
+  margin: 0 0 var(--bt-space-3);
+  color: var(--bt-color-steel-600);
+  font-size: 0.86rem;
+}
+.form-required-note .req {
+  color: var(--bt-color-red-700);
+  font-weight: 700;
+}

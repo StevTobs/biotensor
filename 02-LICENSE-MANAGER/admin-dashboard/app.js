@@ -1,0 +1,430 @@
+/* BIOTENSOR License Admin (BT-03.01.37–47).
+ * No framework, no build step, no inline script (CSP script-src 'self').
+ * All server data is written with textContent (never as HTML), so customer-supplied names cannot run script.
+ * The session is an HttpOnly cookie; the CSRF token is kept in sessionStorage and sent on every change.
+ */
+"use strict";
+
+const API = "/v1/admin";
+const state = { csrf: sessionStorage.getItem("bt_csrf") || "", roles: [], pages: {} };
+
+// ------------------------------------------------------------------ helpers
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "dataset") Object.assign(node.dataset, v);
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+const $ = (sel) => document.querySelector(sel);
+const fmtDate = (s) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" }) : "—");
+const can = (...roles) => roles.some((r) => state.roles.includes(r));
+
+const STATUS_BADGE = { active: "success", not_started: "info", expired: "warning", suspended: "warning",
+  revoked: "danger", ended: "neutral" };
+function badge(status) {
+  return el("span", { class: `bt-badge bt-badge--${STATUS_BADGE[status] || "neutral"}` }, status);
+}
+
+class ApiError extends Error {
+  constructor(status, body) {
+    super((body && (body.detail || body.title)) || `HTTP ${status}`);
+    this.status = status;
+    this.code = body && body.code;
+  }
+}
+
+async function api(method, path, body, extraHeaders = {}) {
+  const headers = { Accept: "application/json", ...extraHeaders };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["X-CSRF-Token"] = state.csrf;
+  const res = await fetch(API + path, { method, headers, credentials: "same-origin",
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  if (res.status === 401 && path !== "/session") { showLogin("หมดเวลาเข้าใช้งาน กรุณาเข้าสู่ระบบอีกครั้ง"); throw new ApiError(401, null); }
+  if (res.status === 204) return null;
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
+function flash(message, kind = "success") {
+  const box = $("#flash");
+  box.replaceChildren(el("div", { class: `bt-alert bt-alert--${kind}` }, message));
+  setTimeout(() => { if (box.firstChild && box.firstChild.textContent === message) box.replaceChildren(); }, 6000);
+}
+
+function table(columns, rows, onRowClick) {
+  if (!rows.length) return el("div", { class: "bt-empty" }, "ไม่พบข้อมูล");
+  const head = el("tr", {}, columns.map((c) => el("th", { scope: "col" }, c.label)));
+  const body = rows.map((row) => el("tr", { dataset: onRowClick ? { clickable: "1" } : {},
+    tabindex: onRowClick ? "0" : null,
+    onclick: onRowClick ? () => onRowClick(row) : null,
+    onkeydown: onRowClick ? (e) => { if (e.key === "Enter") onRowClick(row); } : null },
+  columns.map((c) => el("td", { class: c.num ? "bt-num" : null }, c.render ? c.render(row) : row[c.key] ?? "—"))));
+  return el("div", { class: "table-wrap" }, el("table", { class: "bt-table" }, el("thead", {}, head), el("tbody", {}, body)));
+}
+
+function pager(name, total, reload) {
+  const p = state.pages[name] || { offset: 0, limit: 50 };
+  const prev = el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button", disabled: p.offset === 0,
+    onclick: () => { p.offset = Math.max(0, p.offset - p.limit); reload(); } }, "ก่อนหน้า");
+  const next = el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button",
+    disabled: p.offset + p.limit >= total, onclick: () => { p.offset += p.limit; reload(); } }, "ถัดไป");
+  const from = total ? p.offset + 1 : 0;
+  return el("div", { class: "pager" }, prev, el("span", { class: "bt-caption" },
+    `${from}–${Math.min(total, p.offset + p.limit)} จาก ${total}`), next);
+}
+
+function formParams(form, name) {
+  const p = state.pages[name] || (state.pages[name] = { offset: 0, limit: 50 });
+  const params = new URLSearchParams();
+  for (const [k, v] of new FormData(form)) if (String(v).trim()) params.set(k, String(v).trim());
+  params.set("limit", p.limit);
+  params.set("offset", p.offset);
+  return params;
+}
+
+/* Modal form. fields: [{name, label, type, value, required, options}] -> resolves with values or null. */
+function ask(title, fields, okLabel = "ยืนยัน", danger = false) {
+  const dlg = $("#dialog");
+  $("#dialog-title").textContent = title;
+  $("#dialog-error").textContent = "";
+  const ok = $("#dialog-ok");
+  ok.textContent = okLabel;
+  ok.className = `bt-btn ${danger ? "bt-btn--danger" : "bt-btn--primary"}`;
+  $("#dialog-body").replaceChildren(...fields.map((f) => {
+    const id = `dlg-${f.name}`;
+    const input = f.options
+      ? el("select", { class: "bt-input", id, name: f.name }, f.options.map((o) => el("option", { value: o, selected: o === f.value }, o)))
+      : f.type === "textarea"
+        ? el("textarea", { class: "bt-input", id, name: f.name, required: f.required, maxlength: f.maxlength || 500 })
+        : el("input", { class: "bt-input", id, name: f.name, type: f.type || "text", value: f.value ?? "",
+          required: f.required, min: f.min, max: f.max, maxlength: f.maxlength });
+    return el("div", { class: "bt-field" }, el("label", { class: "bt-label", for: id }, f.label), input,
+      f.help ? el("p", { class: "bt-help" }, f.help) : null);
+  }));
+  return new Promise((resolve) => {
+    dlg.addEventListener("close", function onClose() {
+      dlg.removeEventListener("close", onClose);
+      if (dlg.returnValue !== "ok") return resolve(null);
+      const values = {};
+      for (const f of fields) values[f.name] = $(`#dlg-${f.name}`).value.trim();
+      resolve(values);
+    });
+    dlg.showModal();
+  });
+}
+
+async function run(action, successMessage) {
+  try {
+    const result = await action();
+    if (successMessage) flash(successMessage);
+    return result;
+  } catch (e) {
+    if (e.status !== 401) flash(`${e.code ? e.code + ": " : ""}${e.message}`, "danger");
+    return undefined;
+  }
+}
+
+// ------------------------------------------------------------------ session
+
+function showLogin(message = "") {
+  sessionStorage.removeItem("bt_csrf");
+  state.csrf = "";
+  $("#app-view").hidden = true;
+  $("#login-view").hidden = false;
+  $("#login-error").textContent = message;
+}
+
+function showApp(me) {
+  state.roles = me.roles;
+  $("#who").textContent = `${me.email} · ${me.roles.join(", ")}`;
+  document.querySelectorAll("[data-roles]").forEach((n) => { n.hidden = !can(...n.dataset.roles.split(" ")); });
+  $("#login-view").hidden = true;
+  $("#app-view").hidden = false;
+  show("overview");
+}
+
+$("#login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const res = await api("POST", "/session", { email: f.get("email"), password: f.get("password"), totp: f.get("totp") });
+    state.csrf = res.csrf_token;
+    sessionStorage.setItem("bt_csrf", res.csrf_token);
+    e.target.reset();
+    showApp(res);
+  } catch (err) {
+    $("#login-error").textContent = err.status === 429 ? "ลองหลายครั้งเกินไป กรุณารอสักครู่" : "อีเมล รหัสผ่าน หรือรหัส 6 หลักไม่ถูกต้อง";
+  }
+});
+
+$("#logout").addEventListener("click", async () => {
+  await run(() => api("DELETE", "/session"));
+  showLogin();
+});
+
+// ------------------------------------------------------------------ navigation
+
+const loaders = {};
+function show(view) {
+  document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+  document.querySelectorAll("[data-section]").forEach((s) => { s.hidden = s.dataset.section !== view; });
+  if (loaders[view]) loaders[view]();
+}
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+document.querySelectorAll("form[data-search]").forEach((form) => form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  (state.pages[form.dataset.search] || (state.pages[form.dataset.search] = { limit: 50 })).offset = 0;
+  loaders[form.dataset.search]();
+}));
+
+// ------------------------------------------------------------------ overview
+
+loaders.overview = async () => {
+  const s = await run(() => api("GET", "/stats"));
+  if (!s) return;
+  const rate = s.trial_conversion_rate === null ? "—" : `${(s.trial_conversion_rate * 100).toFixed(1)}%`;
+  const cards = [
+    ["ลูกค้า (องค์กร)", s.customers], ["ผู้ใช้", s.users], ["Trial ทั้งหมด", s.trials_total],
+    ["Trial ที่ใช้งานอยู่", s.trials_active], ["Trial → ซื้อ", `${s.trial_conversions} (${rate})`],
+    ["License หมดอายุใน 30 วัน", s.expiring_30d], ["เครื่องที่ Activate อยู่", s.active_activations],
+    ["ดาวน์โหลด 30 วัน", s.downloads_30d],
+    ...Object.entries(s.licenses_by_status).map(([k, v]) => [`License: ${k}`, v]),
+  ];
+  $("#stats").replaceChildren(...cards.map(([label, value]) => el("div", { class: "bt-card stat" },
+    el("div", { class: "bt-caption" }, label), el("div", { class: "stat__value" }, value))));
+};
+
+// ------------------------------------------------------------------ customers
+
+loaders.customers = async () => {
+  const form = document.querySelector('form[data-search="customers"]');
+  const data = await run(() => api("GET", `/customers?${formParams(form, "customers")}`));
+  if (!data) return;
+  $("#customers-table").replaceChildren(table([
+    { label: "องค์กร", key: "name" },
+    { label: "สมาชิก", render: (r) => r.members.map((m) => `${m.email}${m.phone ? " · " + m.phone : ""}${m.line_id ? " · LINE " + m.line_id : ""} (${m.role}${m.verified ? "" : ", ยังไม่ยืนยัน"})`).join(", ") },
+    { label: "License", key: "licenses", num: true },
+    { label: "สมัครเมื่อ", render: (r) => fmtDate(r.created_at) },
+    { label: "", render: (r) => el("span", { class: "actions" },
+      el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button",
+        onclick: (e) => { e.stopPropagation(); openLicensesFor(r); } }, "ดู License"),
+      can("bt_admin", "bt_sales") ? el("button", { class: "bt-btn bt-btn--secondary bt-btn--sm", type: "button",
+        onclick: (e) => { e.stopPropagation(); issueLicense(r); } }, "ออก License") : null) },
+  ], data.items), pager("customers", data.total, loaders.customers));
+};
+
+function openLicensesFor(org) {
+  const form = document.querySelector('form[data-search="licenses"]');
+  form.reset();
+  form.elements.q.value = org.name;
+  state.pages.licenses = { offset: 0, limit: 50 };
+  show("licenses");
+}
+
+async function issueLicense(org) {
+  const v = await ask(`ออก License ให้ ${org.name}`, [
+    { name: "edition", label: "Edition", options: ["professional", "enterprise", "runtime-pro"], value: "professional" },
+    { name: "term", label: "ระยะเวลา", options: ["annual", "lifetime"], value: "annual",
+      help: "Professional / Runtime Pro = annual, Enterprise = lifetime (ตาม Feature Matrix)" },
+    { name: "seats", label: "จำนวน Seat (เครื่อง)", type: "number", value: "1", min: 1, max: 10000, required: true },
+    { name: "order_reference", label: "เลขคำสั่งซื้อ / สัญญา", maxlength: 100 },
+  ], "ออก License");
+  if (!v) return;
+  const product = v.edition === "runtime-pro" ? "vision-runtime" : "vision-forge";
+  const lic = await run(() => api("POST", "/licenses", { organization_id: org.organization_id, product, edition: v.edition,
+    term: v.term, seats: Number(v.seats), order_reference: v.order_reference || null },
+  { "Idempotency-Key": crypto.randomUUID() }), "ออก License แล้ว");
+  if (lic) { openLicensesFor(org); openLicense(lic.license_id); }
+}
+
+// ------------------------------------------------------------------ licences
+
+loaders.licenses = async () => {
+  const form = document.querySelector('form[data-search="licenses"]');
+  const data = await run(() => api("GET", `/licenses?${formParams(form, "licenses")}`));
+  if (!data) return;
+  $("#licenses-table").replaceChildren(table([
+    { label: "องค์กร", key: "organization" },
+    { label: "ผลิตภัณฑ์", render: (r) => `${r.product} · ${r.edition}` },
+    { label: "ระยะ", key: "term" },
+    { label: "สถานะ", render: (r) => badge(r.status) },
+    { label: "Seat", render: (r) => `${r.seats_used}/${r.seats}`, num: true },
+    { label: "หมดอายุ", render: (r) => (r.expires_at ? fmtDate(r.expires_at) : r.term === "lifetime" ? "ตลอดอายุ" : "เริ่มนับเมื่อ Activate") },
+    { label: "อ้างอิง", render: (r) => r.order_reference || "—" },
+  ], data.items, (r) => openLicense(r.license_id)), pager("licenses", data.total, loaders.licenses));
+};
+
+async function openLicense(id) {
+  const d = await run(() => api("GET", `/licenses/${encodeURIComponent(id)}`));
+  if (!d) return;
+  const box = $("#license-detail");
+  const rows = [
+    ["License ID", el("span", { class: "bt-mono" }, d.license_id)], ["องค์กร", d.organization],
+    ["ผลิตภัณฑ์", `${d.product} · ${d.edition} · ${d.term}`], ["สถานะ", badge(d.status)],
+    ["เหตุผลล่าสุด", d.status_reason || "—"], ["เริ่ม", fmtDate(d.starts_at)], ["หมดอายุ", fmtDate(d.expires_at)],
+    ["Seat", `${d.seats_used}/${d.seats}`], ["Catalog version", d.catalog_version],
+  ];
+  if (d.term === "trial") rows.push(["ระยะ Trial", `${trialDays(d)} วัน${d.starts_at ? "" : " (เริ่มนับเมื่อ Activate)"}`]);
+  const acts = [];
+  if (can("bt_admin", "bt_sales") && d.term === "annual") acts.push(btn("ต่ออายุ 1 ปี", () => renew(d)));
+  if (can("bt_admin", "bt_sales") && d.term !== "trial") acts.push(btn("เปลี่ยนจำนวน Seat", () => changeSeats(d)));
+  if (can("bt_admin") && d.term === "trial" && d.status !== "revoked") {
+    acts.push(btn("+7 วัน", () => setTrialDays(d, trialDays(d) + 7)));
+    acts.push(btn("ตั้งเป็น 30 วัน", () => setTrialDays(d, 30)));
+    acts.push(btn("กำหนดจำนวนวัน", () => askTrialDays(d), "secondary"));
+  }
+  if (can("bt_admin") && d.status === "active") acts.push(btn("ระงับชั่วคราว", () => setStatus(d, "suspended"), "secondary"));
+  if (can("bt_admin") && d.status === "suspended") acts.push(btn("เปิดใช้งานอีกครั้ง", () => setStatus(d, "active")));
+  if (can("bt_admin") && d.status !== "revoked") acts.push(btn("เพิกถอน", () => setStatus(d, "revoked"), "danger"));
+  box.replaceChildren(
+    el("h2", { class: "bt-h3" }, "รายละเอียด License"),
+    el("dl", { class: "detail__grid" }, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("div", { class: "actions" }, acts),
+    el("h3", { class: "bt-h3" }, "Entitlements"),
+    el("div", { class: "ents" }, Object.entries(d.entitlements).map(([k, v]) => el("div", {}, `${k} = ${v === -1 ? "unlimited" : v}`))),
+    el("h3", { class: "bt-h3" }, "ประวัติการ Activate"),
+    activationsTable(d.activations, () => openLicense(id)),
+  );
+  box.hidden = false;
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function btn(label, onclick, kind = "primary") {
+  return el("button", { class: `bt-btn bt-btn--${kind} bt-btn--sm`, type: "button", onclick }, label);
+}
+
+async function renew(d) {
+  const base = d.expires_at && new Date(d.expires_at) > new Date() ? new Date(d.expires_at) : new Date();
+  base.setUTCDate(base.getUTCDate() + 365);
+  const v = await ask("ต่ออายุ License", [{ name: "expires_at", label: "วันหมดอายุใหม่ (UTC)", type: "date",
+    value: base.toISOString().slice(0, 10), required: true }, { name: "reason", label: "หมายเหตุ / เลขคำสั่งซื้อ", maxlength: 500 }]);
+  if (!v) return;
+  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { expires_at: `${v.expires_at}T23:59:59Z`,
+    reason: v.reason || null }), "ต่ออายุแล้ว") !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+}
+
+const TRIAL_DEFAULT_DAYS = 7;  // catalog trial_days (server is the source of truth)
+
+function trialDays(d) {
+  if (d.trial_days) return d.trial_days;
+  if (d.starts_at && d.expires_at) return Math.round((new Date(d.expires_at) - new Date(d.starts_at)) / 86400000);
+  return TRIAL_DEFAULT_DAYS;
+}
+
+async function setTrialDays(d, days, reason = null) {
+  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { trial_days: days, reason }),
+    `ตั้งระยะ Trial เป็น ${days} วันแล้ว`) !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+}
+
+async function askTrialDays(d) {
+  const v = await ask("กำหนดระยะ Trial", [{ name: "days", label: "จำนวนวันทั้งหมด นับจากวันเริ่ม (1–365)", type: "number",
+    value: trialDays(d), min: 1, max: 365, required: true }, { name: "reason", label: "หมายเหตุ", maxlength: 500 }]);
+  if (v) await setTrialDays(d, Number(v.days), v.reason || null);
+}
+
+async function changeSeats(d) {
+  const v = await ask("เปลี่ยนจำนวน Seat", [{ name: "seats", label: `จำนวน Seat (ใช้อยู่ ${d.seats_used})`, type: "number",
+    value: d.seats, min: Math.max(1, d.seats_used), max: 10000, required: true }]);
+  if (!v) return;
+  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { seats: Number(v.seats) }), "บันทึกแล้ว") !== undefined) {
+    openLicense(d.license_id); loaders.licenses();
+  }
+}
+
+async function setStatus(d, status) {
+  const labels = { suspended: "ระงับ License ชั่วคราว", active: "เปิดใช้งาน License อีกครั้ง", revoked: "เพิกถอน License (ย้อนกลับไม่ได้)" };
+  const fields = status === "active" ? [] : [{ name: "reason", label: "เหตุผล (บันทึกใน Audit Log)", type: "textarea", required: true }];
+  const v = await ask(labels[status], fields, "ยืนยัน", status === "revoked");
+  if (!v) return;
+  if (status !== "active" && !v.reason) { flash("ต้องระบุเหตุผล", "warning"); return; }
+  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { status, reason: v.reason || null }), "บันทึกแล้ว") !== undefined) {
+    openLicense(d.license_id); loaders.licenses();
+  }
+}
+
+// ------------------------------------------------------------------ devices
+
+function activationsTable(items, after) {
+  return table([
+    { label: "เครื่อง", render: (r) => r.device_label || "—" },
+    { label: "Fingerprint", render: (r) => el("span", { class: "bt-mono" }, r.fingerprint) },
+    { label: "ผู้ใช้", render: (r) => r.user || "—" },
+    { label: "Seat", key: "seat_no", num: true },
+    { label: "แอป", render: (r) => `${r.app_product} ${r.app_version || ""}` },
+    { label: "สถานะ", render: (r) => el("span", {}, badge(r.status), r.end_reason ? ` ${r.end_reason}` : "") },
+    { label: "Activate", render: (r) => fmtDate(r.activated_at) },
+    { label: "ตรวจสอบล่าสุด", render: (r) => fmtDate(r.last_refresh_at) },
+    { label: "", render: (r) => (r.status === "active" && can("bt_admin", "bt_support")
+      ? btn("Reset", async (e) => {
+        e.stopPropagation();
+        const ok = await ask("Reset เครื่องนี้", [{ name: "confirm", label: "พิมพ์ RESET เพื่อยืนยัน (ไม่นับเป็นการย้ายเครื่องของลูกค้า)", required: true }], "Reset", true);
+        if (!ok || ok.confirm !== "RESET") return;
+        if (await run(() => api("POST", `/activations/${r.activation_id}/reset`), "Reset แล้ว: Seat ว่าง") !== undefined) after();
+      }, "danger") : null) },
+  ], items);
+}
+
+loaders.devices = async () => {
+  const form = document.querySelector('form[data-search="devices"]');
+  const data = await run(() => api("GET", `/activations?${formParams(form, "devices")}`));
+  if (!data) return;
+  $("#devices-table").replaceChildren(activationsTable(data.items, loaders.devices), pager("devices", data.total, loaders.devices));
+};
+
+// ------------------------------------------------------------------ audit
+
+loaders.audit = async () => {
+  const form = document.querySelector('form[data-search="audit"]');
+  const data = await run(() => api("GET", `/audit?${formParams(form, "audit")}`));
+  if (!data) return;
+  $("#audit-table").replaceChildren(table([
+    { label: "เวลา", render: (r) => fmtDate(r.at) },
+    { label: "ผู้ทำ", render: (r) => r.actor || "system / device" },
+    { label: "Action", render: (r) => el("span", { class: "bt-mono" }, r.action) },
+    { label: "เป้าหมาย", render: (r) => el("span", { class: "bt-mono" }, `${r.target_type}:${r.target_id}`) },
+    { label: "รายละเอียด", render: (r) => el("pre", { class: "json" }, JSON.stringify(r.detail, null, 1)) },
+    { label: "IP", render: (r) => r.ip || "—" },
+  ], data.items), pager("audit", data.total, loaders.audit));
+};
+
+// ------------------------------------------------------------------ products
+
+loaders.products = async () => {
+  const data = await run(() => api("GET", "/products"));
+  if (!data) return;
+  const blocks = [el("p", { class: "bt-caption" }, `Catalog version ${data.catalog_version}`)];
+  for (const [product, editions] of Object.entries(data.products)) {
+    const keys = [...new Set(Object.values(editions).flatMap((e) => Object.keys(e.entitlements)))].sort();
+    const names = Object.keys(editions);
+    blocks.push(el("h2", { class: "bt-h3" }, product), table(
+      [{ label: "Feature", render: (r) => el("span", { class: "bt-mono" }, r.key) },
+        ...names.map((n) => ({ label: `${n} (${editions[n].terms.join("/")})`,
+          render: (r) => { const v = editions[n].entitlements[r.key]; return v === undefined ? "—" : v === -1 ? "unlimited" : v === true ? "✓" : v === false ? "✗" : v; } }))],
+      keys.map((key) => ({ key }))));
+  }
+  $("#products-view").replaceChildren(...blocks);
+};
+
+// ------------------------------------------------------------------ start
+
+(async () => {
+  try {
+    const me = await fetch(`${API}/me`, { credentials: "same-origin", headers: { Accept: "application/json" } });
+    if (me.ok && state.csrf) showApp(await me.json());
+    else showLogin();
+  } catch {
+    showLogin("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
+  }
+})();

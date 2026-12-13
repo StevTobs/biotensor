@@ -536,7 +536,12 @@ try {
         .waitFor({ timeout: 60000 });
       assert.match(
         await text(page, '#register-message'),
-        /ระบบส่งอีเมลขัดข้อง/,
+        /ระบบส่งอีเมลขัดข้อง.*ลองใหม่ใน \d+ วินาที/,
+      );
+      assert.equal(
+        await page.locator('#register-form button[type=submit]').isDisabled(),
+        true,
+        'register button waits for Retry-After',
       );
       await page.screenshot({
         path: resolve(evidence, 'register-smtp-down-th.png'),
@@ -544,6 +549,8 @@ try {
       });
 
       // Forgot password with an existing account: the reset mail cannot be sent either.
+      // Fake clock: check that the button unlocks once Retry-After has passed.
+      await page.clock.install();
       await page.goto(`${base}/account/forgot/`);
       await page.fill('#forgot-email', email);
       await page.click('#forgot-form button[type=submit]');
@@ -562,12 +569,17 @@ try {
         'error',
         `forgot while SMTP down showed: ${forgotText}`,
       );
-      assert.match(forgotText, /ระบบส่งอีเมลขัดข้อง/);
+      assert.match(forgotText, /ระบบส่งอีเมลขัดข้อง.*ลองใหม่ใน \d+ วินาที/);
+      const submit = page.locator('#forgot-form button[type=submit]');
+      assert.equal(await submit.isDisabled(), true, 'waits for Retry-After');
+      assert.equal(await page.locator('#forgot-email').isDisabled(), false);
+      await page.clock.fastForward(3601 * 1000);
       assert.equal(
-        await page.locator('#forgot-form button[type=submit]').isDisabled(),
+        await submit.isDisabled(),
         false,
-        'forgot form usable again',
+        'usable after Retry-After',
       );
+      await page.clock.resume();
       await page.screenshot({
         path: resolve(evidence, 'forgot-smtp-down-th.png'),
         fullPage: true,
@@ -576,7 +588,7 @@ try {
       service('start', 'mailpit');
     }
     ok(
-      'SMTP down: register + forgot show 503 BT-LIC-5504 "email service not working, nothing saved"',
+      'SMTP down: register + forgot show 503 BT-LIC-5504 with the Retry-After wait; button locked until then',
     );
 
     service('stop', 'license-server');
@@ -632,11 +644,18 @@ try {
     await text(page, '#login-message'),
     /ลองใหม่ใน \d+ (วินาที|นาที)/,
   );
+  assert.equal(
+    await page.locator('#login-form button[type=submit]').isDisabled(),
+    true,
+    'login button waits for Retry-After',
+  );
   await page.screenshot({
     path: resolve(evidence, 'login-429-th.png'),
     fullPage: true,
   });
-  ok('429: "too many attempts, try again in N" from Retry-After');
+  ok(
+    '429: "too many attempts, try again in N" from Retry-After; button locked',
+  );
 
   assert.deepEqual(results.errors, [], 'page errors');
   results.status = 'PASS';

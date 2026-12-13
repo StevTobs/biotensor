@@ -65,7 +65,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00007312012142605251
+      "layoutShift": 0
     },
     {
       "route": "/products/",
@@ -98,7 +98,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.015009047851562502
+      "layoutShift": 0.015255860595703125
     },
     {
       "route": "/products/",
@@ -120,7 +120,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.010332801347897378
+      "layoutShift": 0.010542125409915124
     },
     {
       "route": "/products/",
@@ -197,7 +197,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000021795484754774306
+      "layoutShift": 0.00003515791151258681
     },
     {
       "route": "/products/tgts/",
@@ -296,7 +296,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.0005326044108072917
+      "layoutShift": 0.000045766601562500004
     },
     {
       "route": "/solutions/",
@@ -307,7 +307,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00028807067871093747
+      "layoutShift": 0.00032125005125999454
     },
     {
       "route": "/solutions/",
@@ -318,7 +318,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00019869191864390435
+      "layoutShift": 0.0002013334599247685
     },
     {
       "route": "/solutions/",
@@ -351,7 +351,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00013891442307692307
+      "layoutShift": 0
     },
     {
       "route": "/solutions/agriculture-aquaculture/",
@@ -362,7 +362,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00021700683593750002
+      "layoutShift": 0
     },
     {
       "route": "/solutions/agriculture-aquaculture/",
@@ -373,7 +373,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.0012573833763599397
+      "layoutShift": 0
     },
     {
       "route": "/solutions/agriculture-aquaculture/",
@@ -384,7 +384,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00013938771942515434
+      "layoutShift": 0.00022460554711612653
     },
     {
       "route": "/solutions/agriculture-aquaculture/",
@@ -395,7 +395,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00012634062025282118
+      "layoutShift": 0
     },
     {
       "route": "/solutions/manufacturing/",
@@ -439,7 +439,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00020700573921203613
+      "layoutShift": 0.00011896133422851562
     },
     {
       "route": "/solutions/manufacturing/",
@@ -472,7 +472,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.006570245486111111
+      "layoutShift": 0.0068689913194444445
     },
     {
       "route": "/solutions/quality-inspection/",
@@ -505,7 +505,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.0001524817943572998
+      "layoutShift": 0
     },
     {
       "route": "/solutions/quality-inspection/",
@@ -582,7 +582,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000038747528452932096
+      "layoutShift": 0
     },
     {
       "route": "/docs/",
@@ -593,274 +593,10 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
-    },
-    {
-      "route": "/contact/",
-      "language": "en",
-      "width": 360,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
-    },
-    {
-      "route": "/contact/",
-      "language": "en",
-      "width": 390,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000055375961538461534
-    },
-    {
-      "route": "/contact/",
-      "language": "en",
-      "width": 768,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
-    },
-    {
-      "route": "/contact/",
-      "language": "en",
-      "width": 1024,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
-    },
-    {
-      "route": "/contact/",
-      "language": "en",
-      "width": 1440,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00006250295380015433
-    },
-    {
-      "route": "/contact/",
-      "language": "en",
-      "width": 1920,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
-    },
-    {
-      "route": "/products/vision-runtime/",
-      "language": "en",
-      "width": 360,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
-    },
-    {
-      "route": "/products/vision-runtime/",
-      "language": "en",
-      "width": 390,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000055375961538461534
-    },
-    {
-      "route": "/products/vision-runtime/",
-      "language": "en",
-      "width": 768,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
-    },
-    {
-      "route": "/products/vision-runtime/",
-      "language": "en",
-      "width": 1024,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
-    },
-    {
-      "route": "/products/vision-runtime/",
-      "language": "en",
-      "width": 1440,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00006250295380015433
-    },
-    {
-      "route": "/products/vision-runtime/",
-      "language": "en",
-      "width": 1920,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
-    },
-    {
-      "route": "/download/",
-      "language": "en",
-      "width": 360,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
-    },
-    {
-      "route": "/download/",
-      "language": "en",
-      "width": 390,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000055375961538461534
-    },
-    {
-      "route": "/download/",
-      "language": "en",
-      "width": 768,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
-    },
-    {
-      "route": "/download/",
-      "language": "en",
-      "width": 1024,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
-    },
-    {
-      "route": "/download/",
-      "language": "en",
-      "width": 1440,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00006250295380015433
-    },
-    {
-      "route": "/download/",
-      "language": "en",
-      "width": 1920,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
-    },
-    {
-      "route": "/enterprise/",
-      "language": "en",
-      "width": 360,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
-    },
-    {
-      "route": "/enterprise/",
-      "language": "en",
-      "width": 390,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
       "layoutShift": 0
     },
     {
-      "route": "/enterprise/",
-      "language": "en",
-      "width": 768,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
-    },
-    {
-      "route": "/enterprise/",
-      "language": "en",
-      "width": 1024,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
-    },
-    {
-      "route": "/enterprise/",
-      "language": "en",
-      "width": 1440,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
-    },
-    {
-      "route": "/enterprise/",
-      "language": "en",
-      "width": 1920,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
-    },
-    {
-      "route": "/about/",
+      "route": "/contact/",
       "language": "en",
       "width": 360,
       "overflow": false,
@@ -871,7 +607,7 @@
       "layoutShift": 0.000059990624999999996
     },
     {
-      "route": "/about/",
+      "route": "/contact/",
       "language": "en",
       "width": 390,
       "overflow": false,
@@ -882,7 +618,7 @@
       "layoutShift": 0.000055375961538461534
     },
     {
-      "route": "/about/",
+      "route": "/contact/",
       "language": "en",
       "width": 768,
       "overflow": false,
@@ -893,73 +629,7 @@
       "layoutShift": 0.000045766601562500004
     },
     {
-      "route": "/about/",
-      "language": "en",
-      "width": 1024,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
-    },
-    {
-      "route": "/about/",
-      "language": "en",
-      "width": 1440,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00006250295380015433
-    },
-    {
-      "route": "/about/",
-      "language": "en",
-      "width": 1920,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
-    },
-    {
-      "route": "/case-studies/",
-      "language": "en",
-      "width": 360,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
-    },
-    {
-      "route": "/case-studies/",
-      "language": "en",
-      "width": 390,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000055375961538461534
-    },
-    {
-      "route": "/case-studies/",
-      "language": "en",
-      "width": 768,
-      "overflow": false,
-      "missingImages": [],
-      "headings": 1,
-      "lang": "en",
-      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
-    },
-    {
-      "route": "/case-studies/",
+      "route": "/contact/",
       "language": "en",
       "width": 1024,
       "overflow": false,
@@ -970,6 +640,336 @@
       "layoutShift": 0
     },
     {
+      "route": "/contact/",
+      "language": "en",
+      "width": 1440,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00006250295380015433
+    },
+    {
+      "route": "/contact/",
+      "language": "en",
+      "width": 1920,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003515791151258681
+    },
+    {
+      "route": "/products/vision-runtime/",
+      "language": "en",
+      "width": 360,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/products/vision-runtime/",
+      "language": "en",
+      "width": 390,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/products/vision-runtime/",
+      "language": "en",
+      "width": 768,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000045766601562500004
+    },
+    {
+      "route": "/products/vision-runtime/",
+      "language": "en",
+      "width": 1024,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003352046012878418
+    },
+    {
+      "route": "/products/vision-runtime/",
+      "language": "en",
+      "width": 1440,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00006250295380015433
+    },
+    {
+      "route": "/products/vision-runtime/",
+      "language": "en",
+      "width": 1920,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003515791151258681
+    },
+    {
+      "route": "/download/",
+      "language": "en",
+      "width": 360,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000059990624999999996
+    },
+    {
+      "route": "/download/",
+      "language": "en",
+      "width": 390,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000055375961538461534
+    },
+    {
+      "route": "/download/",
+      "language": "en",
+      "width": 768,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000045766601562500004
+    },
+    {
+      "route": "/download/",
+      "language": "en",
+      "width": 1024,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003352046012878418
+    },
+    {
+      "route": "/download/",
+      "language": "en",
+      "width": 1440,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000038747528452932096
+    },
+    {
+      "route": "/download/",
+      "language": "en",
+      "width": 1920,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003515791151258681
+    },
+    {
+      "route": "/enterprise/",
+      "language": "en",
+      "width": 360,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000059990624999999996
+    },
+    {
+      "route": "/enterprise/",
+      "language": "en",
+      "width": 390,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000055375961538461534
+    },
+    {
+      "route": "/enterprise/",
+      "language": "en",
+      "width": 768,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000045766601562500004
+    },
+    {
+      "route": "/enterprise/",
+      "language": "en",
+      "width": 1024,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003352046012878418
+    },
+    {
+      "route": "/enterprise/",
+      "language": "en",
+      "width": 1440,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/enterprise/",
+      "language": "en",
+      "width": 1920,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/about/",
+      "language": "en",
+      "width": 360,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000059990624999999996
+    },
+    {
+      "route": "/about/",
+      "language": "en",
+      "width": 390,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000055375961538461534
+    },
+    {
+      "route": "/about/",
+      "language": "en",
+      "width": 768,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000045766601562500004
+    },
+    {
+      "route": "/about/",
+      "language": "en",
+      "width": 1024,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003352046012878418
+    },
+    {
+      "route": "/about/",
+      "language": "en",
+      "width": 1440,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/about/",
+      "language": "en",
+      "width": 1920,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/case-studies/",
+      "language": "en",
+      "width": 360,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000059990624999999996
+    },
+    {
+      "route": "/case-studies/",
+      "language": "en",
+      "width": 390,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0
+    },
+    {
+      "route": "/case-studies/",
+      "language": "en",
+      "width": 768,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.000045766601562500004
+    },
+    {
+      "route": "/case-studies/",
+      "language": "en",
+      "width": 1024,
+      "overflow": false,
+      "missingImages": [],
+      "headings": 1,
+      "lang": "en",
+      "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
+      "layoutShift": 0.00003889881074428558
+    },
+    {
       "route": "/case-studies/",
       "language": "en",
       "width": 1440,
@@ -978,7 +978,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00008576824423707563
+      "layoutShift": 0
     },
     {
       "route": "/case-studies/",
@@ -1011,7 +1011,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.011704500480769231
+      "layoutShift": 0
     },
     {
       "route": "/legal/privacy/",
@@ -1022,7 +1022,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.000045766601562500004
     },
     {
       "route": "/legal/privacy/",
@@ -1077,7 +1077,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000055375961538461534
+      "layoutShift": 0
     },
     {
       "route": "/legal/terms/",
@@ -1099,7 +1099,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.00003352046012878418
     },
     {
       "route": "/legal/terms/",
@@ -1121,7 +1121,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.00003515791151258681
     },
     {
       "route": "/legal/eula/",
@@ -1165,7 +1165,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
+      "layoutShift": 0
     },
     {
       "route": "/legal/eula/",
@@ -1198,7 +1198,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000059990624999999996
+      "layoutShift": 0.018713931250000003
     },
     {
       "route": "/account/",
@@ -1209,7 +1209,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000055375961538461534
+      "layoutShift": 0.018648644471153848
     },
     {
       "route": "/account/",
@@ -1220,7 +1220,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.014850695678710939
+      "layoutShift": 0.000045766601562500004
     },
     {
       "route": "/account/",
@@ -1275,7 +1275,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.000055375961538461534
     },
     {
       "route": "/account/login/",
@@ -1319,7 +1319,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.00003515791151258681
     },
     {
       "route": "/account/register/",
@@ -1418,7 +1418,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000045766601562500004
+      "layoutShift": 0
     },
     {
       "route": "/account/forgot/",
@@ -1451,7 +1451,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003515791151258681
+      "layoutShift": 0
     },
     {
       "route": "/account/verify/",
@@ -1462,7 +1462,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.035693562500000005
+      "layoutShift": 0.00010877929687499999
     },
     {
       "route": "/account/verify/",
@@ -1473,7 +1473,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.03556086658653847
     },
     {
       "route": "/account/verify/",
@@ -1484,7 +1484,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00007278564453125002
+      "layoutShift": 0
     },
     {
       "route": "/account/verify/",
@@ -1495,7 +1495,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00005330979824066162
+      "layoutShift": 0
     },
     {
       "route": "/account/verify/",
@@ -1517,7 +1517,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.01986992696126302
     },
     {
       "route": "/account/reset/",
@@ -1550,7 +1550,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.024399718627929685
+      "layoutShift": 0.000045766601562500004
     },
     {
       "route": "/account/reset/",
@@ -1561,7 +1561,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00003352046012878418
+      "layoutShift": 0.022637863069772723
     },
     {
       "route": "/account/reset/",
@@ -1583,7 +1583,7 @@
       "headings": 1,
       "lang": "en",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.017228668585883247
     },
     {
       "route": "/",
@@ -1594,7 +1594,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.00005083333333333334
     },
     {
       "route": "/",
@@ -1891,7 +1891,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000023241519927978515
+      "layoutShift": 0
     },
     {
       "route": "/solutions/",
@@ -1935,7 +1935,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00008353846153846154
+      "layoutShift": 0
     },
     {
       "route": "/solutions/agriculture-aquaculture/",
@@ -1990,7 +1990,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.000083
+      "layoutShift": 0
     },
     {
       "route": "/solutions/manufacturing/",
@@ -2023,7 +2023,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.00011896133422851562
     },
     {
       "route": "/solutions/manufacturing/",
@@ -2034,7 +2034,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00006901041666666667
+      "layoutShift": 0
     },
     {
       "route": "/solutions/manufacturing/",
@@ -2331,7 +2331,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.014963281250000002
+      "layoutShift": 0
     },
     {
       "route": "/download/",
@@ -2815,7 +2815,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.01371160888671875
+      "layoutShift": 0
     },
     {
       "route": "/account/",
@@ -2837,7 +2837,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.008731770833333333
+      "layoutShift": 0
     },
     {
       "route": "/account/login/",
@@ -3046,7 +3046,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.036950078125
     },
     {
       "route": "/account/verify/",
@@ -3057,7 +3057,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.036950078125
     },
     {
       "route": "/account/verify/",
@@ -3068,7 +3068,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.0178053125
     },
     {
       "route": "/account/verify/",
@@ -3079,7 +3079,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.00006020665168762207
+      "layoutShift": 0.02226910400390625
     },
     {
       "route": "/account/verify/",
@@ -3101,7 +3101,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.011193684895833335
     },
     {
       "route": "/account/reset/",
@@ -3123,7 +3123,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.04973484375
     },
     {
       "route": "/account/reset/",
@@ -3134,7 +3134,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0
+      "layoutShift": 0.037780499999999995
     },
     {
       "route": "/account/reset/",
@@ -3167,7 +3167,7 @@
       "headings": 1,
       "lang": "th",
       "fontFamily": "\"IBM Plex Sans Thai\", ui-sans-serif, system-ui, sans-serif",
-      "layoutShift": 0.02498359375
+      "layoutShift": 0
     }
   ],
   "links": [

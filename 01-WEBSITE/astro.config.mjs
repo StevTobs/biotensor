@@ -1,5 +1,5 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  site: 'https://www.biotensor.tech'
+  site: process.env.SITE_URL || 'https://www.biotensor.tech'
 });

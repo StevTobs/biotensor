@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import '../styles/components.css';
 import thaiRegular from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-400-normal.woff2?url';
 import thaiMedium from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-500-normal.woff2?url';
 import thaiSemibold from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-thai-thai-600-normal.woff2?url';
@@ -7,9 +8,10 @@ import thaiSemibold from '@fontsource/ibm-plex-sans-thai/files/ibm-plex-sans-tha
 interface Props {
   title: string;
   description: string;
+  noindex?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, noindex = false } = Astro.props;
 const pathname = Astro.url.pathname;
 const canonical = new URL(pathname, Astro.site).href;
 const fullTitle = `${title} · BIOTENSOR AI FORGE`;
@@ -20,7 +22,73 @@ const navItems = [
   { href: '/products/', en: 'Products', th: 'ผลิตภัณฑ์' },
   { href: '/solutions/', en: 'Solutions', th: 'โซลูชัน' },
   { href: '/docs/', en: 'Docs', th: 'เอกสาร' },
-  { href: '/#about', en: 'About', th: 'เกี่ยวกับเรา' },
+  { href: '/about/', en: 'About', th: 'เกี่ยวกับเรา' },
+];
+const footerColumns = [
+  {
+    heading: { en: 'Products', th: 'ผลิตภัณฑ์' },
+    links: [
+      { href: '/products/', en: 'All products', th: 'ผลิตภัณฑ์ทั้งหมด' },
+      {
+        href: '/products/vision-forge/',
+        en: 'Vision Forge',
+        th: 'Vision Forge',
+      },
+      {
+        href: '/products/vision-runtime/',
+        en: 'Vision Runtime',
+        th: 'Vision Runtime',
+      },
+      { href: '/products/tgts/', en: 'TGTS', th: 'TGTS' },
+      { href: '/download/', en: 'Download Center', th: 'ศูนย์ดาวน์โหลด' },
+    ],
+  },
+  {
+    heading: { en: 'Solutions', th: 'โซลูชัน' },
+    links: [
+      {
+        href: '/solutions/agriculture-aquaculture/',
+        en: 'Agriculture & Aquaculture',
+        th: 'เกษตรและสัตว์น้ำ',
+      },
+      { href: '/solutions/manufacturing/', en: 'Manufacturing', th: 'การผลิต' },
+      {
+        href: '/solutions/quality-inspection/',
+        en: 'Quality Inspection',
+        th: 'ตรวจสอบคุณภาพ',
+      },
+      { href: '/case-studies/', en: 'Case Studies', th: 'กรณีศึกษา' },
+    ],
+  },
+  {
+    heading: { en: 'Company', th: 'บริษัท' },
+    links: [
+      { href: '/about/', en: 'About BIOTENSOR', th: 'เกี่ยวกับ BIOTENSOR' },
+      {
+        href: '/enterprise/',
+        en: 'Enterprise Services',
+        th: 'บริการสำหรับองค์กร',
+      },
+      { href: '/docs/', en: 'Documentation', th: 'เอกสาร' },
+      { href: '/contact/', en: 'Contact Sales', th: 'ติดต่อฝ่ายขาย' },
+    ],
+  },
+  {
+    heading: { en: 'Legal (draft)', th: 'กฎหมาย (ฉบับร่าง)' },
+    links: [
+      {
+        href: '/legal/privacy/',
+        en: 'Privacy Policy',
+        th: 'นโยบายความเป็นส่วนตัว',
+      },
+      {
+        href: '/legal/terms/',
+        en: 'Terms of Service',
+        th: 'ข้อกำหนดการใช้บริการ',
+      },
+      { href: '/legal/eula/', en: 'EULA', th: 'EULA' },
+    ],
+  },
 ];
 ---
 
@@ -28,7 +96,8 @@ const navItems = [
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {noindex && <meta name="robots" content="noindex" />}
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <meta property="og:type" content="website" />
@@ -122,48 +191,29 @@ const navItems = [
             models in the real world.
           </p>
         </div>
-        <div class="footer-links">
-          <a href="/products/"
-            ><span data-i18n data-en="Products" data-th="ผลิตภัณฑ์"
-              >Products</span
-            ></a
-          >
-          <a href="/products/vision-forge/">Vision Forge</a>
-          <a href="/products/tgts/">TGTS</a>
-          <a href="/solutions/"
-            ><span data-i18n data-en="Solutions" data-th="โซลูชัน"
-              >Solutions</span
-            ></a
-          >
-          <a href="/#about"
-            ><span data-i18n data-en="Company" data-th="เกี่ยวกับเรา"
-              >Company</span
-            ></a
-          >
-          <a href="/contact/"
-            ><span data-i18n data-en="Contact Sales" data-th="ติดต่อฝ่ายขาย"
-              >Contact Sales</span
-            ></a
-          >
-          <a href="/docs/"
-            ><span data-i18n data-en="Documentation" data-th="เอกสาร"
-              >Documentation</span
-            ></a
-          >
-          <span
-            class="pending-page"
-            data-i18n
-            data-en="Privacy Policy · Coming soon"
-            data-th="นโยบายความเป็นส่วนตัว · อยู่ระหว่างจัดเตรียม"
-            >Privacy Policy · Coming soon</span
-          >
-          <span
-            class="pending-page"
-            data-i18n
-            data-en="Terms of Service · Coming soon"
-            data-th="ข้อกำหนดการใช้บริการ · อยู่ระหว่างจัดเตรียม"
-            >Terms of Service · Coming soon</span
-          >
+        <div class="footer-columns">
+          {
+            footerColumns.map((column) => (
+              <div class="footer-col">
+                <p class="footer-heading">
+                  <span
+                    data-i18n
+                    data-en={column.heading.en}
+                    data-th={column.heading.th}
+                  >
+                    {column.heading.en}
+                  </span>
+                </p>
+                {column.links.map((link) => (
+                  <a href={link.href}>
+                    <span data-i18n data-en={link.en} data-th={link.th}>
+                      {link.en}
+                    </span>
+                  </a>
+                ))}
+              </div>
+            ))
+          }
         </div>
       </div>
       <div class="container footer-bottom">

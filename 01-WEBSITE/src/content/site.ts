@@ -1,7 +1,9 @@
 // BT-02.01: content for pages beyond Home. Product scope is planned, not released.
 export type Localized = { en: string; th: string };
 
-export const siteUrl = 'https://www.biotensor.tech';
+export const siteUrl = (
+  (import.meta.env.SITE as string | undefined) ?? 'https://www.biotensor.tech'
+).replace(/\/$/, '');
 
 export const common = {
   comingSoon: { en: 'Coming Soon', th: 'เตรียมเปิดให้ใช้งาน' },

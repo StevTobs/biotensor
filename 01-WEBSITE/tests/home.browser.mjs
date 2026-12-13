@@ -86,7 +86,16 @@ try {
     '/solutions/quality-inspection/',
     '/docs/',
     '/contact/',
+    '/products/vision-runtime/',
+    '/download/',
+    '/enterprise/',
+    '/about/',
+    '/case-studies/',
+    '/legal/privacy/',
+    '/legal/terms/',
+    '/legal/eula/',
   ];
+  const indexed = routes.filter((route) => !route.startsWith('/legal/'));
   const shots = {
     '/': 'home',
     '/products/': 'products',
@@ -171,9 +180,10 @@ try {
     assert.equal(response.status(), 200, path);
   }
   const sitemap = await (await page.request.get(base + '/sitemap.xml')).text();
-  for (const route of routes) {
+  for (const route of indexed) {
     assert.ok(sitemap.includes('https://www.biotensor.tech' + route), route);
   }
+  assert.ok(!sitemap.includes('/legal/'), 'legal drafts in sitemap');
   for (const route of routes) {
     await page.goto(base + route);
     assert.equal(
@@ -196,13 +206,29 @@ try {
       route,
     );
   }
+  for (const route of routes) {
+    await page.goto(base + route);
+    assert.equal(
+      await page
+        .locator(
+          '.status-available, .status-early-access, .status-pilot, [data-availability="Available"], [data-availability="Early Access"]',
+        )
+        .count(),
+      0,
+      route + ' shows a status other than Coming Soon',
+    );
+    const noindex = await page
+      .locator('meta[name=robots][content=noindex]')
+      .count();
+    assert.equal(noindex, route.startsWith('/legal/') ? 1 : 0, route);
+  }
   await page.goto(base + '/contact/');
   assert.match(
     await page.locator('#contact').innerText(),
     /not available|ยังไม่เปิดรับ/,
   );
   results.checks.push(
-    'All internal links on 10 routes, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
+    'All internal links on 18 routes, no non-Coming-Soon statuses, legal drafts noindex, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
   );
   await page.goto(base);
   assert.equal(await page.locator('.product-card').count(), 4);

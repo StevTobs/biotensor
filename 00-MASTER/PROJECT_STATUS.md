@@ -5,7 +5,7 @@
 | Step | ระบบ | สถานะ | หมายเหตุ |
 |---|---|---|---|
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
-| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 24 routes TH/EN + ระบบบัญชี / Download เชื่อม License Server (e2e ในเครื่อง 21/21) · production `57f9f0a` (HTTP, ยังไม่มีระบบบัญชี) · ติดขัด: HTTPS + สิทธิ์ SSH, Legal ฉบับจริง, Case Studies จริง, ช่องทาง Contact Sales · ตาราง: `01-WEBSITE/docs/BT-02.01-REVIEW.md` |
+| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 24 routes TH/EN + ระบบบัญชี / Download เชื่อม License Server (e2e ในเครื่อง 21/21) · production `41bc66c` (HTTPS + License Server, ระบบบัญชีขึ้นแล้ว 2026-12-13) · ติดขัด: SMTP key, Legal ฉบับจริง, Case Studies จริง, ช่องทาง Contact Sales · ตาราง: `01-WEBSITE/docs/BT-02.01-REVIEW.md` |
 | BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |

@@ -5,71 +5,68 @@
 | `docker-compose.yml` | `gateway` (nginx :80) → `website`              |
 | `gateway/nginx.conf` | reverse proxy — เพิ่ม location เมื่อมีระบบใหม่ |
 
-รันจากราก workspace:
+รันในเครื่องจากราก workspace (HTTP อย่างเดียว สำหรับพัฒนา — production ดูหัวข้อ Deploy):
 
 ```bash
 docker compose -f 08-INFRASTRUCTURE/docker-compose.yml up --build -d
 ```
 
-**ยังไม่มี:** HTTPS / Domain, Monitoring, Backup — ค่าเซิร์ฟเวอร์และรหัสผ่านเก็บนอก Git
+**ยังไม่มี:** Monitoring · ค่าเซิร์ฟเวอร์และรหัสผ่านเก็บนอก Git
 
 ## Deploy ขึ้น production server (BT-02.01.22)
 
 Server อยู่ที่ `/opt/biotensor` (Ubuntu + Docker Compose, project name `biotensor`) เข้าด้วย SSH key เท่านั้น ค่าเซิร์ฟเวอร์และรหัสผ่านไม่เก็บใน Git
 
-ค่าลับของ License Server อยู่ที่ `/opt/biotensor-secrets/` (นอก `/opt/biotensor` การ deploy จึงไม่ลบ) **ห้ามลบ ห้ามคัดลอกเข้า Git** รายละเอียด License Server อยู่ใน [LICENSE_SERVER.md](LICENSE_SERVER.md)
+**สถานะ production (2026-12-13):** HTTPS เปิดแล้ว (Let's Encrypt ใน `/etc/letsencrypt` ต่ออายุอัตโนมัติ) และ License Server ทำงานที่ `/api/license/` · เว็บ = `DEPLOYED_COMMIT` · License Server + infra = `DEPLOYED_LICENSE_COMMIT` · รายละเอียดใน [LICENSE_SERVER.md](LICENSE_SERVER.md)
 
-### ชุดไฟล์ compose ที่ต้องใช้
+### กติกา (ห้ามข้าม)
 
-| สถานะ server | `DC` |
-|---|---|
-| ปัจจุบัน: HTTP อย่างเดียว ยังไม่มี License Server | `docker compose -f 08-INFRASTRUCTURE/docker-compose.yml` |
-| หลังเปิด HTTPS + ติดตั้ง License Server (ตั้งแต่นั้นเป็นต้นไป **ทุกครั้ง**) | `docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml` |
-
-> เมื่อติดตั้ง License Server แล้ว ถ้า `up` ไม่ครบ 3 ไฟล์ gateway จะถูกสร้างใหม่โดยไม่มี `/api/license/` (สมัคร / เข้าสู่ระบบ / ดาวน์โหลดใช้ไม่ได้) จนกว่าจะรันใหม่ครบ 3 ไฟล์ — ใช้ `docker-compose.prod.yml` ก่อนมีใบรับรองไม่ได้ (gateway หาไฟล์ cert ไม่เจอ)
+1. ทุกคำสั่ง `docker compose` บน server ใช้ครบ 3 ไฟล์ (`$DC` ด้านล่าง) — ใช้ไม่ครบ = gateway ถูกสร้างใหม่โดยไม่มี HTTPS และ `/api/license/`
+2. deploy เว็บ = build และ up **เฉพาะ service `website`** (`--no-deps`) ห้ามสั่ง `up` ทั้ง stack โดยไม่จำเป็น
+3. ห้าม `rm -rf` โฟลเดอร์ `02-LICENSE-MANAGER`, `07-SHARED`, `08-INFRASTRUCTURE` บน server · การ deploy เว็บส่งเฉพาะ `01-WEBSITE` · ถ้าต้องเปลี่ยน `08-INFRASTRUCTURE` ใช้ไฟล์จาก `main` ที่ merge แล้วเท่านั้น และนัดกับ BT-03 ก่อน
+4. ห้ามแตะ `/opt/biotensor-secrets/`, volume `biotensor_license-pgdata`, `biotensor_license-keys` และ `/etc/letsencrypt` (ห้าม `down -v`, ห้าม `volume rm`, ห้ามคัดลอกค่าลับเข้า Git)
+5. สำรองก่อน deploy ทุกครั้ง และตรวจผลหลัง deploy ทุกครั้ง (ข้อ 4 ในขั้นตอน)
 
 ```bash
-# ตั้ง DC ตามตารางด้านบน (บน server) — เลือกบรรทัดเดียว
-DC="docker compose -f 08-INFRASTRUCTURE/docker-compose.yml"    # ตอนนี้ (HTTP, ยังไม่มี License Server)
-# DC="docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml"   # หลังติดตั้ง License Server
+DC="docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml"
+```
 
-# 1) สำรอง (ทุกครั้งก่อน deploy) — หลังมี License Server ให้สำรองฐานข้อมูลตาม LICENSE_SERVER.md ด้วย
+### Deploy เว็บ (เฉพาะ `01-WEBSITE`)
+
+```bash
+# 0) ตรวจก่อนเริ่ม (บน server)
+cd /opt/biotensor && cat DEPLOYED_COMMIT DEPLOYED_LICENSE_COMMIT && $DC config -q && $DC ps
+
+# 1) สำรอง: ไฟล์ + image เว็บ (ไม่แตะ volume / secrets / letsencrypt)
 TS=$(date -u +%Y%m%dT%H%M%SZ)
-ssh <server> "tar -czf /opt/biotensor-backups/opt-biotensor-$TS.tgz -C /opt biotensor && docker tag biotensor-website:latest biotensor-website:backup-$TS"
+tar -czf /opt/biotensor-backups/opt-biotensor-$TS.tgz -C /opt biotensor
+docker tag biotensor-website:latest biotensor-website:backup-$TS
 
-# 2) ส่งโค้ดจาก commit ที่ทดสอบแล้ว — ต้องมี 02-LICENSE-MANAGER และ 07-SHARED เสมอ
-#    เพราะคำสั่งนี้ลบโฟลเดอร์เดิมก่อนแตกไฟล์ (ไม่ส่ง = ไฟล์ License Server หายจาก server)
-git archive --format=tar <commit> 01-WEBSITE 02-LICENSE-MANAGER 07-SHARED 08-INFRASTRUCTURE \
-  | ssh <server> 'cd /opt/biotensor && rm -rf 01-WEBSITE 02-LICENSE-MANAGER 07-SHARED 08-INFRASTRUCTURE && tar -xf - && echo <commit> > DEPLOYED_COMMIT'
+# 2) ส่งเฉพาะ 01-WEBSITE จาก commit ที่ทดสอบแล้ว (จากเครื่องที่มี repo) — แตกไฟล์ที่ที่พักก่อน แล้วค่อยสลับ
+git archive --format=tar <commit> 01-WEBSITE \
+  | ssh <server> 'set -e; cd /opt/biotensor; T=$(mktemp -d); tar -xf - -C "$T"; rm -rf 01-WEBSITE; mv "$T/01-WEBSITE" .; rmdir "$T"; echo <commit> > DEPLOYED_COMMIT'
 
-# 3) build แล้วสลับเวอร์ชัน (บน server, ใช้ DC ชุดเดียวกันทั้ง build และ up)
+# 3) build และสลับเฉพาะ website (gateway / license-server / license-db ไม่ถูกสร้างใหม่)
 cd /opt/biotensor
-SITE_URL=https://www.biotensor.tech $DC build website
-$DC up -d
-$DC exec gateway nginx -t
-docker ps
+$DC build website && $DC up -d --no-deps website
+
+# 4) ตรวจหลัง deploy — ต้องได้ตามนี้ทุกข้อ ไม่ได้ = rollback
+curl -sI https://www.biotensor.tech/ | head -1                         # HTTP/2 200
+curl -s https://www.biotensor.tech/api/license/healthz                  # {"status":"ok"}
+curl -sI http://www.biotensor.tech/ | head -1                           # 301 → https://www.biotensor.tech/
+curl -s -o /dev/null -w '%{http_code}\n' https://www.biotensor.tech/account/login/   # 200
+curl -s https://www.biotensor.tech/api/license/v1/releases              # {"releases":[]}
+$DC ps                                                                   # gateway / license-server / license-db ไม่ restart
 ```
 
-**Rollback:** `tar -xzf /opt/biotensor-backups/<ไฟล์>.tgz -C /opt` แล้ว `$DC up -d` (DC ชุดเดียวกับตอน deploy) หรือ `docker tag biotensor-website:backup-<TS> biotensor-website:latest && $DC up -d --no-build website` · rollback ของ License Server ดู [LICENSE_SERVER.md](LICENSE_SERVER.md)
+**Rollback เว็บ:** `docker tag biotensor-website:backup-<TS> biotensor-website:latest && $DC up -d --no-deps --no-build website` แล้วคืนโฟลเดอร์ `01-WEBSITE` และ `DEPLOYED_COMMIT` จาก `/opt/biotensor-backups/opt-biotensor-<TS>.tgz` (แตกที่ที่พักแล้วคัดลอกเฉพาะสองรายการนี้ ห้ามแตกทับทั้ง `/opt/biotensor`) · rollback ของ License Server ดู [LICENSE_SERVER.md](LICENSE_SERVER.md)
 
-`SITE_URL` ใส่ทุกครั้ง: production ปัจจุบัน (`57f9f0a`) build ด้วย `https://www.biotensor.tech` อยู่แล้ว ไม่ใส่ = canonical / sitemap หายไป
+canonical / sitemap ใช้ `https://www.biotensor.tech` เป็นค่าเริ่มต้น (`01-WEBSITE/astro.config.mjs`) ไม่ต้องใส่ `SITE_URL` · ถ้าต้องใช้ URL อื่นให้ส่ง `$DC build --build-arg SITE_URL=<url> website`
 
-## HTTPS (BT-02.01.23) — เตรียมไว้ ยังไม่ได้ใช้งานบน server
+## HTTPS (BT-02.01.23)
 
-- `docker-compose.prod.yml` + `gateway/nginx.prod.conf`: เปิด 443, HTTP → HTTPS redirect ไปที่ `https://www.biotensor.tech`, HSTS เริ่มที่ 1 วัน
-- `ops/certbot-renew.cron`: ต่ออายุใบรับรองอัตโนมัติ (webroot) — คัดลอกไป `/etc/cron.d/biotensor-certbot`
-- ยังไม่ได้ทดสอบ `nginx -t` กับใบรับรองจริง ตรวจแล้วว่า port 443 จากภายนอกเข้าถึง server ได้ และ `biotensor.tech` (ไม่มี www) ยังไม่มี A record
+เปิดแล้วบน production เมื่อ 2026-12-13 โดย BT-03 (ขั้นตอนและการต่ออายุอยู่ใน [LICENSE_SERVER.md](LICENSE_SERVER.md))
 
-ขั้นตอนเมื่อได้รับอนุมัติ (gateway หยุดประมาณ 15 วินาทีตอนขอใบรับรองครั้งแรก):
-
-```bash
-mkdir -p /var/www/certbot
-docker compose -f 08-INFRASTRUCTURE/docker-compose.yml stop gateway
-docker run --rm -p 80:80 -v /etc/letsencrypt:/etc/letsencrypt certbot/certbot certonly --standalone -d www.biotensor.tech --agree-tos --register-unsafely-without-email --non-interactive
-docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml up -d
-cp 08-INFRASTRUCTURE/ops/certbot-renew.cron /etc/cron.d/biotensor-certbot
-```
-
-ถ้าล้มเหลว: `docker compose -f 08-INFRASTRUCTURE/docker-compose.yml up -d` (กลับเป็น HTTP เดิม — ใช้ได้เฉพาะตอนที่ยังไม่ได้ติดตั้ง License Server)
-
-หลังติดตั้ง License Server แล้ว ขั้นตอนข้างบนที่หยุด / เปิด gateway ต้องใช้ `$DC` ครบ 3 ไฟล์ (เช่น `$DC stop gateway`, `$DC up -d`)
+- `docker-compose.prod.yml` + `gateway/nginx.prod.conf`: 443, HTTP → HTTPS redirect ไป `https://www.biotensor.tech`, HSTS
+- `ops/certbot-renew.cron`: ต้นแบบงานต่ออายุใบรับรอง (`/etc/cron.d/biotensor-certbot` บน server)
+- ห้ามใช้ขั้นตอนขอใบรับรองครั้งแรกแบบเดิม (หยุด gateway แล้ว `up` ด้วยไฟล์ไม่ครบ) — จะทำให้ HTTPS และ API หาย

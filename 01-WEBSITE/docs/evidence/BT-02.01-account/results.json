@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-13T11:59:59.450Z",
+  "date": "2026-12-13T13:14:25.910Z",
   "base": "https://www.biotensor.tech",
   "cases": [
     "sign up: 202 shows \"check your email\"; double click sends one request",
@@ -20,9 +20,9 @@
     "reset link used twice: \"already used\" + send-new-link (BT-LIC-0403)",
     "reset with an expired link: \"link expired\" + send-new-link (BT-LIC-0402)",
     "network down: \"cannot connect\", form can be sent again",
-    "SMTP down: register + forgot show 503 BT-LIC-5504 \"email service not working, nothing saved\"",
+    "SMTP down: register + forgot show 503 BT-LIC-5504 with the Retry-After wait; button locked until then",
     "License Server down: gateway 503 BT-LIC-5503 \"temporarily unavailable\" + retry; works again after restart",
-    "429: \"too many attempts, try again in N\" from Retry-After"
+    "429: \"too many attempts, try again in N\" from Retry-After; button locked"
   ],
   "skipped": [],
   "errors": [],

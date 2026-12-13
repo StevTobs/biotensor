@@ -122,6 +122,7 @@ import '../../../styles/account.css';
         return;
       }
       showMessage(message, errorText(result, 'login'), 'error');
+      return result;
     }).catch(() => undefined);
   });
 </script>

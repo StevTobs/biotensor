@@ -4,7 +4,7 @@
 import Layout from '../../../layouts/Layout.astro';
 import PageHero from '../../../components/PageHero.astro';
 import T from '../../../components/T.astro';
-import { termsVersion } from '../../../data/site';
+import { features, termsVersion } from '../../../data/site';
 import '../../../styles/pages.css';
 import '../../../styles/account.css';
 ---
@@ -75,6 +75,47 @@ import '../../../styles/account.css';
               required
             />
           </div>
+          {
+            features.contactFields && (
+              <>
+                <div class="field">
+                  <label for="register-phone">
+                    <T en="Phone number" th="เบอร์โทร" />
+                  </label>
+                  <input
+                    id="register-phone"
+                    name="phone"
+                    type="tel"
+                    inputmode="tel"
+                    autocomplete="tel"
+                    maxlength="20"
+                    required
+                    aria-describedby="register-phone-hint"
+                  />
+                  <p class="hint" id="register-phone-hint">
+                    <T
+                      en="For example 081-234-5678, or +65 9123 4567 outside Thailand."
+                      th="เช่น 081-234-5678 หรือ +65 9123 4567 สำหรับเบอร์ต่างประเทศ"
+                    />
+                  </p>
+                </div>
+                <div class="field">
+                  <label for="register-line">
+                    <T en="LINE ID (optional)" th="LINE ID (ไม่บังคับ)" />
+                  </label>
+                  <input
+                    id="register-line"
+                    name="line_id"
+                    type="text"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    maxlength="51"
+                  />
+                </div>
+              </>
+            )
+          }
           <div class="field">
             <label for="register-password"
               ><T en="Password" th="รหัสผ่าน" /></label
@@ -154,7 +195,9 @@ import '../../../styles/account.css';
 <script>
   import {
     api,
+    compactPhone,
     errorText,
+    LINE_ID_RE,
     showMessage,
     whileBusy,
   } from '../../../scripts/license-api';
@@ -176,6 +219,7 @@ import '../../../styles/account.css';
           : 'Passwords do not match.'
         : '',
     );
+    const contact = checkContact();
     if (!form.reportValidity()) return;
 
     const organization = String(data.get('organization') ?? '').trim();
@@ -190,6 +234,7 @@ import '../../../styles/account.css';
           accept_terms_version: form.dataset.termsVersion,
           marketing_opt_in: data.get('marketing') === 'on',
           organization,
+          ...contact,
         },
       });
       if (result.ok) {
@@ -212,4 +257,37 @@ import '../../../styles/account.css';
   });
 
   password2.addEventListener('input', () => password2.setCustomValidity(''));
+
+  // Phone and LINE ID exist only when features.contactFields is on.
+  const phoneInput = form.querySelector<HTMLInputElement>('#register-phone');
+  const lineInput = form.querySelector<HTMLInputElement>('#register-line');
+  const th = () => document.documentElement.lang === 'th';
+  function checkContact(): { phone?: string; line_id?: string } {
+    const out: { phone?: string; line_id?: string } = {};
+    if (phoneInput) {
+      const phone = compactPhone(phoneInput.value);
+      phoneInput.setCustomValidity(
+        phoneInput.value.trim() && !phone
+          ? th()
+            ? 'เบอร์โทรไม่ถูกต้อง เช่น 081-234-5678 หรือ +65 9123 4567'
+            : 'Enter a valid phone number, for example 081-234-5678 or +65 9123 4567.'
+          : '',
+      );
+      if (phone) out.phone = phone;
+    }
+    if (lineInput) {
+      const line = lineInput.value.trim();
+      lineInput.setCustomValidity(
+        line && !LINE_ID_RE.test(line)
+          ? th()
+            ? 'LINE ID ใช้ได้เฉพาะ a-z 0-9 . _ - (ขึ้นต้นด้วย @ ได้) ไม่เกิน 50 ตัว'
+            : 'LINE ID may use a-z 0-9 . _ - (may start with @), up to 50 characters.'
+          : '',
+      );
+      if (line) out.line_id = line;
+    }
+    return out;
+  }
+  phoneInput?.addEventListener('input', () => phoneInput.setCustomValidity(''));
+  lineInput?.addEventListener('input', () => lineInput.setCustomValidity(''));
 </script>

@@ -4,6 +4,7 @@
 import Layout from '../../layouts/Layout.astro';
 import PageHero from '../../components/PageHero.astro';
 import T from '../../components/T.astro';
+import { features } from '../../data/site';
 import '../../styles/pages.css';
 import '../../styles/account.css';
 ---
@@ -67,7 +68,77 @@ import '../../styles/account.css';
               <dt><T en="Email status" th="สถานะอีเมล" /></dt>
               <dd id="profile-verified"></dd>
             </div>
+            {
+              features.contactFields && (
+                <>
+                  <div>
+                    <dt>
+                      <T en="Phone number" th="เบอร์โทร" />
+                    </dt>
+                    <dd id="profile-phone" />
+                  </div>
+                  <div>
+                    <dt>LINE ID</dt>
+                    <dd id="profile-line" />
+                  </div>
+                </>
+              )
+            }
           </dl>
+          {
+            features.contactFields && (
+              <details class="contact-edit" id="contact-edit">
+                <summary>
+                  <T en="Edit contact details" th="แก้ไขข้อมูลติดต่อ" />
+                </summary>
+                <p class="hint" id="contact-missing" hidden>
+                  <T
+                    en="Please add a phone number so our team can contact you about your license."
+                    th="กรุณาเพิ่มเบอร์โทร เพื่อให้ทีมงานติดต่อคุณเรื่องสิทธิ์การใช้งานได้"
+                  />
+                </p>
+                <form id="contact-form" class="form" novalidate>
+                  <div class="field">
+                    <label for="contact-phone">
+                      <T en="Phone number" th="เบอร์โทร" />
+                    </label>
+                    <input
+                      id="contact-phone"
+                      name="phone"
+                      type="tel"
+                      inputmode="tel"
+                      autocomplete="tel"
+                      maxlength="20"
+                      required
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="contact-line">
+                      <T en="LINE ID (optional)" th="LINE ID (ไม่บังคับ)" />
+                    </label>
+                    <input
+                      id="contact-line"
+                      name="line_id"
+                      type="text"
+                      autocomplete="off"
+                      autocapitalize="none"
+                      spellcheck="false"
+                      maxlength="51"
+                    />
+                  </div>
+                  <button class="button button-primary" type="submit">
+                    <T en="Save" th="บันทึก" />
+                  </button>
+                </form>
+                <div
+                  class="message"
+                  id="contact-message"
+                  hidden
+                  aria-live="polite"
+                />
+              </details>
+            )
+          }
           <div class="account-actions">
             <a class="button button-outline" href="/download/"
               ><T en="Download Center" th="ศูนย์ดาวน์โหลด" /></a
@@ -133,8 +204,11 @@ import '../../styles/account.css';
   import {
     api,
     buttonBusy,
+    compactPhone,
     el,
     errorText,
+    LINE_ID_RE,
+    whileBusy,
     loadSession,
     setCsrf,
     setText,
@@ -369,6 +443,7 @@ import '../../styles/account.css';
             th: 'ยังไม่ยืนยัน — กรุณาตรวจอีเมล',
           },
     );
+    renderContact(user.phone ?? null, user.line_id ?? null);
     if (!(await loadLicenses())) return;
     showMessage(message, null);
     $('#signed-out').hidden = true;
@@ -413,6 +488,76 @@ import '../../styles/account.css';
       showMessage($('#profile-message'), errorText(result, 'account'), 'error');
     }).catch(() => undefined);
   });
+
+  // Contact details (features.contactFields; API 0.4.0 PATCH /v1/me). Elements exist only when it is on.
+  const contactForm = document.querySelector<HTMLFormElement>('#contact-form');
+  const isTh = () => document.documentElement.lang === 'th';
+
+  function renderContact(phone: string | null, line: string | null) {
+    if (!contactForm) return;
+    const none: Text = { en: 'Not provided', th: 'ยังไม่ได้ระบุ' };
+    const phoneBox = $('#profile-phone');
+    const lineBox = $('#profile-line');
+    if (phone) phoneBox.textContent = phone;
+    else setText(phoneBox, none);
+    if (line) lineBox.textContent = line;
+    else setText(lineBox, none);
+    $<HTMLInputElement>('#contact-phone').value = phone ?? '';
+    $<HTMLInputElement>('#contact-line').value = line ?? '';
+    $('#contact-missing').hidden = Boolean(phone);
+    if (!phone) $<HTMLDetailsElement>('#contact-edit').open = true;
+  }
+
+  contactForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const phoneInput = $<HTMLInputElement>('#contact-phone');
+    const lineInput = $<HTMLInputElement>('#contact-line');
+    const phone = compactPhone(phoneInput.value);
+    phoneInput.setCustomValidity(
+      phoneInput.value.trim() && !phone
+        ? isTh()
+          ? 'เบอร์โทรไม่ถูกต้อง เช่น 081-234-5678 หรือ +65 9123 4567'
+          : 'Enter a valid phone number, for example 081-234-5678 or +65 9123 4567.'
+        : '',
+    );
+    const line = lineInput.value.trim();
+    lineInput.setCustomValidity(
+      line && !LINE_ID_RE.test(line)
+        ? isTh()
+          ? 'LINE ID ใช้ได้เฉพาะ a-z 0-9 . _ - (ขึ้นต้นด้วย @ ได้) ไม่เกิน 50 ตัว'
+          : 'LINE ID may use a-z 0-9 . _ - (may start with @), up to 50 characters.'
+        : '',
+    );
+    if (!contactForm.reportValidity()) return;
+    const box = $('#contact-message');
+    whileBusy(contactForm, async () => {
+      showMessage(box, null);
+      const result = await api<{
+        phone?: string | null;
+        line_id?: string | null;
+      }>('/me', { method: 'PATCH', body: { phone, line_id: line || null } });
+      if (result.ok) {
+        renderContact(
+          result.data?.phone ?? phone,
+          result.data?.line_id ?? null,
+        );
+        showMessage(box, { en: 'Saved.', th: 'บันทึกแล้ว' }, 'success');
+        return;
+      }
+      if (result.code === 'BT-LIC-1401') {
+        showSignedOut();
+        return;
+      }
+      showMessage(box, errorText(result, 'account'), 'error');
+      return result;
+    }).catch(() => undefined);
+  });
+  for (const id of ['#contact-phone', '#contact-line'])
+    document
+      .querySelector<HTMLInputElement>(id)
+      ?.addEventListener('input', (e) =>
+        (e.currentTarget as HTMLInputElement).setCustomValidity(''),
+      );
 
   load();
 </script>

@@ -3,12 +3,27 @@
 // (02-LICENSE-MANAGER/server models + policy.py). Retention periods marked "proposed" need owner sign-off.
 import LegalPage from '../../../components/LegalPage.astro';
 import T from '../../../components/T.astro';
-import { legal } from '../../../data/site';
+import { features, legal } from '../../../data/site';
 
 type L = { en: string; th: string };
 type Block = { h: L; p?: L[]; li?: L[] };
 
 const email = legal.privacyEmail;
+// Phone / LINE ID are listed only once the website collects them (features.contactFields).
+const contactEn = features.contactFields
+  ? 'your name, email address, phone number, LINE ID (if you give it), workplace / organization name'
+  : 'your name, email address, workplace / organization name';
+const contactTh = features.contactFields
+  ? 'ชื่อ อีเมล เบอร์โทร LINE ID (ถ้าระบุ) ชื่อสถานที่ทำงาน / องค์กร'
+  : 'ชื่อ อีเมล ชื่อสถานที่ทำงาน / องค์กร';
+const contactPurpose: L[] = features.contactFields
+  ? [
+      {
+        en: 'To contact you by phone or LINE about your account, trial, license or support request: performance of a contract and our legitimate interests (sections 24(3) and 24(5)). We do not use your phone number or LINE ID for marketing unless you opted in to news.',
+        th: 'เพื่อติดต่อคุณทางโทรศัพท์หรือ LINE เรื่องบัญชี สิทธิ์ทดลอง License หรือคำขอความช่วยเหลือ: เป็นการปฏิบัติตามสัญญาและประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(3) และ 24(5)) เราไม่ใช้เบอร์โทรหรือ LINE ID เพื่อการตลาด เว้นแต่คุณเลือกรับข่าวสาร',
+      },
+    ]
+  : [];
 const blocks: Block[] = [
   {
     h: { en: '1. Who we are', th: '1. เราคือใคร' },
@@ -23,8 +38,8 @@ const blocks: Block[] = [
     h: { en: '2. Data we collect', th: '2. ข้อมูลที่เราเก็บ' },
     li: [
       {
-        en: 'Account: your name, email address, workplace / organization name, the version of these documents you accepted, whether you want news by email, and when you signed up and verified your email. Your password is stored only as a one-way hash; we cannot read it.',
-        th: 'บัญชี: ชื่อ อีเมล ชื่อสถานที่ทำงาน / องค์กร ฉบับของเอกสารนี้ที่คุณยอมรับ การเลือกรับข่าวสารทางอีเมล และเวลาที่สมัครและยืนยันอีเมล รหัสผ่านเก็บเป็นค่า hash ทางเดียวเท่านั้น เราอ่านรหัสผ่านของคุณไม่ได้',
+        en: `Account: ${contactEn}, the version of these documents you accepted, whether you want news by email, and when you signed up and verified your email. Your password is stored only as a one-way hash; we cannot read it.`,
+        th: `บัญชี: ${contactTh} ฉบับของเอกสารนี้ที่คุณยอมรับ การเลือกรับข่าวสารทางอีเมล และเวลาที่สมัครและยืนยันอีเมล รหัสผ่านเก็บเป็นค่า hash ทางเดียวเท่านั้น เราอ่านรหัสผ่านของคุณไม่ได้`,
       },
       {
         en: 'Sign-in and security: a sign-in session, failed sign-in counts and temporary locks, and a security log of account events with the IP address used (for example sign-up, sign-in, password reset).',
@@ -43,8 +58,8 @@ const blocks: Block[] = [
         th: 'บันทึกของเว็บไซต์: เซิร์ฟเวอร์บันทึก IP address เวลา หน้าที่เรียก และข้อมูลเบราว์เซอร์ เพื่อความปลอดภัยและการดูแลระบบ ลิงก์ใช้ครั้งเดียวจากอีเมลของเราไม่ถูกบันทึกลงในบันทึกนี้',
       },
       {
-        en: 'Emails we send you: the address, subject and time of account emails (verification and password reset).',
-        th: 'อีเมลที่เราส่งถึงคุณ: ที่อยู่อีเมล หัวเรื่อง และเวลาของอีเมลเกี่ยวกับบัญชี (ยืนยันอีเมลและรีเซ็ตรหัสผ่าน)',
+        en: 'Emails we send you: our server records the subject and time of account emails (verification and password reset). The email delivery provider (section 5) keeps delivery records, including the email address, under its own policy.',
+        th: 'อีเมลที่เราส่งถึงคุณ: เซิร์ฟเวอร์ของเราบันทึกหัวเรื่องและเวลาของอีเมลเกี่ยวกับบัญชี (ยืนยันอีเมลและรีเซ็ตรหัสผ่าน) ผู้ให้บริการส่งอีเมล (ข้อ 5) เก็บบันทึกการส่งซึ่งรวมที่อยู่อีเมลตามนโยบายของผู้ให้บริการ',
       },
     ],
   },
@@ -75,6 +90,7 @@ const blocks: Block[] = [
         en: 'To create and run your account, issue licenses and trials, activate and check software and provide downloads: performance of a contract (PDPA section 24(3)).',
         th: 'เพื่อสร้างและให้บริการบัญชี ออก License และสิทธิ์ทดลอง เปิดใช้งานและตรวจสอบสิทธิ์ซอฟต์แวร์ และให้ดาวน์โหลด: เป็นการปฏิบัติตามสัญญา (PDPA มาตรา 24(3))',
       },
+      ...contactPurpose,
       {
         en: 'To protect accounts and the service, prevent misuse of trials and licenses, limit repeated requests and investigate incidents: our legitimate interests (section 24(5)).',
         th: 'เพื่อปกป้องบัญชีและบริการ ป้องกันการใช้สิทธิ์ทดลองหรือ License โดยมิชอบ จำกัดคำขอที่ถี่เกินไป และตรวจสอบเหตุผิดปกติ: เป็นประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(5))',
@@ -110,8 +126,8 @@ const blocks: Block[] = [
     h: { en: '6. How long we keep it', th: '6. ระยะเวลาการเก็บรักษา' },
     li: [
       {
-        en: 'Email links: verification links expire after 24 hours and password-reset links after 30 minutes. Sign-in sessions end after 24 hours without use and at most 7 days.',
-        th: 'ลิงก์ในอีเมล: ลิงก์ยืนยันอีเมลหมดอายุใน 24 ชั่วโมง ลิงก์รีเซ็ตรหัสผ่านหมดอายุใน 30 นาที session การเข้าสู่ระบบสิ้นสุดเมื่อไม่ได้ใช้ 24 ชั่วโมง และนานที่สุด 7 วัน',
+        en: 'Email links: verification links expire after 24 hours and password-reset links after 30 minutes. Website sign-in sessions end after 24 hours without use and at most 7 days. Sign-in in BIOTENSOR software on your computer lasts at most 30 days.',
+        th: 'ลิงก์ในอีเมล: ลิงก์ยืนยันอีเมลหมดอายุใน 24 ชั่วโมง ลิงก์รีเซ็ตรหัสผ่านหมดอายุใน 30 นาที session การเข้าสู่ระบบบนเว็บไซต์สิ้นสุดเมื่อไม่ได้ใช้ 24 ชั่วโมง และนานที่สุด 7 วัน การเข้าสู่ระบบในซอฟต์แวร์ BIOTENSOR บนเครื่องของคุณอยู่ได้นานที่สุด 30 วัน',
       },
       {
         en: 'Account, license and device data: while your account or license is active. After you close the account we delete or anonymise it within 90 days, except records we must keep by law (proposed period, pending review).',

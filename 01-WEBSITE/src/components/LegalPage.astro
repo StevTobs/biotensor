@@ -1,0 +1,14 @@
+---
+// Wrapper for legal pages. All legal text is a DRAFT until reviewed by a lawyer (BT-02.01.16–18).
+import Layout from '../layouts/Layout.astro';
+import T from './T.astro';
+interface Props { title: string; titleTh: string; description: string; updated: string }
+const { title, titleTh, description, updated } = Astro.props;
+---
+<Layout title={title} description={description} noindex>
+  <section class="page-hero"><div class="container"><p class="eyebrow">Legal</p><h1><T en={title} th={titleTh} /></h1><p class="meta-line"><T en={`Draft version · last updated ${updated}`} th={`ฉบับร่าง · ปรับปรุงล่าสุด ${updated}`} /></p></div></section>
+  <section class="section"><div class="container prose">
+    <div class="notice notice-draft"><div><strong><T en="Draft — not yet in effect" th="ฉบับร่าง — ยังไม่มีผลบังคับใช้" /></strong><p><T en="This document is under legal review and may change before it takes effect." th="เอกสารนี้อยู่ระหว่างการตรวจสอบทางกฎหมาย และอาจเปลี่ยนแปลงก่อนมีผลบังคับใช้" /></p></div></div>
+    <slot />
+  </div></section>
+</Layout>

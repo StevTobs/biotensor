@@ -1,0 +1,19 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import ContactCta from '../../components/ContactCta.astro';
+---
+<Layout title="Solutions" description="Computer Vision solutions from BIOTENSOR AI FORGE for agriculture and aquaculture, manufacturing, and quality inspection.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Solutions</p><h1><T en="Computer Vision" th="Computer Vision" /><br /><T en="for your operation" th="สำหรับงานของคุณ" /></h1><p class="lead"><T en="Train models on your own images, run them on your own machines, and keep results you can verify." th="ฝึกโมเดลจากภาพของคุณเอง รันบนเครื่องของคุณเอง และเก็บผลลัพธ์ที่ตรวจสอบได้" /></p></div></section>
+  <section class="section"><div class="container"><div class="cards cards-3">
+    <a class="card" href="/solutions/agriculture-aquaculture/"><div class="card-icon">⌁</div><h3><T en="Agriculture & Aquaculture" th="เกษตรและสัตว์น้ำ" /></h3><p><T en="Growth tracking and image analysis for farms, starting with TGTS." th="ติดตามการเติบโตและวิเคราะห์ภาพสำหรับฟาร์ม เริ่มจาก TGTS" /></p><span class="card-link"><T en="Explore" th="ดูเพิ่มเติม" /> <span>↗</span></span></a>
+    <a class="card" href="/solutions/manufacturing/"><div class="card-icon">◇</div><h3><T en="Manufacturing" th="การผลิต" /></h3><p><T en="Classification, Detection and Segmentation for production lines." th="Classification, Detection และ Segmentation สำหรับสายการผลิต" /></p><span class="card-link"><T en="Explore" th="ดูเพิ่มเติม" /> <span>↗</span></span></a>
+    <a class="card" href="/solutions/quality-inspection/"><div class="card-icon">◎</div><h3><T en="Quality Inspection" th="ตรวจสอบคุณภาพ" /></h3><p><T en="Visual inspection with evidence for every decision." th="ตรวจสอบด้วยภาพ พร้อมหลักฐานของทุกการตัดสินใจ" /></p><span class="card-link"><T en="Explore" th="ดูเพิ่มเติม" /> <span>↗</span></span></a>
+  </div></div></section>
+  <section class="section dark-section"><div class="container"><div class="section-heading"><p class="eyebrow">Why local AI</p><h2><T en="Your data," th="ข้อมูลของคุณ" /><br /><T en="your models" th="โมเดลของคุณ" /></h2></div><div class="spec-grid">
+    <article class="spec"><h3>On-Premise</h3><p><T en="Models run on your machines. Datasets and images are not sent to the cloud automatically." th="โมเดลทำงานบนเครื่องของคุณ Dataset และภาพไม่ถูกส่งขึ้น Cloud โดยอัตโนมัติ" /></p></article>
+    <article class="spec"><h3>No-code</h3><p><T en="Teams build and run models without writing code." th="ทีมสร้างและรันโมเดลได้โดยไม่ต้องเขียนโค้ด" /></p></article>
+    <article class="spec"><h3><T en="Verifiable" th="ตรวจสอบได้" /></h3><p><T en="Evaluate models before use and trace results back to their evidence." th="ประเมินโมเดลก่อนใช้งาน และตรวจผลย้อนกลับถึงหลักฐานได้" /></p></article>
+  </div></div></section>
+  <ContactCta />
+</Layout>

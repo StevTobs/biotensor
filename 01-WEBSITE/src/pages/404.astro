@@ -1,0 +1,7 @@
+---
+import Layout from '../layouts/Layout.astro';
+import T from '../components/T.astro';
+---
+<Layout title="Page not found" description="The page you are looking for could not be found." noindex>
+  <section class="page-hero"><div class="container"><p class="eyebrow">404</p><h1><T en="Page not found" th="ไม่พบหน้าที่ต้องการ" /></h1><p class="lead"><T en="The page may have moved or no longer exists." th="หน้านี้อาจถูกย้ายหรือไม่มีอยู่แล้ว" /></p><div class="hero-actions"><a class="button button-primary" href="/"><T en="Back to home" th="กลับหน้าแรก" /></a><a class="button button-outline" href="/products/" style="color: var(--white); border-color: #52647c;"><T en="Explore products" th="ดูผลิตภัณฑ์" /></a></div></div></section>
+</Layout>

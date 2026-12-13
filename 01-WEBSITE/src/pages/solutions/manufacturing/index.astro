@@ -1,0 +1,19 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import T from '../../../components/T.astro';
+import ContactCta from '../../../components/ContactCta.astro';
+---
+<Layout title="Manufacturing" description="Train and run Computer Vision models for production lines on your own data and machines with BIOTENSOR AI FORGE.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Solutions / Manufacturing</p><h1><T en="Vision models" th="โมเดลวิเคราะห์ภาพ" /><br /><T en="for your line" th="สำหรับสายการผลิตของคุณ" /></h1><p class="lead"><T en="Your products and your lighting are unique. Train models on your own images and run them next to the line." th="ชิ้นงานและสภาพแสงของแต่ละโรงงานไม่เหมือนกัน ฝึกโมเดลจากภาพของคุณเองแล้วรันข้างสายการผลิต" /></p></div></section>
+  <section class="section dark-section"><div class="container"><div class="section-heading"><p class="eyebrow">Typical applications</p><h2><T en="Pick the task" th="เลือกงาน" /><br /><T en="for the question" th="ให้ตรงกับคำถาม" /></h2></div><div class="spec-grid">
+    <article class="spec"><h3>Classification</h3><p><T en="Sort parts or images into groups, such as product type or pass / fail." th="แยกชิ้นงานหรือภาพเป็นกลุ่ม เช่น ประเภทสินค้า หรือผ่าน / ไม่ผ่าน" /></p></article>
+    <article class="spec"><h3>Detection</h3><p><T en="Find and count objects, or check that every component is present." th="ค้นหาและนับวัตถุ หรือตรวจว่ามีชิ้นส่วนครบ" /></p></article>
+    <article class="spec"><h3>Segmentation</h3><p><T en="Outline the exact area of a part, a region or a defect." th="แยกพื้นที่ของชิ้นงาน บริเวณ หรือข้อบกพร่องอย่างละเอียด" /></p></article>
+  </div></div></section>
+  <section class="section"><div class="container product-intro"><div><p class="eyebrow">How we work</p><h2><T en="Start small," th="เริ่มเล็ก" /><br /><T en="prove it, then scale" th="พิสูจน์ แล้วขยาย" /></h2></div><div class="feature-list">
+    <div class="feature"><strong><T en="Define acceptance criteria first" th="กำหนดเกณฑ์ตรวจรับก่อน" /></strong><p><T en="Agree on what a good result means for your line before training." th="ตกลงร่วมกันก่อนฝึกโมเดลว่าผลลัพธ์แบบไหนใช้ได้สำหรับสายการผลิตของคุณ" /></p></div>
+    <div class="feature"><strong><T en="Evaluate on your data" th="ประเมินด้วยข้อมูลของคุณ" /></strong><p><T en="Test on images the model has not seen, separated by batch or session." th="ทดสอบกับภาพที่โมเดลไม่เคยเห็น แยกตามล็อตหรือรอบการเก็บข้อมูล" /></p></div>
+    <div class="feature"><strong><T en="Deploy on-premise" th="ติดตั้งในโรงงาน" /></strong><p><T en="Run with Vision Runtime on machines in your facility." th="รันด้วย Vision Runtime บนเครื่องในโรงงานของคุณ" /></p></div>
+  </div></div></section>
+  <ContactCta />
+</Layout>

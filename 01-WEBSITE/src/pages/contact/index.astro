@@ -1,0 +1,26 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import { contact } from '../../data/site';
+const hasContact = Boolean(contact.email || contact.phone || contact.line);
+---
+<Layout title="Contact Sales" description="Contact the BIOTENSOR AI FORGE sales team about Commercial License, Enterprise deployment and pilot projects.">
+  <section class="page-hero"><div class="container"><p class="eyebrow">Contact Sales</p><h1><T en="Let's talk about" th="มาคุยกันเรื่อง" /><br /><T en="your use case" th="งานของคุณ" /></h1><p class="lead"><T en="Pricing is not published on this website. Our sales team will prepare a proposal for your organization." th="เราไม่แสดงราคาบนเว็บไซต์ ฝ่ายขายจะจัดทำข้อเสนอให้ตามความต้องการขององค์กรคุณ" /></p></div></section>
+  <section class="section"><div class="container">
+    <div class="section-heading"><h2><T en="We can help with" th="เราช่วยคุณได้เรื่อง" /></h2></div>
+    <div class="spec-grid" style="margin-bottom: 40px;">
+      <article class="edition"><h3>Commercial License</h3><p class="muted"><T en="Vision Forge Professional / Enterprise and Vision Runtime Pro." th="Vision Forge Professional / Enterprise และ Vision Runtime Pro" /></p></article>
+      <article class="edition"><h3><T en="Enterprise deployment" th="ติดตั้งระดับองค์กร" /></h3><p class="muted"><T en="On-premise installation and integration with your systems." th="ติดตั้งในสถานที่และเชื่อมต่อกับระบบขององค์กร" /></p></article>
+      <article class="edition"><h3><T en="Pilot projects" th="โครงการนำร่อง" /></h3><p class="muted"><T en="Scoped pilots with acceptance criteria agreed up front." th="โครงการนำร่องที่กำหนดขอบเขตและเกณฑ์ตรวจรับไว้ตั้งแต่ต้น" /></p></article>
+    </div>
+    {hasContact ? (
+      <div class="contact-grid">
+        {contact.email && <div class="contact-item"><span><T en="Email" th="อีเมล" /></span><a href={`mailto:${contact.email}`}>{contact.email}</a></div>}
+        {contact.phone && <div class="contact-item"><span><T en="Phone" th="โทรศัพท์" /></span><a href={`tel:${contact.phone.replace(/\s+/g, '')}`}>{contact.phone}</a></div>}
+        {contact.line && <div class="contact-item"><span>LINE</span><strong>{contact.line}</strong></div>}
+      </div>
+    ) : (
+      <div class="notice"><div><strong><T en="Contact channels are being set up" th="ช่องทางติดต่ออยู่ระหว่างเตรียม" /></strong><p><T en="Sales contact details will be published here shortly." th="ข้อมูลติดต่อฝ่ายขายจะประกาศที่หน้านี้เร็ว ๆ นี้" /></p></div></div>
+    )}
+  </div></section>
+</Layout>

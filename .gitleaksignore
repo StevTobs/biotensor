@@ -4,3 +4,5 @@
 0e9566770df332e7ab7e47c7309bff2276d485dc:02-LICENSE-MANAGER/tests/conftest.py:generic-api-key:84
 # 2026-12-13: the first version of this file quoted that fixture line in a comment.
 6a5fb419920f9483f3a9455bb47e3eb31199ce05:.gitleaksignore:generic-api-key:2
+# 2026-12-13: test_19 in test_registration.py uses a made-up passphrase to prove passwords never reach logs or tables.
+e8b390e8ddcc6edab77f71ac4d28640f8f4f722b:02-LICENSE-MANAGER/tests/server/test_registration.py:generic-api-key:254

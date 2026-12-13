@@ -57,6 +57,15 @@
 - **การตัดสินใจที่ต้องอนุมัติ:** Tech Stack T-01–T-05 (Electron + React, Python + FastAPI + PostgreSQL, Caddy, uv, Windows-first)
 - **ตรวจรับ:** เจ้าของโครงการอนุมัติ 2026-12-13
 
+### BT-03 License Manager (BT-03.01.01–51) — 2026-12-13
+
+- **Branch:** `feature/bt-03-license-manager` (ยังไม่ merge) · รายละเอียด `02-LICENSE-MANAGER/docs/`
+- **ตรวจแล้ว (ในเครื่อง):** pytest SQLite 115 ผ่าน / 1 ข้าม (PG-only) · PostgreSQL 112/112 ผ่าน · Playwright (Edge) ผ่าน · ruff ผ่าน · `validate_contracts.py` 0 problem · pip-audit 0 vulnerability · Docker build + compose + backup/restore + restart smoke test ผ่าน
+- **ยังไม่ได้ทดสอบ:** GitHub Actions job `license-manager`, staging จริง (ไม่มี environment), load test, pentest ภายนอก
+- **BLOCKED:** BT-03.01.50 (เชื่อมเว็บไซต์ — นอกขอบเขต BT-03)
+- **การตัดสินใจที่ต้องอนุมัติ:** D-02, D-03, D-04, D-05, D-09, D-10, D-11, D-12, C-1…C-5 (`02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md`)
+- **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+
 ## ประวัติ
 
 - **2026-12-13** — จัดโครงสร้างโฟลเดอร์ตาม Roadmap (BT-01–BT-11), เริ่มใช้ Git, ย้ายไฟล์ข้อมูลลับออกจาก workspace

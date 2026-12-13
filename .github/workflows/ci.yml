@@ -59,6 +59,39 @@ jobs:
         working-directory: 00-MASTER/architecture/sql
         run: psql -v ON_ERROR_STOP=1 -f license_server.postgres.sql -f test_license_server.postgres.sql
 
+  license-manager:
+    name: License Manager (BT-03) lint, tests on SQLite and PostgreSQL, image build
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust   # throwaway CI container, no credential needed
+          POSTGRES_DB: bt_license_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: 02-LICENSE-MANAGER
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - run: uv sync --frozen --python 3.11
+      - run: uv run ruff check .
+      - name: Tests on SQLite (unit, API, SDK, e2e)
+        run: uv run pytest -q -m "not ui"
+      - name: Tests on PostgreSQL 16
+        env:
+          BT_LICENSE_TEST_BACKEND: postgres
+          BT_LICENSE_TEST_POSTGRES_URL: postgresql+psycopg://postgres@localhost:5432/bt_license_test
+        run: uv run pytest -q -m "not ui and not e2e"
+      - name: Build server image
+        working-directory: .
+        run: docker build -f 02-LICENSE-MANAGER/deployment/Dockerfile -t biotensor/license-server:ci .
+
   design-system:
     name: Design tokens and brand assets
     runs-on: ubuntu-24.04

@@ -19,6 +19,10 @@ const mime = {
   '.xml': 'application/xml',
   '.txt': 'text/plain',
 };
+// Serve with the same Content-Security-Policy as production nginx.
+const csp = (await readFile('nginx.conf', 'utf8')).match(
+  /Content-Security-Policy "([^"]+)"/,
+)[1];
 const server = createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(
@@ -36,6 +40,7 @@ const server = createServer(async (req, res) => {
     res
       .writeHead(200, {
         'Content-Type': mime[extname(file)] || 'application/octet-stream',
+        'Content-Security-Policy': csp,
       })
       .end(body);
   } catch {

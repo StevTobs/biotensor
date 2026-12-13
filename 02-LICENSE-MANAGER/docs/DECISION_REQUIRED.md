@@ -56,6 +56,12 @@
 
 ทำแล้ว: `close-account`, `retention`, `export-user` (คู่มือ: [PRIVACY_OPERATIONS.md](PRIVACY_OPERATIONS.md)) ยังไม่ได้รันบน production
 
+**เจ้าของอนุมัติ "ใช้ตามที่เสนอ" (2026-12-14):** E-1 90 วัน · E-2 1 ปี · E-3 ทางเลือก ก. (ยอมรับ ตรงกับข้อความเว็บ) · E-4 เก็บ backup ฐานข้อมูล 30 วัน · E-5 ทำแล้ว (`PATCH /v1/me`, PR #16) · E-6 journald `MaxRetentionSec=365day` · E-7 ติดตั้ง cron หลังดูผล `--dry-run`
+
+ผล `retention --dry-run` บน production (2026-12-14): ทุกรายการเป็น 0 (ยังไม่มีบัญชีที่ปิด ไม่มีบันทึกอายุเกิน 1 ปี) · backup ที่อายุเกิน 30 วัน: 0 ไฟล์
+
+ยังไม่ได้ติดตั้งบน server (ต้องอนุมัติการเปลี่ยน production แยก): `deployment/privacy-retention.cron.example` (E-7), `deployment/backup-prune.cron.example` (E-4), `deployment/log-retention/` (E-6 — container ทุกตัวถูกสร้างใหม่ เว็บหยุดราว 10–30 วินาที)
+
 | # | เรื่อง | ค่าที่ใช้ไปก่อน | ต้องตัดสินใจ |
 |---|---|---|---|
 | E-1 | ลบ/ทำให้ระบุตัวตนไม่ได้หลังปิดบัญชี | 90 วัน (`CLOSED_ACCOUNT_RETENTION`) ตรงกับเว็บ | ยืนยัน 90 วัน — เหตุที่ไม่ลบทันที: ให้เวลาเปลี่ยนใจ/ตรวจข้อโต้แย้ง และ backup ฐานข้อมูลเก่าหมดอายุไปพร้อมกัน |

@@ -50,7 +50,7 @@ $DC exec license-server bt-license-admin retention             # ลบจริ
 
 **การป้องกันใน PostgreSQL (migration 0004):** ตาราง `audit_log` ยังแก้ไขหรือ TRUNCATE ไม่ได้ การลบทำได้เฉพาะเมื่อ transaction เปิดสวิตช์ `bt.audit_retention` **และ** แถวนั้นอายุเกิน 365 วันตามนาฬิกาของฐานข้อมูล ถ้าโค้ดผิดพลาดก็ลบบันทึกที่ใหม่กว่านั้นไม่ได้
 
-**ตัวอย่าง cron** (ยังไม่ได้ติดตั้งบน production รอเจ้าของอนุมัติ): `deployment/privacy-retention.cron.example`
+**cron** (เจ้าของอนุมัติระยะเวลาแล้ว 2026-12-14 ยังไม่ได้ติดตั้งบน server): `deployment/privacy-retention.cron.example` (ลบตามระยะเวลา) · `deployment/backup-prune.cron.example` (backup อายุเกิน 30 วัน) · `deployment/log-retention/` (log ไม่เกิน 1 ปี)
 
 ## 3. log ของ server (Docker / nginx) — ข้อเสนอ ยังไม่ติดตั้ง
 
@@ -81,4 +81,4 @@ log ของ gateway (nginx), website และ license-server ออกทา�
    (หรือ `--output <path>` ภายใน container — ไม่เขียนทับไฟล์ที่มีอยู่ และตั้งสิทธิ์ 600)
 3. ไฟล์ JSON มี: บัญชี องค์กรและบทบาท License ขององค์กร activation อุปกรณ์ ประวัติการตรวจสิทธิ์ (lease) session (เวลาเท่านั้น) ประวัติดาวน์โหลด และบันทึกความปลอดภัยที่เกี่ยวกับบัญชี (รวม IP) **ไม่มี** password hash, token, secret ของ MFA หรือกุญแจใด ๆ
 4. ส่งไฟล์ไปที่อีเมลของบัญชีภายใน 30 วัน แล้วลบไฟล์บน server (`shred -u`)
-5. คำขอแก้ไข: **ยังไม่มีเครื่องมือ** (ผู้ใช้แก้ชื่อหรือการรับข่าวสารเองไม่ได้ และ Admin Dashboard ยังไม่มีหน้าแก้ข้อมูลผู้ใช้) ตอนนี้ต้องแก้ในฐานข้อมูลด้วยมือโดย bt_admin และจดบันทึกไว้ — เสนอเป็นงานถัดไปใน DECISION_REQUIRED.md E-5 คำขอลบ: ใช้ขั้นตอนปิดบัญชีในข้อ 1
+5. คำขอแก้ไข: ผู้ใช้แก้ชื่อ เบอร์โทร LINE ID และการรับข่าวสารเองได้ที่หน้าบัญชี (`PATCH /v1/me`) ข้อมูลอื่นให้ bt_admin แก้ในฐานข้อมูลและจดบันทึกไว้ คำขอลบ: ใช้ขั้นตอนปิดบัญชีในข้อ 1

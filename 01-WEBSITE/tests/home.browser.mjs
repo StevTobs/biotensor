@@ -173,14 +173,21 @@ try {
     }
   }
   const links = new Set();
+  const mailtos = new Set();
   for (const route of routes) {
     await page.goto(base + route);
     for (const href of await page
       .locator('a[href]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('href')))) {
+      if (href.startsWith('mailto:')) {
+        mailtos.add(href);
+        continue;
+      }
       links.add(new URL(href, base + route).href);
     }
   }
+  // Only the owner-confirmed address may appear as a mailto link (legal pages).
+  assert.deepEqual([...mailtos], ['mailto:biotensor838@gmail.com']);
   for (const href of links) {
     const url = new URL(href);
     assert.equal(url.origin, base, 'Unexpected external link');

@@ -13,6 +13,16 @@
       "title": "Token is invalid or expired"
     },
     {
+      "code": "BT-LIC-0402",
+      "http_status": 400,
+      "title": "Link has expired"
+    },
+    {
+      "code": "BT-LIC-0403",
+      "http_status": 400,
+      "title": "Link was already used"
+    },
+    {
       "code": "BT-LIC-0404",
       "http_status": 404,
       "title": "Not found"
@@ -78,6 +88,11 @@
       "title": "A trial was already used"
     },
     {
+      "code": "BT-LIC-4404",
+      "http_status": 404,
+      "title": "No installer has been released for this product yet"
+    },
+    {
       "code": "BT-LIC-4405",
       "http_status": 403,
       "title": "Licence is suspended or revoked"
@@ -131,6 +146,11 @@
       "code": "BT-LIC-5503",
       "http_status": 503,
       "title": "Service unavailable"
+    },
+    {
+      "code": "BT-LIC-5504",
+      "http_status": 503,
+      "title": "Email could not be sent, try again later"
     },
     {
       "code": "BT-LIC-5510",

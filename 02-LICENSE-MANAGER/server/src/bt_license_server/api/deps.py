@@ -15,6 +15,7 @@ from ..security import token_hash
 from ..services import accounts
 
 ADMIN_COOKIE = "bt_admin"
+WEB_COOKIE = "bt_session"  # website sign-in (BT-03.01.50): HttpOnly, Secure, SameSite=Strict, set by the server
 CSRF_HEADER = "x-csrf-token"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
@@ -45,7 +46,20 @@ def bearer_token(request: Request) -> str:
     return token.strip()
 
 
+def web_session_token(request: Request) -> str | None:
+    token = request.cookies.get(WEB_COOKIE)
+    return token if token and len(token) <= 128 else None
+
+
 def current_user(ctx: AppContext, session: Session, request: Request) -> User:
+    """Desktop apps send `Authorization: Bearer`; the website sends its HttpOnly cookie + X-CSRF-Token."""
+    if "authorization" not in request.headers:
+        token = web_session_token(request)
+        if token is not None:
+            if request.method not in SAFE_METHODS:
+                accounts.check_web_csrf(token, request.headers.get(CSRF_HEADER, ""))
+            user, _ = accounts.session_user(ctx, session, token, ("web",))
+            return user
     user, _ = accounts.session_user(ctx, session, bearer_token(request), ("access",))
     return user
 

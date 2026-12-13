@@ -117,7 +117,7 @@ class AuthSession(Base):
     __tablename__ = "auth_sessions"
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
-    kind: Mapped[str] = mapped_column(String(10))  # access | refresh | admin
+    kind: Mapped[str] = mapped_column(String(10))  # access | refresh | admin | web
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     family_id: Mapped[uuid.UUID] = mapped_column(Uuid, default=new_id)  # refresh-token rotation chain
     csrf_hash: Mapped[bytes | None] = mapped_column(LargeBinary(32))
@@ -126,7 +126,7 @@ class AuthSession(Base):
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     __table_args__ = (
-        CheckConstraint("kind IN ('access','refresh','admin')", name="ck_session_kind"),
+        CheckConstraint("kind IN ('access','refresh','admin','web')", name="ck_session_kind"),
         Index("ix_auth_sessions_family", "family_id"),
     )
 

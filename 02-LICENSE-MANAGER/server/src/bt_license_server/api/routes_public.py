@@ -10,14 +10,14 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import ValidationError
 from sqlalchemy import select, text
 
-from .. import errors
+from .. import errors, policy
 from ..context import iso
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..models import Activation, Device, License, SigningKey
 from ..services import accounts, downloads, licensing
 from . import schemas
-from .deps import client_ip, ctx_of, current_user, parse_uuid
+from .deps import CSRF_HEADER, WEB_COOKIE, bearer_token, client_ip, ctx_of, current_user, parse_uuid, web_session_token
 
 router = APIRouter()
 
@@ -102,6 +102,53 @@ def token(body: schemas.LoginRequest, request: Request) -> dict[str, Any]:
         return _tokens(accounts.login(ctx, s, body.email, body.password, ip))
 
 
+def _session_body(user, csrf: str) -> dict[str, Any]:
+    return {"csrf_token": csrf, "user_id": str(user.id), "email": user.email, "name": user.name,
+            "email_verified": user.email_verified_at is not None}
+
+
+@router.post("/v1/auth/session")
+def web_login(body: schemas.LoginRequest, request: Request) -> JSONResponse:
+    """Website sign-in: sets the HttpOnly session cookie. The page keeps only csrf_token (useless without the cookie)."""
+    ctx, ip = ctx_of(request), client_ip(request)
+    rate_limit(ctx, "login_ip", ip or "-")
+    rate_limit(ctx, "login_account", body.email.lower())
+    with ctx.db.session() as s:
+        token_value, user = accounts.web_login(ctx, s, body.email, body.password, ip)
+        out = _session_body(user, accounts.web_csrf(token_value))
+    resp = JSONResponse(out)
+    resp.set_cookie(WEB_COOKIE, token_value, httponly=True, secure=ctx.settings.cookie_secure, samesite="strict",
+                    path=ctx.settings.cookie_path, max_age=int(policy.WEB_SESSION_TTL.total_seconds()))
+    return resp
+
+
+@router.get("/v1/auth/session")
+def web_session(request: Request) -> dict[str, Any]:
+    """Who is signed in, and the CSRF token again (after a page reload)."""
+    ctx = ctx_of(request)
+    token_value = web_session_token(request)
+    if token_value is None:
+        raise ProblemError(errors.AUTH_REQUIRED)
+    with ctx.db.session() as s:
+        user, _ = accounts.session_user(ctx, s, token_value, ("web",))
+        return _session_body(user, accounts.web_csrf(token_value))
+
+
+@router.delete("/v1/auth/session", status_code=204)
+def web_logout(request: Request) -> Response:
+    """Always clears the cookie. A live session also needs X-CSRF-Token, so other sites cannot sign the user out."""
+    ctx = ctx_of(request)
+    token_value = web_session_token(request)
+    if token_value is not None:
+        accounts.check_web_csrf(token_value, request.headers.get(CSRF_HEADER, ""))
+        with ctx.db.session() as s:
+            accounts.logout(ctx, s, token_value)
+    resp = Response(status_code=204)
+    resp.delete_cookie(WEB_COOKIE, path=ctx.settings.cookie_path, secure=ctx.settings.cookie_secure, httponly=True,
+                       samesite="strict")
+    return resp
+
+
 @router.post("/v1/auth/refresh")
 def refresh_token(body: schemas.RefreshTokenRequest, request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
@@ -115,7 +162,7 @@ def logout(request: Request) -> Response:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
         user = current_user(ctx, s, request)
-        token_value = request.headers["authorization"].partition(" ")[2].strip()
+        token_value = bearer_token(request)  # the website signs out with DELETE /v1/auth/session
         accounts.logout(ctx, s, token_value)
         audit(s, "account.logout", "user", user.id, actor=user.id, ip=client_ip(request))
     return Response(status_code=204)
@@ -273,6 +320,12 @@ def catalog(request: Request) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ downloads (BT-03.01.51)
+
+
+@router.get("/v1/releases")
+def releases(request: Request) -> dict[str, Any]:
+    """Published installers. Empty until a real release exists, so pages can say "not available yet"."""
+    return {"releases": downloads.published(ctx_of(request))}
 
 
 @router.post("/v1/downloads", status_code=201)

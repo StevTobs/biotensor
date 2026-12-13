@@ -202,7 +202,7 @@ def test_logs_do_not_contain_secrets(api):
 # ------------------------------------------------------------------ download gating (BT-03.01.51)
 
 
-def test_download_link_is_one_time_and_short_lived(api):
+def test_download_link_is_one_time_and_short_lived(api, sample_release):
     _, auth = api.user()
     assert api.c.post("/v1/downloads", json={"product": "vision-forge", "version": "0.1.0"}).status_code == 401
     r = api.c.post("/v1/downloads", headers=auth, json={"product": "vision-forge", "version": "0.1.0"})

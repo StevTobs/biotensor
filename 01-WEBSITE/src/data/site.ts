@@ -26,7 +26,7 @@ export const productStatus = {
 // Version of the Terms of Service / EULA / Privacy Policy the user accepts at sign-up (sent as
 // accept_terms_version, max 40 characters). Change it whenever the legal text changes.
 // '-review' = full text in use while it waits for legal review (BT-02.01.16-18).
-export const termsVersion = '2026-12-13-review-2';
+export const termsVersion = '2026-12-13-review-3';
 
 // Legal pages (BT-02.01.16-18). entity: registered name + address of the provider; null until the owner
 // gives it (never invent it). privacyEmail: confirmed by the owner 2026-12-13.

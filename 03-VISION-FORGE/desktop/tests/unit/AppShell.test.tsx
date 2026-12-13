@@ -51,7 +51,7 @@ describe('AppShell', () => {
   it('shows the version from the main process', async () => {
     installInfo(async () => info);
     render(<AppShell />);
-    expect(await screen.findByText('v0.1.0')).toBeInTheDocument();
+    expect(await screen.findByTestId('status-version')).toHaveTextContent('v0.1.0');
     expect(screen.queryByText('Development')).not.toBeInTheDocument();
   });
 

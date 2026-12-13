@@ -118,6 +118,13 @@ test('Lite trial: 2 AI nodes allowed, a third is refused by the licence', async 
   await page.getByRole('button', { name: /เริ่มทดลองใช้ Vision Forge Lite 90 วัน/ }).click();
   await expect(page.getByRole('navigation', { name: 'เมนูหลัก' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('status-license')).toHaveText(/Lite · ใช้งานได้/);
+  // Home Dashboard (BT-04.01.03) reflects the Lite lease
+  await expect(page.getByTestId('home-workflow-nodes')).toContainText('สูงสุด 2 AI Node');
+  await expect(
+    page.getByTestId('home-dashboard').locator('[data-key="forge.export.tensorrt"]'),
+  ).toHaveAttribute('data-included', 'false');
+  await expect(page.getByTestId('home-license-expiry')).toContainText('(อีก 90 วัน)');
+  await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.03-home-lite.png'), fullPage: true });
 
   // The Workflow editor is BT-04.07; the licence check it will call is already reachable through the bridge.
   const results = await page.evaluate(async () => {

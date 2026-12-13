@@ -59,6 +59,22 @@ test('splash closes and the main window shows the shell', async () => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('หน้าหลัก');
   await expect(page.getByTestId('status-version')).toHaveText(`v${VERSION}`);
   await expect(page.getByText('Development')).toHaveCount(0);
+  // Home Dashboard (BT-04.01.03) for the activated sample Professional licence: values come from the lease.
+  const home = page.getByTestId('home-dashboard');
+  await expect(home).toBeVisible();
+  await expect(page.getByTestId('home-license-state')).toHaveText('ใช้งานได้');
+  await expect(page.getByTestId('home-engine')).toHaveText('เชื่อมต่อแล้ว');
+  await expect(page.getByTestId('home-workflow-nodes')).toHaveText('AI Node ไม่จำกัด');
+  await expect(home.locator('[data-key="forge.export.tensorrt"]')).toHaveAttribute('data-included', 'true');
+  await expect(home.locator('[data-key="forge.export.hailo"]')).toHaveAttribute('data-included', 'false');
+  await expect(page.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeDisabled();
+  await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.03-home-dashboard.png'), fullPage: true });
+  await page
+    .getByRole('list', { name: 'ขั้นตอนการทำงาน' })
+    .getByRole('link', { name: /Training/ })
+    .click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Training');
+  await page.getByRole('link', { name: 'หน้าหลัก', exact: true }).click();
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.01-home.png') });
   expect(consoleErrors).toEqual([]);
 });

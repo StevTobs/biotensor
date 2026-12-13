@@ -5,6 +5,7 @@ import { useHashRoute } from '../useHashRoute';
 import { LicenseBanner } from '../license/LicenseGate';
 import { LicensePanel } from '../license/LicensePanel';
 import { useOptionalLicense } from '../license/LicenseContext';
+import { HomeView } from '../views/HomeView';
 import { PlaceholderView } from '../views/PlaceholderView';
 import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
@@ -55,7 +56,7 @@ export function AppShell() {
         </header>
         {license && <LicenseBanner />}
         {license && route.id === 'settings' && <LicensePanel />}
-        <PlaceholderView route={route} />
+        {route.id === 'home' ? <HomeView license={license} info={info} /> : <PlaceholderView route={route} />}
       </main>
       <StatusBar info={info} license={license} />
     </div>

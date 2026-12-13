@@ -33,6 +33,10 @@ import '../../../styles/account.css';
           novalidate
           data-terms-version={termsVersion}
         >
+          <p class="form-required-note">
+            <span class="req" aria-hidden="true">*</span>
+            <T en="Required field" th="จำเป็นต้องกรอก" />
+          </p>
           <div class="field">
             <label for="register-name"><T en="Name" th="ชื่อ" /></label>
             <input

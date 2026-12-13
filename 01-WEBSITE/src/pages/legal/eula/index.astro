@@ -1,7 +1,8 @@
 ---
 // BT-02.01.18 EULA for BIOTENSOR software (Vision Forge, Vision Runtime). Based on
-// 00-MASTER/COMMERCIAL_LICENSE_AGREEMENT.md. Open decisions there (D-03 after expiry, D-05 transfer rules,
-// D-06 Lite model use, D-07 air-gapped, warranty period, liability cap) are NOT stated here.
+// 00-MASTER/COMMERCIAL_LICENSE_AGREEMENT.md. D-03/D-04/D-05 approved by the owner 2026-12-13
+// (02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md). Still open and NOT stated here: D-06 Lite model use,
+// D-07 air-gapped, warranty period, liability cap.
 // Numbers come from 02-LICENSE-MANAGER/server/src/bt_license_server/policy.py.
 import LegalPage from '../../../components/LegalPage.astro';
 import T from '../../../components/T.astro';
@@ -49,8 +50,8 @@ const blocks: Block[] = [
         th: 'Enterprise: License ตลอดอายุการใช้งานสำหรับเวอร์ชันที่ส่งมอบ อัปเดตและการสนับสนุนเป็นไปตามสัญญาของคุณ',
       },
       {
-        en: 'What the Software allows after a license ends is stated in the Software and in your order before you buy.',
-        th: 'สิ่งที่ซอฟต์แวร์ยังทำได้หลัง License สิ้นสุด จะระบุในซอฟต์แวร์และในใบสั่งซื้อก่อนการซื้อ',
+        en: 'When a license or trial ends, the Software becomes read-only: you can still open your projects and the files you exported, but you cannot train or export new models until you have a valid license.',
+        th: 'เมื่อ License หรือสิทธิ์ทดลองสิ้นสุด ซอฟต์แวร์จะเป็นแบบอ่านอย่างเดียว: ยังเปิด Project และไฟล์ที่ส่งออกไว้ได้ แต่ฝึกหรือส่งออกโมเดลใหม่ไม่ได้จนกว่าจะมี License ที่ใช้ได้',
       },
     ],
   },
@@ -65,12 +66,12 @@ const blocks: Block[] = [
         th: 'การเปิดใช้งานครั้งแรกต้องเชื่อมต่ออินเทอร์เน็ต หลังจากนั้นซอฟต์แวร์ทำงานออฟไลน์ได้',
       },
       {
-        en: 'The Software checks the license online about once a month. If it cannot connect, it keeps working for an offline grace period (currently 14 days) before it asks you to connect.',
-        th: 'ซอฟต์แวร์ตรวจสอบสิทธิ์ออนไลน์ประมาณเดือนละครั้ง หากเชื่อมต่อไม่ได้ จะยังทำงานต่อได้ในช่วงผ่อนผันออฟไลน์ (ปัจจุบัน 14 วัน) ก่อนขอให้เชื่อมต่อ',
+        en: 'The Software checks the license online every 30 days. If it cannot connect, it keeps working for a further 14-day grace period (up to 44 days offline in total) before it asks you to connect.',
+        th: 'ซอฟต์แวร์ตรวจสอบสิทธิ์ออนไลน์ทุก 30 วัน หากเชื่อมต่อไม่ได้ จะยังทำงานต่อได้อีก 14 วันในช่วงผ่อนผัน (ออฟไลน์ได้รวมสูงสุด 44 วัน) ก่อนขอให้เชื่อมต่อ',
       },
       {
-        en: 'Each seat may be active on one computer at a time. You may move a seat to another computer by deactivating it on the old one, subject to the limits shown in the Software.',
-        th: '1 Seat ใช้งานได้บน 1 เครื่องในเวลาเดียวกัน ย้าย Seat ไปเครื่องอื่นได้โดยยกเลิกการเปิดใช้งานบนเครื่องเดิม ตามเงื่อนไขที่แสดงในซอฟต์แวร์',
+        en: 'Each seat may be active on one computer at a time. You may move a seat to another computer yourself up to 3 times in any 365 days. After that, contact support to reset it; a reset by support does not count toward the limit.',
+        th: '1 Seat ใช้งานได้บน 1 เครื่องในเวลาเดียวกัน ย้าย Seat ไปเครื่องอื่นด้วยตนเองได้ 3 ครั้งในรอบ 365 วัน เกินจากนั้นให้ติดต่อฝ่ายสนับสนุนเพื่อ Reset โดยการ Reset จากฝ่ายสนับสนุนไม่นับรวมในจำนวนนี้',
       },
       {
         en: 'For activation and checks the Software sends only: license details, a device identifier derived from hardware information, a device key, operating system, Software version and time. It never sends your data or models. See the Privacy Policy.',

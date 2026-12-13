@@ -75,6 +75,8 @@ class User(Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(16))     # E.164, e.g. +66812345678 (nullable: older accounts)
+    line_id: Mapped[str | None] = mapped_column(String(50))
     mfa_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)  # last accepted TOTP time step (replay guard)
     accepted_terms_version: Mapped[str] = mapped_column(String(40))

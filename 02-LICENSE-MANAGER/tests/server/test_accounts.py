@@ -18,7 +18,7 @@ def test_register_verify_login(api):
 def test_register_does_not_reveal_existing_account(api):
     email = api.register()
     r = api.c.post("/v1/accounts", json={"email": email.upper(), "password": PASSWORD, "name": "Other",
-                                         "accept_terms_version": "2026-12"})
+                                         "organization": "Sample Org", "accept_terms_version": "2026-12"})
     assert r.status_code == 202 and r.content == b""
 
 
@@ -110,5 +110,5 @@ def test_validation_errors_are_problem_json(api):
 
 def test_unknown_fields_rejected(api):
     r = api.c.post("/v1/accounts", json={"email": "a@example.com", "password": PASSWORD, "name": "x",
-                                         "accept_terms_version": "1", "is_admin": True})
+                                         "organization": "Sample Org", "accept_terms_version": "1", "is_admin": True})
     assert r.status_code == 400

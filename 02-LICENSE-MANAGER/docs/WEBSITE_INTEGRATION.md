@@ -21,7 +21,7 @@ https://www.biotensor.tech/api/license/v1/...
 
 | ขั้นตอน | Request | ผล |
 |---|---|---|
-| เข้าสู่ระบบ | `POST /api/license/v1/auth/session` `{email, password}` | server ตั้ง cookie `bt_session` (HttpOnly, Secure, SameSite=Strict, Path=/api/license, 7 วัน, หมดถ้าไม่ใช้ 24 ชม.) และตอบ `{csrf_token, user_id, email, name, email_verified}` |
+| เข้าสู่ระบบ | `POST /api/license/v1/auth/session` `{email, password}` | server ตั้ง cookie `bt_session` (HttpOnly, Secure, SameSite=Strict, Path=/api/license, 7 วัน, หมดถ้าไม่ใช้ 24 ชม.) และตอบ `{csrf_token, user_id, email, name, email_verified, phone, line_id}` (phone / line_id เป็น null ได้สำหรับบัญชีเก่า) |
 | ใช้งาน | `GET` ใด ๆ — เบราว์เซอร์แนบ cookie เอง | ไม่ต้องทำอะไรเพิ่ม |
 | เปลี่ยนข้อมูล | `POST` / `PATCH` / `DELETE` | ต้องส่ง header `X-CSRF-Token: <csrf_token>` ไม่ส่ง → 403 `BT-LIC-1405` |
 | โหลดหน้าใหม่ | `GET /api/license/v1/auth/session` | ได้ข้อมูลผู้ใช้ + `csrf_token` เดิม · 401 = ยังไม่ได้เข้าสู่ระบบ |
@@ -61,10 +61,11 @@ async function api(path, { method = "GET", body } = {}) {
 
 | หน้า | Flow |
 |---|---|
-| สมัคร | `POST /v1/accounts` `{email, password, name, accept_terms_version, organization?, marketing_opt_in?}` → **202 เสมอ** แม้อีเมลซ้ำ → แสดง "ถ้าใช้อีเมลนี้ได้ เราส่งลิงก์ยืนยันไปแล้ว" (ห้ามบอกว่าอีเมลมีแล้วหรือไม่) |
+| สมัคร | `POST /v1/accounts` `{email, password, name, organization, accept_terms_version, phone, line_id?, marketing_opt_in?}` (กติกา phone / LINE ID ดู §เบอร์โทรและ LINE ID) → **202 เสมอ** แม้อีเมลซ้ำ → แสดง "ถ้าใช้อีเมลนี้ได้ เราส่งลิงก์ยืนยันไปแล้ว" (ห้ามบอกว่าอีเมลมีแล้วหรือไม่) |
 | `/account/verify/?token=…` | อ่าน `token` จาก URL → `POST /v1/accounts/verify-email {token}` → 204 = สำเร็จ |
 | ลืมรหัสผ่าน | `POST /v1/accounts/password-reset {email}` → 202 เสมอ |
 | `/account/reset/?token=…` | ฟอร์มรหัสใหม่ → `POST /v1/accounts/password-reset/confirm {token, new_password}` → 204 (session เดิมทุกที่หลุด ให้เข้าสู่ระบบใหม่) |
+| แก้ข้อมูลติดต่อ | `PATCH /v1/me` `{name?, phone?, line_id?, marketing_opt_in?}` + `X-CSRF-Token` → 200 ข้อมูลใหม่ + `changed` · `line_id: null` = ลบ · ลบ phone ไม่ได้ |
 | เข้าสู่ระบบ / Portal | §2 → `GET /v1/me`, `GET /v1/me/licenses`, `GET /v1/me/activations`, `DELETE /v1/activations/{id}` (ปลดเครื่อง) |
 | ทดลองใช้ Lite | `POST /v1/trials` (+CSRF) → 201 · ใช้แล้ว → 409 `BT-LIC-4403` |
 | Download Center | `GET /v1/releases` → ถ้า `releases` ว่าง แสดง "ยังไม่เปิดให้ดาวน์โหลด" · มีแล้ว → `POST /v1/downloads {product, version}` (+CSRF) → เปิด `url` ที่ได้ (ใช้ครั้งเดียว 10 นาที) |
@@ -133,3 +134,21 @@ staging ต้องมี SMTP จริงหรือ SMTP ทดสอบ (�
 - ตัวติดตั้งจริง — `GET /v1/releases` ว่าง, `POST /v1/downloads` ตอบ 404 `BT-LIC-4404` จนกว่าจะเพิ่ม release ใน `catalog/releases.v1.json` (ต้องอัปโหลดไฟล์จริงก่อน)
 - ผู้ให้บริการ SMTP (D-SMTP ใน `DECISION_REQUIRED.md`)
 - HTTPS บน server (BT-02.01.23) — **API จะไม่ deploy ก่อน HTTPS**
+
+
+## เบอร์โทรและ LINE ID (API 0.4.0)
+
+ให้เว็บตรวจรูปแบบเดียวกับ server (server ตรวจซ้ำเสมอ):
+
+| ช่อง | กติกา | server เก็บเป็น |
+|---|---|---|
+| `phone` | อักขระ `0-9 + - ช่องว่าง` ยาว 9–20 (regex `^[0-9+\-\s]{9,20}$`) แล้วตัดช่องว่าง / `-` ออก: เบอร์ไทยขึ้นต้น `0` ตามด้วย 8–9 หลัก หรือเบอร์ต่างประเทศขึ้นต้น `+` ตามด้วย 8–15 หลัก (หลักแรกไม่ใช่ 0) `+` อยู่ได้เฉพาะตัวแรก | E.164 เช่น `081-234-5678` → `+66812345678`, `02 123 4567` → `+6621234567` |
+| `line_id` | ไม่บังคับ 1–50 ตัว `^@?[A-Za-z0-9._-]{1,50}$` (นำหน้าด้วย `@` ได้ สำหรับบัญชีทางการ) | ตัวพิมพ์เล็ก |
+| `organization` | **บังคับ** 1–200 ตัว ต้องมีอักขระที่ไม่ใช่ช่องว่าง | ตามที่กรอก (`GET /v1/me` คืนใน `organization`) |
+
+- error: 400 `BT-LIC-0400` และ `detail` ขึ้นต้นด้วยชื่อช่อง (`phone: …`, `line_id: …`) เหมือนช่องอื่น
+- **ลำดับ deploy:** server 0.4.0 รับ phone แบบ**ไม่บังคับ**ก่อน (เว็บเดิมที่ยังไม่ส่ง phone สมัครได้ต่อ) → เว็บเพิ่มช่องและบังคับกรอก → เจ้าของตั้ง `BT_LICENSE_REGISTER_REQUIRE_PHONE=true` ใน license.env แล้ว restart license-server จากนั้น server จึงปฏิเสธการสมัครที่ไม่มี phone
+- บัญชีเก่าไม่มีเบอร์ (`phone: null`) ยังเข้าสู่ระบบและเปิดหน้าบัญชีได้ หน้าบัญชีควรชวนให้เพิ่มเบอร์ผ่าน `PATCH /v1/me`
+- สมัครด้วยอีเมลซ้ำยังได้ 202 และ**ไม่**แก้เบอร์ / LINE ID ของบัญชีเดิม
+- `organization` server บังคับตั้งแต่ 0.4.0 (เว็บบังคับอยู่แล้ว จึง deploy ได้ทันที)
+- เจ้าหน้าที่ค้นลูกค้าด้วยเบอร์ได้ใน Admin Dashboard · server ไม่บันทึกเบอร์ / LINE ID ลง log (audit เก็บแค่ชื่อช่องที่แก้)

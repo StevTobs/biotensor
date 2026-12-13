@@ -214,7 +214,7 @@ loaders.customers = async () => {
   if (!data) return;
   $("#customers-table").replaceChildren(table([
     { label: "องค์กร", key: "name" },
-    { label: "สมาชิก", render: (r) => r.members.map((m) => `${m.email} (${m.role}${m.verified ? "" : ", ยังไม่ยืนยัน"})`).join(", ") },
+    { label: "สมาชิก", render: (r) => r.members.map((m) => `${m.email}${m.phone ? " · " + m.phone : ""}${m.line_id ? " · LINE " + m.line_id : ""} (${m.role}${m.verified ? "" : ", ยังไม่ยืนยัน"})`).join(", ") },
     { label: "License", key: "licenses", num: true },
     { label: "สมัครเมื่อ", render: (r) => fmtDate(r.created_at) },
     { label: "", render: (r) => el("span", { class: "actions" },

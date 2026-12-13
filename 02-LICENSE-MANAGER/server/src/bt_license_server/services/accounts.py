@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -53,7 +54,8 @@ def _send_verification(ctx: AppContext, session: Session, user: User) -> None:
 
 
 def register(ctx: AppContext, session: Session, *, email: str, password: str, name: str, organization: str | None,
-             accept_terms_version: str, marketing_opt_in: bool, ip: str | None) -> None:
+             accept_terms_version: str, marketing_opt_in: bool, ip: str | None,
+             phone: str | None = None, line_id: str | None = None) -> None:
     """BT-03.01.01. Always succeeds from the caller's view (202) so the response does not reveal existing accounts.
 
     The new account is PENDING_VERIFICATION (status 'active', email_verified_at NULL): it cannot sign in, get a
@@ -67,7 +69,7 @@ def register(ctx: AppContext, session: Session, *, email: str, password: str, na
     if existing is None:
         try:
             _create_account(ctx, session, email_n, password_hash, name, organization, accept_terms_version,
-                            marketing_opt_in, ip)
+                            marketing_opt_in, ip, phone, line_id)
             return
         except IntegrityError:
             # A concurrent request created this email between our SELECT and INSERT. The unique constraint
@@ -82,8 +84,9 @@ def register(ctx: AppContext, session: Session, *, email: str, password: str, na
 
 
 def _create_account(ctx: AppContext, session: Session, email_n: str, password_hash: str, name: str,
-                    organization: str | None, accept_terms_version: str, marketing_opt_in: bool, ip: str | None) -> None:
-    user = User(email=email_n, password_hash=password_hash, name=name.strip(),
+                    organization: str | None, accept_terms_version: str, marketing_opt_in: bool, ip: str | None,
+                    phone: str | None = None, line_id: str | None = None) -> None:
+    user = User(email=email_n, password_hash=password_hash, name=name.strip(), phone=phone, line_id=line_id,
                 accepted_terms_version=accept_terms_version, marketing_opt_in=marketing_opt_in)
     org = Organization(name=(organization or name).strip()[:200])
     session.add_all([user, org])
@@ -303,3 +306,28 @@ def web_login(ctx: AppContext, session: Session, email: str, password: str, ip: 
                             expires_at=now + policy.WEB_SESSION_TTL, last_used_at=now))
     audit(session, "account.login", "user", user.id, actor=user.id, ip=ip, via="web")
     return token, user
+
+
+def update_profile(session: Session, user: User, fields: dict[str, Any], *, ip: str | None) -> list[str]:
+    """PATCH /v1/me. `fields` holds only what the caller sent (already validated and normalised)."""
+    if "phone" in fields and fields["phone"] is None:
+        raise ProblemError(errors.VALIDATION, "phone: cannot be removed, send a new number instead")
+    if ("name" in fields and fields["name"] is None) or ("marketing_opt_in" in fields and fields["marketing_opt_in"] is None):
+        raise ProblemError(errors.VALIDATION, "name / marketing_opt_in: null is not allowed")
+    if "name" in fields:
+        fields["name"] = fields["name"].strip()
+    changed = sorted(k for k, v in fields.items() if getattr(user, k) != v)
+    for k in changed:
+        setattr(user, k, fields[k])
+    if changed:  # field names only: the values are personal data
+        audit(session, "account.profile_update", "user", user.id, actor=user.id, ip=ip, fields=changed)
+    return changed
+
+
+def primary_org_name(session: Session, user_id: uuid.UUID) -> str | None:
+    """Name of the organisation the person registered with (the one they own; else the first membership)."""
+    rows = session.execute(select(Organization.name, Membership.role).join(
+        Membership, Membership.organization_id == Organization.id).where(Membership.user_id == user_id)
+        .order_by(Organization.created_at)).all()
+    owned = [r.name for r in rows if r.role == "org_owner"]
+    return (owned or [r.name for r in rows] or [None])[0]

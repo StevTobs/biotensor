@@ -21,7 +21,7 @@ Internet ──443──▶ gateway (nginx) ──┬── /              ─�
 ## เงื่อนไขก่อน deploy production (ยังไม่ครบ)
 
 1. HTTPS บน server ทำงานแล้ว (BT-02.01.23) — server ไม่ยอมเริ่มถ้า URL ไม่ใช่ `https://`
-2. มีผู้ให้บริการ SMTP (port 587 + STARTTLS, ตรวจใบรับรอง) — server ไม่ยอมเริ่มถ้าไม่ตั้ง SMTP
+2. SMTP: เลือก Brevo แล้ว (DNS ของ `biotensor.tech` ใน Cloudflare มี brevo-code, DKIM 2 รายการ, DMARC ครบ 2026-12-13) · ถ้ายังไม่มี SMTP key ให้ deploy ด้วยค่าชั่วคราวจาก `license-ops/init-secrets.sh` ได้ (สมัคร / ลืมรหัสผ่านตอบ 503 `BT-LIC-5504` จนกว่าจะรัน `license-ops/set-smtp.sh`)
 3. ได้รับอนุมัติ deploy ในข้อความงาน
 
 ## ข้อควรระวัง: ทุกการ deploy ต้องใช้ compose ครบ 3 ไฟล์
@@ -36,10 +36,11 @@ DC="docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/
 
 ```bash
 # 0) ค่าลับ (ครั้งเดียว) — นอก /opt/biotensor เพื่อไม่ให้การ deploy ลบทิ้ง
-sudo install -d -m 700 /opt/biotensor-secrets
-sudo cp 08-INFRASTRUCTURE/license.env.example    /opt/biotensor-secrets/license.env      # แล้วแก้ค่า <...>
-sudo cp 08-INFRASTRUCTURE/license-db.env.example /opt/biotensor-secrets/license-db.env   # รหัส DB สุ่มใหม่: openssl rand -hex 24
-sudo chmod 600 /opt/biotensor-secrets/*.env
+#    สร้างไฟล์ + รหัส DB สุ่ม (ไม่เขียนทับของเดิม ไม่พิมพ์ค่าลับ) — SMTP เป็นค่าชั่วคราว
+sudo sh 08-INFRASTRUCTURE/license-ops/init-secrets.sh
+#    ใส่ SMTP จริงเมื่อมี key (ถามทีละช่อง รหัสไม่แสดงบนจอ, สำรองไฟล์เดิม, restart เฉพาะ license-server,
+#    ถ้าไม่ขึ้นใน 60 วินาทีจะคืนไฟล์เดิมให้เอง) — รันซ้ำได้ทุกครั้งที่เปลี่ยน key
+sudo sh 08-INFRASTRUCTURE/license-ops/set-smtp.sh
 
 # 1) สำรองของเดิม (รูปแบบเดียวกับ README.md)
 TS=$(date -u +%Y%m%dT%H%M%SZ)

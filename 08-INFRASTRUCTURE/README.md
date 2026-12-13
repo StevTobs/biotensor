@@ -44,7 +44,7 @@ git archive --format=tar <commit> 01-WEBSITE 02-LICENSE-MANAGER 07-SHARED 08-INF
 
 # 3) build แล้วสลับเวอร์ชัน (บน server, ใช้ DC ชุดเดียวกันทั้ง build และ up)
 cd /opt/biotensor
-$DC build website        # หลังเปิด HTTPS: SITE_URL=https://www.biotensor.tech $DC build website
+SITE_URL=https://www.biotensor.tech $DC build website
 $DC up -d
 $DC exec gateway nginx -t
 docker ps
@@ -52,7 +52,7 @@ docker ps
 
 **Rollback:** `tar -xzf /opt/biotensor-backups/<ไฟล์>.tgz -C /opt` แล้ว `$DC up -d` (DC ชุดเดียวกับตอน deploy) หรือ `docker tag biotensor-website:backup-<TS> biotensor-website:latest && $DC up -d --no-build website` · rollback ของ License Server ดู [LICENSE_SERVER.md](LICENSE_SERVER.md)
 
-`SITE_URL` เปิด canonical / sitemap — ใส่เมื่อ HTTPS ใช้งานได้แล้วเท่านั้น (ไม่ใส่ = ไม่มี canonical)
+`SITE_URL` ใส่ทุกครั้ง: production ปัจจุบัน (`57f9f0a`) build ด้วย `https://www.biotensor.tech` อยู่แล้ว ไม่ใส่ = canonical / sitemap หายไป
 
 ## HTTPS (BT-02.01.23) — เตรียมไว้ ยังไม่ได้ใช้งานบน server
 

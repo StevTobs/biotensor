@@ -36,3 +36,4 @@ ignore = ["S101", "S603"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S301", "S108"]
+"tests/test_devtools_playground.py" = ["S301", "S108", "S310"]  # calls only the local test server

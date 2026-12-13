@@ -25,3 +25,12 @@ uv run python tests/run_reference_export.py   # สรุปผล export ขอ
 `uv venv --system-site-packages .venv` แล้ว `uv pip install safetensors==0.7.0 ruff==0.14.0`
 
 โมเดลใน `tests/fixtures/` เป็น**โมเดลสังเคราะห์สำหรับทดสอบ** ไม่ใช่โมเดลของผลิตภัณฑ์ ไฟล์น้ำหนักทุกชนิดถูก ignore ใน Git
+
+## หน้าทดสอบสำหรับนักพัฒนา (DEV TOOL)
+
+```powershell
+.venv\Scripts\python.exe devtools\export_playground.py     # แล้วเปิด http://127.0.0.1:8765/
+```
+
+เลือก task → Export → ดูผลตรวจ → Inference / ทดลองทำไฟล์เสีย · เปิดได้เฉพาะในเครื่อง ใช้โมเดลสังเคราะห์เท่านั้น
+ไฟล์อยู่ในโฟลเดอร์ชั่วคราวและถูกลบเมื่อกด Ctrl+C · **ไม่ใช่ UI ของ Vision Forge** (UI จริงคือ BT-04, Electron + React)

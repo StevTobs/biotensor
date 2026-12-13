@@ -117,3 +117,9 @@
 ทั้งชุด: SQLite 222 PASSED / 5 SKIPPED (ต้องใช้ PostgreSQL) · PostgreSQL 227 PASSED · ruff ผ่าน · validate_contracts ผ่าน
 
 NOT RUN: รันบน production (ห้ามจนกว่าเจ้าของอนุมัติ), cron จริง, log rotation (ยังเป็นข้อเสนอ), smoke.sh ผ่าน gateway (แก้แค่ grep)
+
+## 8. Lite trial 7 วัน + bt_admin ตั้งระยะ (2026-12-14)
+
+`tests/server/test_trial_length.py` 22 test PASSED: trial ใหม่หมด 7 วันหลัง Activate · ตั้ง 30 / 45 / 365 วันได้ · ขยายหลังหมดอายุแล้วกลับเป็น active · ตั้ง expires_at ได้ · ก่อน starts_at / เท่ากัน / เกิน 365 วัน → 400 · trial_days 0 / -1 / 366 → 400 · ขยายก่อนเริ่มนับแล้ว Activate ได้ 30 วัน · trial ยังไม่เริ่มส่ง expires_at → 409 · ส่งสองช่องพร้อมกัน → 400 · bt_sales / bt_support → 403 · ลูกค้าขยายเองไม่ได้ · License ชำระเงินใช้ trial_days ไม่ได้ (422) · audit before/after · SDK รับการขยายหลังหมดอายุ (เช็กวันละครั้ง) · migration 0006 คง 90 วันให้ trial ที่ยังไม่เริ่ม
+
+test เดิมที่ผูกกับ 90 วัน: test_licensing (เปลี่ยนเป็น 7 วัน) และ test_client ของ SDK (ทดสอบ offline / grace ที่ต้องยาวกว่ารอบ lease 30+14 วัน → ใช้ trial 90 วันที่ตั้งโดยเจ้าหน้าที่ผ่าน `api.set_trial_days`)

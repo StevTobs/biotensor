@@ -276,9 +276,15 @@ async function openLicense(id) {
     ["เหตุผลล่าสุด", d.status_reason || "—"], ["เริ่ม", fmtDate(d.starts_at)], ["หมดอายุ", fmtDate(d.expires_at)],
     ["Seat", `${d.seats_used}/${d.seats}`], ["Catalog version", d.catalog_version],
   ];
+  if (d.term === "trial") rows.push(["ระยะ Trial", `${trialDays(d)} วัน${d.starts_at ? "" : " (เริ่มนับเมื่อ Activate)"}`]);
   const acts = [];
   if (can("bt_admin", "bt_sales") && d.term === "annual") acts.push(btn("ต่ออายุ 1 ปี", () => renew(d)));
   if (can("bt_admin", "bt_sales") && d.term !== "trial") acts.push(btn("เปลี่ยนจำนวน Seat", () => changeSeats(d)));
+  if (can("bt_admin") && d.term === "trial" && d.status !== "revoked") {
+    acts.push(btn("+7 วัน", () => setTrialDays(d, trialDays(d) + 7)));
+    acts.push(btn("ตั้งเป็น 30 วัน", () => setTrialDays(d, 30)));
+    acts.push(btn("กำหนดจำนวนวัน", () => askTrialDays(d), "secondary"));
+  }
   if (can("bt_admin") && d.status === "active") acts.push(btn("ระงับชั่วคราว", () => setStatus(d, "suspended"), "secondary"));
   if (can("bt_admin") && d.status === "suspended") acts.push(btn("เปิดใช้งานอีกครั้ง", () => setStatus(d, "active")));
   if (can("bt_admin") && d.status !== "revoked") acts.push(btn("เพิกถอน", () => setStatus(d, "revoked"), "danger"));
@@ -307,6 +313,25 @@ async function renew(d) {
   if (!v) return;
   if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { expires_at: `${v.expires_at}T23:59:59Z`,
     reason: v.reason || null }), "ต่ออายุแล้ว") !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+}
+
+const TRIAL_DEFAULT_DAYS = 7;  // catalog trial_days (server is the source of truth)
+
+function trialDays(d) {
+  if (d.trial_days) return d.trial_days;
+  if (d.starts_at && d.expires_at) return Math.round((new Date(d.expires_at) - new Date(d.starts_at)) / 86400000);
+  return TRIAL_DEFAULT_DAYS;
+}
+
+async function setTrialDays(d, days, reason = null) {
+  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { trial_days: days, reason }),
+    `ตั้งระยะ Trial เป็น ${days} วันแล้ว`) !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+}
+
+async function askTrialDays(d) {
+  const v = await ask("กำหนดระยะ Trial", [{ name: "days", label: "จำนวนวันทั้งหมด นับจากวันเริ่ม (1–365)", type: "number",
+    value: trialDays(d), min: 1, max: 365, required: true }, { name: "reason", label: "หมายเหตุ", maxlength: 500 }]);
+  if (v) await setTrialDays(d, Number(v.days), v.reason || null);
 }
 
 async function changeSeats(d) {

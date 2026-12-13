@@ -542,10 +542,42 @@ try {
         path: resolve(evidence, 'register-smtp-down-th.png'),
         fullPage: true,
       });
+
+      // Forgot password with an existing account: the reset mail cannot be sent either.
+      await page.goto(`${base}/account/forgot/`);
+      await page.fill('#forgot-email', email);
+      await page.click('#forgot-form button[type=submit]');
+      await page
+        .locator(
+          '#forgot-message[data-tone=error], #forgot-message[data-tone=success]',
+        )
+        .waitFor({ timeout: 60000 });
+      const forgotTone = await page.getAttribute(
+        '#forgot-message',
+        'data-tone',
+      );
+      const forgotText = await text(page, '#forgot-message');
+      assert.equal(
+        forgotTone,
+        'error',
+        `forgot while SMTP down showed: ${forgotText}`,
+      );
+      assert.match(forgotText, /ระบบส่งอีเมลขัดข้อง/);
+      assert.equal(
+        await page.locator('#forgot-form button[type=submit]').isDisabled(),
+        false,
+        'forgot form usable again',
+      );
+      await page.screenshot({
+        path: resolve(evidence, 'forgot-smtp-down-th.png'),
+        fullPage: true,
+      });
     } finally {
       service('start', 'mailpit');
     }
-    ok('SMTP down: 503 BT-LIC-5504 "email service not working, nothing saved"');
+    ok(
+      'SMTP down: register + forgot show 503 BT-LIC-5504 "email service not working, nothing saved"',
+    );
 
     service('stop', 'license-server');
     try {

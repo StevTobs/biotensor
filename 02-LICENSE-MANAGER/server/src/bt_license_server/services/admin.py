@@ -72,17 +72,22 @@ def customers(ctx: AppContext, session: Session, q: str | None, limit: int | Non
     limit, offset = _page(limit, offset)
     stmt = select(Organization).order_by(Organization.created_at.desc())
     if q:
-        sub = select(Membership.organization_id).join(User, User.id == Membership.user_id).where(
-            User.email.like(_like(q.lower()), escape="\\"))
+        match = User.email.like(_like(q.lower()), escape="\\")
+        digits = "".join(ch for ch in q if ch.isdigit())
+        if len(digits) >= 4:  # search by phone: any part of the number, or the full number written the Thai way
+            match = or_(match, User.phone.like(f"%{digits[1:] if digits.startswith('0') else digits}%"))
+        sub = select(Membership.organization_id).join(User, User.id == Membership.user_id).where(match)
         stmt = stmt.where(or_(Organization.name.ilike(_like(q), escape="\\"), Organization.id.in_(sub)))
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     out = []
     for org in session.execute(stmt.limit(limit).offset(offset)).scalars():
-        members = session.execute(select(User.email, User.name, Membership.role, User.email_verified_at)
+        members = session.execute(select(User.email, User.name, User.phone, User.line_id, Membership.role,
+                                         User.email_verified_at)
                                   .join(Membership, Membership.user_id == User.id)
                                   .where(Membership.organization_id == org.id)).all()
         out.append({"organization_id": str(org.id), "name": org.name, "created_at": iso(org.created_at),
-                    "members": [{"email": m.email, "name": m.name, "role": m.role, "verified": m.email_verified_at is not None}
+                    "members": [{"email": m.email, "name": m.name, "phone": m.phone, "line_id": m.line_id, "role": m.role,
+                                 "verified": m.email_verified_at is not None}
                                 for m in members],
                     "licenses": session.execute(select(func.count()).select_from(License)
                                                 .where(License.organization_id == org.id)).scalar_one()})

@@ -31,7 +31,7 @@ def iso(dt: datetime) -> datetime:
 # ------------------------------------------------------------------ trial (BT-03.01.15–16)
 
 
-def test_trial_starts_at_first_activation_and_lasts_90_days(api):
+def test_trial_starts_at_first_activation_and_lasts_7_days(api):
     email, auth = api.user()
     lic = api.trial(auth)
     assert lic["edition"] == "lite" and lic["status"] == "not_started" and lic["starts_at"] is None
@@ -40,7 +40,7 @@ def test_trial_starts_at_first_activation_and_lasts_90_days(api):
     lease = api.activate(auth, lic["license_id"], Device()).json()["lease"]
     started = api.c.get("/v1/me/licenses", headers=auth).json()[0]
     assert iso(started["starts_at"]) == iso(lease["issued_at"])
-    assert iso(started["expires_at"]) - iso(started["starts_at"]) == timedelta(days=90)
+    assert iso(started["expires_at"]) - iso(started["starts_at"]) == timedelta(days=7)
 
 
 def test_scenario_1_valid_license_gives_signed_lease(api):
@@ -51,8 +51,8 @@ def test_scenario_1_valid_license_gives_signed_lease(api):
     lease = r.json()["lease"]
     assert verify_lease(api, lease)
     assert lease["entitlements"]["forge.workflow.max_ai_nodes"] == 2
-    assert iso(lease["license_expires_at"]) - iso(lease["issued_at"]) == timedelta(days=90)
-    assert iso(lease["refresh_after"]) - iso(lease["issued_at"]) == timedelta(days=30)
+    assert iso(lease["license_expires_at"]) - iso(lease["issued_at"]) == timedelta(days=7)
+    assert iso(lease["refresh_after"]) - iso(lease["issued_at"]) == timedelta(days=7)  # never past the licence end
     lics = api.c.get("/v1/me/licenses", headers=auth).json()
     assert lics[0]["status"] == "active" and lics[0]["seats_used"] == 1
 
@@ -121,7 +121,7 @@ def test_scenario_12_lease_never_outlives_license(api):
     lic = api.trial(auth)
     pc = Device()
     lease = api.activate(auth, lic["license_id"], pc).json()["lease"]
-    api.travel(80)  # 10 days left on the trial
+    api.travel(3)  # 4 days left on the 7-day trial
     r = api.refresh(lease["activation_id"], lease["lease_id"], pc)
     assert r.status_code == 200, r.text
     new = r.json()["lease"]

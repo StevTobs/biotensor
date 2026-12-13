@@ -4,11 +4,21 @@ from __future__ import annotations
 import uuid
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from ..contact import LINE_ID_PATTERN, PHONE_INPUT_PATTERN, normalize_line_id, normalize_phone
 
 Product = Literal["vision-forge", "vision-runtime"]
 B64KEY = r"^[A-Za-z0-9_-]{43}$"
 HEX64 = r"^[0-9a-f]{64}$"
+
+
+def _phone(cls: Any, v: str | None) -> str | None:
+    return normalize_phone(v) if v is not None else None
+
+
+def _line(cls: Any, v: str | None) -> str | None:
+    return normalize_line_id(v) if v is not None else None
 
 
 class Strict(BaseModel):
@@ -19,9 +29,25 @@ class RegisterRequest(Strict):
     email: EmailStr = Field(max_length=254)
     password: str = Field(min_length=10, max_length=256)
     name: str = Field(min_length=1, max_length=120)
-    organization: str | None = Field(default=None, max_length=200)
+    organization: str = Field(min_length=1, max_length=200, pattern=r"\S")  # workplace / organisation, required
     accept_terms_version: str = Field(min_length=1, max_length=40)
     marketing_opt_in: bool = False
+    phone: str | None = Field(default=None, min_length=9, max_length=20, pattern=PHONE_INPUT_PATTERN)
+    line_id: str | None = Field(default=None, min_length=1, max_length=51, pattern=LINE_ID_PATTERN)
+
+    _phone = field_validator("phone")(_phone)
+    _line = field_validator("line_id")(_line)
+
+
+class UpdateMeRequest(Strict):
+    """PATCH /v1/me: only these fields; omitted = unchanged. line_id null = remove. phone cannot be removed."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    phone: str | None = Field(default=None, min_length=9, max_length=20, pattern=PHONE_INPUT_PATTERN)
+    line_id: str | None = Field(default=None, min_length=1, max_length=51, pattern=LINE_ID_PATTERN)
+    marketing_opt_in: bool | None = None
+
+    _phone = field_validator("phone")(_phone)
+    _line = field_validator("line_id")(_line)
 
 
 class TokenOnly(Strict):
@@ -101,6 +127,7 @@ class PatchLicenseRequest(Strict):
     seats: int | None = Field(default=None, ge=1, le=10000)
     reason: str | None = Field(default=None, max_length=500)
     custom_entitlements: dict[str, bool | int] | None = None
+    trial_days: int | None = Field(default=None, ge=1, le=365)  # trial licences only, bt_admin (policy.TRIAL_MAX_DAYS)
 
     def changes(self) -> dict[str, Any]:
         # exclude_unset keeps "expires_at": null (explicit) apart from "not sent"

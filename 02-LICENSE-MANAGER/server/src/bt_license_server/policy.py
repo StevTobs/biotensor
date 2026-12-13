@@ -8,7 +8,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 # Approved (Checklist BT-03.01.15–22 ticked, FEATURE_MATRIX ✅)
-TRIAL_DAYS = 90                               # BT-03.01.15 Lite free 90 days
+TRIAL_DAYS = 7                                # Lite free trial (owner 2026-12-13; was 90). Source of truth: catalog trial_days
+TRIAL_MAX_DAYS = 365                          # guard against typos when bt_admin sets a longer trial (proposed)
 LEASE_REFRESH = timedelta(days=30)            # BT-03.01.18 monthly validation
 ANNUAL_TERM = timedelta(days=365)             # BT-03.01.21 annual licence
 
@@ -35,6 +36,13 @@ LOGIN_LOCK_AFTER = 10                         # failed logins before a temporary
 LOGIN_LOCK_FOR = timedelta(minutes=15)
 PASSWORD_MIN_LENGTH = 10
 IDEMPOTENCY_TTL = timedelta(hours=24)
+
+# Data retention (Privacy Policy section 6, BT-02.01.16). "Proposed, pending review" on the website: the owner
+# confirms the numbers. CLOSED_ACCOUNT_RETENTION: closed account -> anonymised. SECURITY_LOG_RETENTION: audit_log
+# rows (they hold IP addresses) are deleted after this; the PostgreSQL guard in migration 0004 refuses younger rows.
+CLOSED_ACCOUNT_RETENTION = timedelta(days=90)
+SECURITY_LOG_RETENTION = timedelta(days=365)
+STALE_ROW_RETENTION = timedelta(days=30)      # expired sessions / one-time links / download links kept this long
 
 # Rate limits: (max requests, window). AUTH_ARCHITECTURE §4.
 RATE_LIMITS: dict[str, tuple[int, timedelta]] = {

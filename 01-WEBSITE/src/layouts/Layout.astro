@@ -169,6 +169,14 @@ const footerColumns = [
             type="button"
             aria-label="Switch language">ไทย</button
           >
+          <a
+            class:list={['nav-account', { active: isActive('/account/') }]}
+            href="/account/"
+            aria-current={isActive('/account/') ? 'page' : undefined}
+            ><span data-i18n data-en="Sign in" data-th="เข้าสู่ระบบ"
+              >Sign in</span
+            ></a
+          >
           <a class="button button-small button-primary" href="/contact/"
             ><span data-i18n data-en="Contact Sales" data-th="ติดต่อฝ่ายขาย"
               >Contact Sales</span

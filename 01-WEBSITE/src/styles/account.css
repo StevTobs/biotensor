@@ -252,3 +252,20 @@ main .section .account-panel h2 {
 [hidden] {
   display: none !important;
 }
+
+/* Required fields: a red asterisk after the label (the input's `required` is what screen readers announce) */
+.field:has(input:required) > label::after,
+.check:has(input:required) > label::after {
+  content: ' *';
+  color: var(--bt-color-red-700);
+  font-weight: 700;
+}
+.form-required-note {
+  margin: 0 0 var(--bt-space-3);
+  color: var(--bt-color-steel-600);
+  font-size: 0.86rem;
+}
+.form-required-note .req {
+  color: var(--bt-color-red-700);
+  font-weight: 700;
+}

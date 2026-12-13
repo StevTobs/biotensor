@@ -51,12 +51,15 @@ def readyz(request: Request) -> JSONResponse:
 @router.post("/v1/accounts", status_code=202)
 def register(body: schemas.RegisterRequest, request: Request) -> Response:
     ctx, ip = ctx_of(request), client_ip(request)
+    if body.phone is None and ctx.settings.register_require_phone:
+        raise ProblemError(errors.VALIDATION, "phone: Field required")
     rate_limit(ctx, "register_ip", ip or "-")
     # Counted before the account lookup, so the limit is the same for new and existing addresses (no enumeration).
     rate_limit(ctx, "register_email", accounts.normalize_email(body.email))
     with ctx.db.session() as s:
         accounts.register(ctx, s, email=body.email, password=body.password, name=body.name, organization=body.organization,
-                          accept_terms_version=body.accept_terms_version, marketing_opt_in=body.marketing_opt_in, ip=ip)
+                          accept_terms_version=body.accept_terms_version, marketing_opt_in=body.marketing_opt_in, ip=ip,
+                          phone=body.phone, line_id=body.line_id)
     return Response(status_code=202)
 
 
@@ -106,7 +109,7 @@ def token(body: schemas.LoginRequest, request: Request) -> dict[str, Any]:
 
 def _session_body(user, csrf: str) -> dict[str, Any]:
     return {"csrf_token": csrf, "user_id": str(user.id), "email": user.email, "name": user.name,
-            "email_verified": user.email_verified_at is not None}
+            "email_verified": user.email_verified_at is not None, "phone": user.phone, "line_id": user.line_id}
 
 
 @router.post("/v1/auth/session")
@@ -178,9 +181,25 @@ def me(request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
         user = current_user(ctx, s, request)
-        return {"user_id": str(user.id), "email": user.email, "name": user.name,
-                "email_verified": user.email_verified_at is not None,
-                "organizations": [str(o) for o in accounts.user_org_ids(s, user.id)]}
+        return _me_body(s, user)
+
+
+def _me_body(s, user) -> dict[str, Any]:
+    return {"user_id": str(user.id), "email": user.email, "name": user.name,
+            "email_verified": user.email_verified_at is not None, "phone": user.phone, "line_id": user.line_id,
+            "marketing_opt_in": user.marketing_opt_in, "organization": accounts.primary_org_name(s, user.id),
+            "organizations": [str(o) for o in accounts.user_org_ids(s, user.id)]}
+
+
+@router.patch("/v1/me")
+def update_me(body: schemas.UpdateMeRequest, request: Request) -> dict[str, Any]:
+    """The person edits their own contact details (Privacy 7: correction). Cookie callers need X-CSRF-Token."""
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        user = current_user(ctx, s, request)
+        changed = accounts.update_profile(s, user, body.model_dump(exclude_unset=True), ip=client_ip(request))
+        out = _me_body(s, user)
+    return out | {"changed": changed}
 
 
 @router.get("/v1/me/licenses")

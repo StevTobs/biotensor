@@ -65,3 +65,13 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | 403 | BT-LIC-1405 | ใช้ cookie แต่ไม่มี `X-CSRF-Token` ที่ถูกต้อง | `GET /v1/auth/session` แล้วลองใหม่ |
 | 404 | BT-LIC-4404 | ยังไม่มีตัวติดตั้งรุ่นนั้น | แสดง "ยังไม่เปิดให้ดาวน์โหลด" |
 | 503 | BT-LIC-5504 | ส่งอีเมลไม่ได้ (ไม่มีอะไรถูกบันทึก) | ลองใหม่ภายหลัง (`Retry-After: 60`) |
+
+## คำสั่งเจ้าหน้าที่สำหรับข้อความ Legal (ไม่มี HTTP endpoint)
+
+| คำสั่ง `bt-license-admin` | ใช้กับ | หมายเหตุ |
+|---|---|---|
+| `close-account --email --reason [--staff] [--dry-run]` | Terms ข้อ 8 | exit 2 + `blockers` เมื่อเป็นเจ้าขององค์กรที่มีสมาชิกอื่นหรือ License ชำระเงิน |
+| `retention [--dry-run]` | Privacy ข้อ 6 | cron รายวัน (ตัวอย่าง `deployment/privacy-retention.cron.example`) |
+| `export-user --email [--output]` | Privacy ข้อ 7 | JSON `bt-license-user-export/1` ไม่มี hash / token / secret |
+
+ขั้นตอน: [PRIVACY_OPERATIONS.md](PRIVACY_OPERATIONS.md) · OpenAPI 0.3.2: `/auth/session` 401/403 อ้าง Problem schema (เอกสารอย่างเดียว)

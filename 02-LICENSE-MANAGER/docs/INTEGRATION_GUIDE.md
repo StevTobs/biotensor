@@ -18,12 +18,12 @@ client = LicenseClient(
 
 # ครั้งแรก
 client.sign_in(email, password)
-client.start_trial()                       # Lite 90 วัน (ครั้งเดียวต่อองค์กร) — หรือข้ามถ้ามี License แล้ว
+client.start_trial()                       # Lite 7 วันนับจาก Activate (ครั้งเดียวต่อองค์กร) — หรือข้ามถ้ามี License แล้ว
 lic = client.licenses()[0]
 status = client.activate(lic["license_id"], label="Workstation 1")
 
 # ทุกครั้งที่เปิดโปรแกรม (ทำงานออฟไลน์ได้)
-status = client.ensure_fresh()             # refresh เมื่อถึงรอบ; เน็ตหลุด → ใช้ lease เดิมต่อ
+status = client.ensure_fresh()             # refresh เมื่อถึงรอบ; เน็ตหลุด → ใช้ lease เดิมต่อ; หลังหมดอายุถามวันละครั้ง (รับการต่ออายุ / ขยาย trial)
 if status.state.usable:
     if status.has("forge.task.detection"): ...
     max_nodes = status.limit("forge.workflow.max_ai_nodes")   # -1 = ไม่จำกัด

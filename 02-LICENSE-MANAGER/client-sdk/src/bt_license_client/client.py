@@ -105,7 +105,8 @@ class WorkflowLimitError(Exception):
         self.used, self.allowed = used, allowed
 
 
-REVOKE_CODES = {"BT-LIC-4405", "BT-LIC-4412", "BT-LIC-4410"}
+REVOKE_CODES = {"BT-LIC-4405", "BT-LIC-4412"}  # 4410 (expired) is not revocation: the lease already shows the end date
+ENDED_CHECK_INTERVAL = timedelta(days=1)  # how often an ended licence asks whether it was renewed / extended
 NON_AI_NODE_TYPES = frozenset({"input", "output"})
 
 
@@ -244,10 +245,20 @@ class LicenseClient:
         return self.status()
 
     def ensure_fresh(self) -> LicenseStatus:
-        """Refresh when due; on network failure keep working on the current lease (Grace)."""
+        """Refresh when due; on network failure keep working on the current lease (Grace).
+
+        After the licence end date the app still asks the server at most once a day, so a renewal or a trial
+        extended by BIOTENSOR staff reaches the computer without reactivating.
+        """
         st = self.status()
-        if st.state in (State.GRACE, State.DEVICE_CHANGED, State.CLOCK_SUSPECT) or (
-                st.state == State.EXPIRED and (st.license_expires_at is None or st.license_expires_at > self.clock())):
+        now = self.clock()
+        ended = st.state == State.EXPIRED and st.license_expires_at is not None and st.license_expires_at <= now
+        if ended:
+            last = _parse(self.store.load().get("ended_check_at"))
+            if last is not None and now - last < ENDED_CHECK_INTERVAL:
+                return st
+            self.store.update(ended_check_at=now.isoformat())
+        if ended or st.state in (State.GRACE, State.DEVICE_CHANGED, State.CLOCK_SUSPECT, State.EXPIRED):
             try:
                 return self.refresh()
             except NetworkError:

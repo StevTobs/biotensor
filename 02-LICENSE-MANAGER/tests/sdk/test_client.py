@@ -56,11 +56,15 @@ def make_client(api, pinned, product="vision-forge", store=None, comps=None, htt
                          clock=clock or DeviceClock(api.ctx), components=comps or components(), os_name="Test OS")
 
 
-def forge_trial(api, pinned, **kw):
+def forge_trial(api, pinned, trial_days=90, **kw):
+    """Lease-mechanics tests (offline, grace, refresh) need a trial longer than one 30 + 14 day lease cycle,
+    so they use a 90-day trial set by staff; the default 7-day trial is tested in test_trial_length.py."""
     email = api.register()
     client = make_client(api, pinned, **kw)
     client.sign_in(email, PASSWORD)
     lic = client.start_trial()
+    if trial_days:
+        api.set_trial_days(lic["license_id"], trial_days)
     st = client.activate(lic["license_id"], label="Sample PC")
     return client, st, lic, email
 

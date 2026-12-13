@@ -22,6 +22,7 @@ from .guards import audit, purge_expired
 from .models import License, Membership, Organization, StaffRole, User
 from .security import hash_password, new_totp_secret, totp_uri
 from .services.accounts import check_password_policy, normalize_email
+from .services.privacy import PrivacyError, close_account, export_user, run_retention
 
 STAFF_ROLES = ("bt_admin", "bt_sales", "bt_support")
 
@@ -112,6 +113,54 @@ def cmd_purge(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _refused(e: PrivacyError) -> int:
+    print(json.dumps({"refused": str(e), "blockers": e.blockers, "changed": False}, ensure_ascii=False, indent=2))
+    return 2
+
+
+def cmd_close_account(args: argparse.Namespace) -> int:
+    """Terms 8: staff closes an account after confirming the request came from the account's own address."""
+    ctx = _ctx()
+    try:
+        with ctx.db.session() as s:
+            out = close_account(ctx, s, args.email, reason=args.reason, staff=args.staff, dry_run=args.dry_run)
+    except PrivacyError as e:
+        return _refused(e)
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_retention(args: argparse.Namespace) -> int:
+    """Privacy 6: anonymise accounts closed > 90 days, delete security log > 1 year, stale rows. Cron daily."""
+    ctx = _ctx()
+    with ctx.db.session() as s:
+        report = run_retention(ctx, s, dry_run=args.dry_run).as_dict()
+    if not args.dry_run:
+        with ctx.db.session() as s:
+            report["housekeeping"] = purge_expired(ctx, s)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_export_user(args: argparse.Namespace) -> int:
+    """Privacy 7: one person's data as JSON (no password hash, token or secret). Send it to the verified address."""
+    ctx = _ctx()
+    try:
+        with ctx.db.session() as s:
+            data = export_user(ctx, s, args.email)
+    except PrivacyError as e:
+        return _refused(e)
+    text = json.dumps(data, ensure_ascii=False, indent=2, default=str)
+    if args.output:
+        fd = os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # never overwrite, owner-only
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"written: {args.output}")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_seed_demo(_args: argparse.Namespace) -> int:
     """Sample data for local demos and staging (never production). Every name says it is sample data (AGENTS.md)."""
     ctx = _ctx()
@@ -165,6 +214,19 @@ def main(argv: list[str] | None = None) -> int:
     st.set_defaults(fn=cmd_create_staff)
     sub.add_parser("purge", help="delete expired nonces, rate-limit buckets, idempotency records").set_defaults(fn=cmd_purge)
     sub.add_parser("seed-demo", help="load labelled sample data (local/test only)").set_defaults(fn=cmd_seed_demo)
+    ca = sub.add_parser("close-account", help="close a customer account (Terms 8); data is anonymised later")
+    ca.add_argument("--email", required=True)
+    ca.add_argument("--reason", required=True, help="e.g. 'user request by email 2026-12-13' (no personal data)")
+    ca.add_argument("--staff", help="who handled the request (staff email or name), stored in the audit log")
+    ca.add_argument("--dry-run", action="store_true", help="show what would change, change nothing")
+    ca.set_defaults(fn=cmd_close_account)
+    rt = sub.add_parser("retention", help="apply data retention (Privacy 6); run daily from cron")
+    rt.add_argument("--dry-run", action="store_true", help="count what would be removed, remove nothing")
+    rt.set_defaults(fn=cmd_retention)
+    ex = sub.add_parser("export-user", help="export one person's data as JSON (Privacy 7)")
+    ex.add_argument("--email", required=True)
+    ex.add_argument("--output", help="write to this new file (mode 600) instead of stdout")
+    ex.set_defaults(fn=cmd_export_user)
     args = parser.parse_args(argv)
     return args.fn(args)
 

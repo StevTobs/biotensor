@@ -3,7 +3,7 @@
  * The name rules repeat the engine host's (bt_forge_host/project_service.py) so the user sees a problem while
  * typing; the engine still decides. A Project name is also its folder name.
  */
-import type { ForgeError, LicenseStatus, ProjectTask } from '../../../shared/ipc';
+import type { ForgeError, LicenseStatus, ProjectTask, ReadOnlyReason } from '../../../shared/ipc';
 import { can } from '../license/LicenseContext';
 import { errorMessage } from '../license/messages';
 
@@ -93,3 +93,29 @@ export function previewPath(location: string, name: string): string {
   const base = location.endsWith(sep) ? location.slice(0, -1) : location;
   return `${base}${sep}${name.normalize('NFC').trim()}`;
 }
+
+// ---------------------------------------------------------------- Open Project (BT-04.01.05)
+
+const OPEN_ERRORS: Record<string, string> = {
+  'BT-ENG-2003': 'ไม่พบโฟลเดอร์ Project นี้แล้ว อาจถูกย้าย ลบ หรืออยู่บน Drive ที่ถอดออก',
+  'BT-ENG-2007': 'สิทธิ์ใช้งานตอนนี้เปิด Project ไม่ได้',
+  'BT-ENG-2009': 'โฟลเดอร์นี้ไม่ใช่ Project ของ Vision Forge เลือกโฟลเดอร์ที่มีไฟล์ project.db',
+  'BT-ENG-2011': 'ไฟล์ Project เสียหาย เปิดไม่ได้ ใช้ไฟล์สำรองถ้ามี หรือติดต่อฝ่ายสนับสนุน',
+};
+
+export function openErrorMessage(error: ForgeError): string {
+  if (error.code === 'BT-ENG-2010')
+    return error.same_computer === false
+      ? 'Project นี้เปิดอยู่บนเครื่องอื่น (โฟลเดอร์ที่ใช้ร่วมกัน) ปิดที่เครื่องนั้นก่อน'
+      : 'Project นี้เปิดอยู่ในโปรแกรม Vision Forge อีกหน้าต่างหนึ่ง ปิดที่นั่นก่อน';
+  return OPEN_ERRORS[error.code] ?? projectErrorMessage(error);
+}
+
+const READ_ONLY_REASONS: Record<ReadOnlyReason, string> = {
+  licence: 'สิทธิ์ใช้งานหมดอายุ: เปิดดูได้แต่แก้ไขไม่ได้ ต่ออายุเพื่อทำงานต่อ',
+  newer_schema: 'Project นี้สร้างจาก Vision Forge รุ่นที่ใหม่กว่า: เปิดดูได้แต่แก้ไขไม่ได้ อัปเดตโปรแกรมเพื่อแก้ไข',
+  folder_read_only: 'โฟลเดอร์นี้เขียนไม่ได้ (เช่น Drive แบบอ่านอย่างเดียว): เปิดดูได้แต่แก้ไขไม่ได้',
+};
+
+export const readOnlyMessage = (reason: ReadOnlyReason | null): string =>
+  reason ? READ_ONLY_REASONS[reason] : 'เปิดแบบอ่านอย่างเดียว';

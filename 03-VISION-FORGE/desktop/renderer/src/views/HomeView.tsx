@@ -1,17 +1,18 @@
 /**
  * Home Dashboard (BT-04.01.03).
  * Shows only real information: licence and engine state, what the licence includes, and the pipeline.
- * Create Project works from BT-04.01.04. Opening projects, recent projects and background jobs belong to later
- * steps (BT-04.01.05–06, BT-04.01.13): their places are here, marked with the step that fills them, never with
- * sample data.
+ * Create Project (BT-04.01.04) and Open Project (BT-04.01.05) work here. Recent projects and background jobs
+ * belong to later steps (BT-04.01.06, BT-04.01.13): their places are marked with the step that fills them,
+ * never with sample data.
  */
 import { useState } from 'react';
-import type { AppInfo, ProjectSummary } from '../../../shared/ipc';
+import type { AppInfo, OpenProjectInfo, ProjectSummary } from '../../../shared/ipc';
 import { CAPABILITY_GROUPS, hasLockedCapabilities, workflowNodesText } from '../license/capabilities';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { LINKS, daysUntil, editionLabel, formatDate, stateMessage } from '../license/messages';
 import { CreateProjectDialog } from '../project/CreateProjectDialog';
-import { taskLabel } from '../project/project';
+import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
+import { useOptionalProject } from '../project/ProjectContext';
 import { ROUTES, hrefFor, type RouteId } from '../routes';
 
 const PIPELINE: readonly RouteId[] = [
@@ -31,9 +32,13 @@ function openLink(url: string): void {
 export function HomeView({ license, info }: { license: LicenseContextValue | null; info: AppInfo | null }) {
   const status = license?.status ?? null;
   const readOnly = status?.read_only === true;
+  const project = useOptionalProject();
   const canCreate = status?.usable === true && window.forge?.project !== undefined;
+  // D-03: an expired licence can still open Projects, read-only
+  const canOpen = (status?.usable === true || readOnly) && project !== null && !project.busy;
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ProjectSummary | null>(null);
+  const current = project?.current ?? null;
 
   return (
     <div className="home" data-testid="home-dashboard">
@@ -61,27 +66,36 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           <button
             type="button"
             className="bt-btn bt-btn--secondary"
-            disabled
-            aria-describedby="home-start-note"
+            disabled={!canOpen}
+            data-testid="home-open-project"
+            onClick={() => {
+              setCreated(null);
+              void project?.chooseAndOpen();
+            }}
           >
-            เปิด Project
+            {project?.busy ? 'กำลังเปิด…' : 'เปิด Project'}
           </button>
         </div>
-        <p id="home-start-note" className="bt-caption">
-          <span className="bt-badge bt-badge--neutral">เปิด Project · BT-04.01.05</span>
-        </p>
-        {created && (
-          <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-created">
-            <span aria-hidden="true">✓</span>
+
+        {project?.error && (
+          <div className="bt-alert bt-alert--danger" role="alert" data-testid="home-project-error">
+            <span aria-hidden="true">!</span>
             <div>
-              สร้าง Project <strong>{created.name}</strong> ({taskLabel(created.task)}) แล้ว
-              <div className="bt-caption bt-mono" data-testid="home-project-created-path">
-                {created.path}
-              </div>
-              <div className="bt-caption">การเปิด Project เพื่อทำงานต่อจะพร้อมใน BT-04.01.05</div>
+              {created && (
+                <div>
+                  สร้าง Project <strong>{created.name}</strong> แล้วที่{' '}
+                  <span className="bt-mono">{created.path}</span> แต่เปิดไม่สำเร็จ
+                </div>
+              )}
+              {openErrorMessage(project.error)}
             </div>
           </div>
         )}
+
+        {current && (
+          <OpenProjectCard project={current} onClose={() => void project?.close()} busy={project?.busy} />
+        )}
+
         {creating && (
           <CreateProjectDialog
             open={creating}
@@ -89,9 +103,10 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
             onClose={() => {
               setCreating(false);
             }}
-            onCreated={(project) => {
-              setCreated(project);
+            onCreated={(summary) => {
               setCreating(false);
+              setCreated(summary);
+              void project?.open(summary.path); // a new Project opens straight away
             }}
           />
         )}
@@ -227,6 +242,54 @@ function LicenseSummary({ license }: { license: LicenseContextValue | null }) {
           <div>สิทธิ์ใช้งานจะหมดอายุในอีก {days} วัน ต่ออายุหรือติดต่อฝ่ายขายเพื่อใช้งานต่อโดยไม่สะดุด</div>
         </div>
       )}
+    </div>
+  );
+}
+
+function OpenProjectCard({
+  project,
+  onClose,
+  busy,
+}: {
+  project: OpenProjectInfo;
+  onClose: () => void;
+  busy: boolean | undefined;
+}) {
+  return (
+    <div className="home__project" data-testid="home-project-open">
+      <p className="bt-overline">Project ที่เปิดอยู่</p>
+      <p>
+        <strong data-testid="home-project-name">{project.name}</strong> · {taskLabel(project.task)}
+      </p>
+      <p className="bt-caption bt-mono" data-testid="home-project-path">
+        {project.path}
+      </p>
+      {project.read_only && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-read-only">
+          <span aria-hidden="true">!</span>
+          <div>{readOnlyMessage(project.read_only_reason)}</div>
+        </div>
+      )}
+      {!project.read_only && !project.task_included && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-task-locked">
+          <span aria-hidden="true">!</span>
+          <div>สิทธิ์ใช้งานของคุณไม่รวมงาน {taskLabel(project.task)}: เปิดและจัดการข้อมูลได้ แต่ Train ไม่ได้</div>
+        </div>
+      )}
+      <div className="home__actions">
+        <a className="bt-btn bt-btn--secondary bt-btn--sm" href={hrefFor('dataset')}>
+          ไปที่ Dataset
+        </a>
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          disabled={busy}
+          data-testid="home-close-project"
+          onClick={onClose}
+        >
+          ปิด Project
+        </button>
+      </div>
     </div>
   );
 }

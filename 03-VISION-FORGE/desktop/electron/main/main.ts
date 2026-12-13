@@ -1,6 +1,6 @@
 /**
  * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell, BT-04.01.02 licensing,
- * BT-04.01.04 projects).
+ * BT-04.01.04–05 projects).
  * Security model: sandboxed renderer without Node.js, content served from the app:// scheme with a strict
  * CSP, every navigation / new window / permission refused unless explicitly allowed, IPC sender checked.
  */
@@ -25,8 +25,11 @@ import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './li
 import {
   DEFAULT_PROJECTS_FOLDER,
   PROJECT_CREATE_TIMEOUT_MS,
+  PROJECT_OPEN_TIMEOUT_MS,
   ProjectLocations,
+  projectPathOf,
   sanitizeCreateProject,
+  sanitizeOpenProject,
 } from './project-params';
 import {
   APP_HOST,
@@ -74,7 +77,8 @@ if (!app.requestSingleInstanceLock()) {
   let splashShownAt = 0;
   let revealed = false;
   let engine: EngineClient | null = null;
-  const projectLocations = new ProjectLocations();
+  const projectLocations = new ProjectLocations(); // where new Projects may be created
+  const openableProjects = new ProjectLocations(); // Projects the user picked, created or opened
 
   const defaultProjectsDir = (): string =>
     projectsDirOverride
@@ -294,7 +298,44 @@ if (!app.requestSingleInstanceLock()) {
         log('warn', 'project_create_refused');
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
       }
-      return engine.call('project.create', { ...clean }, PROJECT_CREATE_TIMEOUT_MS);
+      const res = await engine.call('project.create', { ...clean }, PROJECT_CREATE_TIMEOUT_MS);
+      const created = res.ok ? projectPathOf(res.value) : null;
+      if (created) openableProjects.allow(created);
+      return res;
+    });
+    ipcMain.handle(IPC.projectChooseProject, async (event): Promise<string | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์ Project ที่จะเปิด',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return openableProjects.allow(folder);
+    });
+    ipcMain.handle(IPC.projectOpen, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
+      const folder = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeOpenProject(raw, openableProjects)
+        : null;
+      if (!folder || !engine) {
+        log('warn', 'project_open_refused');
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      }
+      return engine.call('project.open', { path: folder }, PROJECT_OPEN_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectClose, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.close', {}, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectCurrent, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      const res = await engine.call('project.current', {}, PROJECT_CREATE_TIMEOUT_MS);
+      const open = res.ok ? projectPathOf(res.value) : null;
+      if (open) openableProjects.allow(open);
+      return res;
     });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();

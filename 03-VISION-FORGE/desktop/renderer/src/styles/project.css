@@ -69,3 +69,20 @@
 .home__start .bt-mono {
   overflow-wrap: anywhere;
 }
+
+/* Open Project (BT-04.01.05) */
+.home__project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-2);
+  margin-top: var(--bt-space-4);
+  padding: var(--bt-space-4);
+  border: 1px solid var(--bt-accent);
+  border-radius: var(--bt-radius-md);
+}
+.home__project p {
+  margin: 0;
+}
+.shell__project .bt-badge {
+  margin-left: var(--bt-space-2);
+}

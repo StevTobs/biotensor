@@ -1,5 +1,5 @@
 /**
- * Project creation requests from the renderer (BT-04.01.04).
+ * Project requests from the renderer (BT-04.01.04 Create, BT-04.01.05 Open).
  *
  * The renderer is untrusted input. It may only create a Project inside a folder the user chose: the default
  * Projects folder or one picked in the system folder dialog during this session. Any other path is refused,
@@ -10,6 +10,8 @@ import type { CreateProjectRequest, ProjectTask } from '../../shared/ipc';
 
 export const PROJECT_TASKS: readonly ProjectTask[] = ['classification', 'detection', 'instance-segmentation'];
 export const PROJECT_CREATE_TIMEOUT_MS = 30_000;
+/** Opening checks the database (quick_check): allow for a large Project on a slow disk. */
+export const PROJECT_OPEN_TIMEOUT_MS = 60_000;
 export const DEFAULT_PROJECTS_FOLDER = 'BIOTENSOR Projects';
 const NAME_MAX = 80;
 const PATH_MAX = 1024;
@@ -52,4 +54,17 @@ export function sanitizeCreateProject(
   if (typeof location !== 'string' || location.length === 0 || location.length > PATH_MAX) return null;
   if (location.includes('\0') || !locations.isAllowed(location)) return null;
   return { name, task: task as ProjectTask, location: path.resolve(location) };
+}
+
+/** Returns the folder to open, or null unless the user picked it or it was created / opened this session. */
+export function sanitizeOpenProject(raw: unknown, projects: ProjectLocations): string | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > PATH_MAX || raw.includes('\0')) return null;
+  return projects.isAllowed(raw) ? path.resolve(raw) : null;
+}
+
+/** Picks the Project path out of an engine result, so the UI may open it later. */
+export function projectPathOf(value: unknown): string | null {
+  return isRecord(value) && typeof value['path'] === 'string' && path.isAbsolute(value['path'])
+    ? value['path']
+    : null;
 }

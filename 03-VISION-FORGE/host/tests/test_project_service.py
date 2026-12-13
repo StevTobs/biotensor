@@ -306,4 +306,4 @@ def test_unreadable_disk_usage_is_reported(tmp_path):
 
 
 def test_project_creation_is_registered_as_an_rpc_method():
-    assert list(service().handlers()) == ["project.create"]
+    assert list(service().handlers()) == ["project.create", "project.open", "project.close", "project.current"]

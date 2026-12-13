@@ -76,13 +76,17 @@ test('create a project in the default folder: folder, database and success messa
   const name = 'Shrimp HP ตัวอย่าง';
 
   await createInDialog(page, name, 'detection');
-  await expect(page.getByTestId('home-project-created')).toContainText(name);
-  await expect(page.getByTestId('home-project-created')).toContainText('Object Detection');
-  await expect(page.getByTestId('home-project-created-path')).toHaveText(path.join(projects, name));
+  // A new Project opens straight away (BT-04.01.05)
+  await expect(page.getByTestId('home-project-open')).toContainText(name);
+  await expect(page.getByTestId('home-project-open')).toContainText('Object Detection');
+  await expect(page.getByTestId('home-project-path')).toHaveText(path.join(projects, name));
+  await expect(page.getByTestId('project-name')).toContainText(name);
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.04-created.png'), fullPage: true });
 
   const root = path.join(projects, name);
-  expect(readdirSync(root).sort()).toEqual(['exports', 'images', 'masks', 'project.db', 'runs']);
+  // project.lock: open for editing; -wal / -shm: SQLite files while the database is open
+  const files = readdirSync(root).filter((n) => !n.startsWith('project.db-'));
+  expect(files.sort()).toEqual(['exports', 'images', 'masks', 'project.db', 'project.lock', 'runs']);
   expect(readdirSync(projects).filter((n) => n.endsWith('.creating'))).toEqual([]);
   const db = readProject(path.join(root, 'project.db'));
   expect(db.integrity).toBe('ok');
@@ -118,7 +122,7 @@ test('a folder picked in the system dialog is used', async () => {
   await page.getByTestId('project-task-instance-segmentation').click();
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.04-dialog.png') });
   await page.getByTestId('project-create-submit').click();
-  await expect(page.getByTestId('home-project-created-path')).toHaveText(path.join(picked, 'Picked'));
+  await expect(page.getByTestId('home-project-path')).toHaveText(path.join(picked, 'Picked'));
   expect(readProject(path.join(picked, 'Picked', 'project.db')).project).toEqual([
     ['Picked', 'instance-segmentation'],
   ]);
@@ -171,7 +175,7 @@ test('Lite trial: Instance Segmentation is not included, the engine refuses it t
   await page.getByTestId('project-name-input').fill('Lite det');
   await page.getByTestId('project-task-detection').click();
   await page.getByTestId('project-create-submit').click();
-  await expect(page.getByTestId('home-project-created')).toContainText('Lite det');
+  await expect(page.getByTestId('home-project-open')).toContainText('Lite det');
   expect(readProject(path.join(projects, 'Lite det', 'project.db')).project).toEqual([
     ['Lite det', 'detection'],
   ]);

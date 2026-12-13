@@ -13,6 +13,7 @@ import type {
   ForgeResult,
   LicenseMethod,
   LicenseMethods,
+  OpenProjectInfo,
   ProjectSummary,
 } from '../../shared/ipc';
 
@@ -24,6 +25,10 @@ const IPC = {
   projectDefaultLocation: 'forge:project:default-location',
   projectChooseLocation: 'forge:project:choose-location',
   projectCreate: 'forge:project:create',
+  projectChooseProject: 'forge:project:choose-project',
+  projectOpen: 'forge:project:open',
+  projectClose: 'forge:project:close',
+  projectCurrent: 'forge:project:current',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -65,6 +70,11 @@ const bridge: ForgeBridge = {
         task: request.task,
         location: request.location,
       }) as Promise<ForgeResult<ProjectSummary>>,
+    chooseProject: () => ipcRenderer.invoke(IPC.projectChooseProject) as Promise<string | null>,
+    open: (path: string) =>
+      ipcRenderer.invoke(IPC.projectOpen, path) as Promise<ForgeResult<OpenProjectInfo>>,
+    close: () => ipcRenderer.invoke(IPC.projectClose) as Promise<ForgeResult<{ open: false }>>,
+    current: () => ipcRenderer.invoke(IPC.projectCurrent) as Promise<ForgeResult<OpenProjectInfo | null>>,
   }),
 };
 

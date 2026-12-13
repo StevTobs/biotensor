@@ -9,6 +9,7 @@ import io
 import os
 import platform
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,8 @@ from .rpc import PROTOCOL_VERSION, Server, log
 APP_VERSION_MAX = 40
 
 
-def build_handlers(config: HostConfig, data_dir: Path, app_version: str) -> dict[str, Any]:
+def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
+                   on_shutdown: list[Callable[[], None]] | None = None) -> dict[str, Any]:
     factory = None
     if config.licensing_configured:
         store = SecureStore(data_dir / "license" / "license.dat")
@@ -34,6 +36,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str) -> dict
 
     service = LicenseService(config, factory)
     projects = ProjectService(app_version, service.current_status)
+    if on_shutdown is not None:
+        on_shutdown.append(projects.shutdown)  # closes the open project and releases its lock
 
     def hello(_params: dict[str, Any]) -> dict[str, Any]:
         return {"engine": "bt-forge-host", "version": __version__, "protocol": PROTOCOL_VERSION,
@@ -69,10 +73,15 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout = sys.stderr
     protocol_in = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace", newline="\n")
 
-    handlers = build_handlers(config, args.data_dir, args.app_version)
+    on_shutdown: list[Callable[[], None]] = []
+    handlers = build_handlers(config, args.data_dir, args.app_version, on_shutdown)
     log("started", version=__version__, environment=config.environment,
         licensing_configured=config.licensing_configured, pid=os.getpid())
-    Server(handlers, protocol_out).serve(protocol_in)
+    try:
+        Server(handlers, protocol_out).serve(protocol_in)
+    finally:
+        for fn in on_shutdown:
+            fn()
     log("stopped")
     return 0
 

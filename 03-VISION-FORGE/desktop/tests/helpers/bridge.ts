@@ -7,6 +7,7 @@ import type {
   LicenseBridge,
   LicenseStatus,
   LicenseSummary,
+  OpenProjectInfo,
   ProjectBridge,
   ProjectSummary,
 } from '../../shared/ipc';
@@ -86,6 +87,25 @@ export function licenseBridge(initial: LicenseStatus = status()) {
 
 export const SAMPLE_LOCATION = 'C:\\Users\\sample\\Documents\\BIOTENSOR Projects';
 
+export const SAMPLE_PROJECT_PATH = `${SAMPLE_LOCATION}\\Shrimp HP (ตัวอย่าง)`;
+
+export function openProject(overrides: Partial<OpenProjectInfo> = {}): OpenProjectInfo {
+  return {
+    id: '7a3c2f4e-0000-4000-8000-000000000001',
+    name: 'Shrimp HP (ตัวอย่าง)',
+    task: 'detection',
+    path: SAMPLE_PROJECT_PATH,
+    created_at: '2026-12-13T08:00:00Z',
+    updated_at: '2026-12-13T08:00:00Z',
+    schema_version: 1,
+    created_with_app_version: '0.1.0',
+    read_only: false,
+    read_only_reason: null,
+    task_included: true,
+    ...overrides,
+  };
+}
+
 export function projectBridge() {
   return {
     defaultLocation: vi.fn(async () => ok(SAMPLE_LOCATION)),
@@ -100,6 +120,10 @@ export function projectBridge() {
         schema_version: 1,
       }),
     ),
+    chooseProject: vi.fn(async (): Promise<string | null> => SAMPLE_PROJECT_PATH),
+    open: vi.fn(async (folder: string) => ok<OpenProjectInfo>(openProject({ path: folder }))),
+    close: vi.fn(async () => ok({ open: false as const })),
+    current: vi.fn(async () => ok<OpenProjectInfo | null>(null)),
   } satisfies ProjectBridge;
 }
 

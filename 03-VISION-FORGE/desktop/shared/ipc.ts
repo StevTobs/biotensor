@@ -1,6 +1,6 @@
 /**
  * IPC contract between the Electron main process and the renderer (BT-04.01.01, licensing BT-04.01.02,
- * projects BT-04.01.04).
+ * projects BT-04.01.04–05).
  * The renderer never gets Node.js access: it can only call the functions listed in `ForgeBridge`,
  * exposed by the preload script through contextBridge. Main validates every message.
  */
@@ -13,6 +13,10 @@ export const IPC = {
   projectDefaultLocation: 'forge:project:default-location',
   projectChooseLocation: 'forge:project:choose-location',
   projectCreate: 'forge:project:create',
+  projectChooseProject: 'forge:project:choose-project',
+  projectOpen: 'forge:project:open',
+  projectClose: 'forge:project:close',
+  projectCurrent: 'forge:project:current',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -108,6 +112,8 @@ export interface ForgeError {
   reason?: string;
   /** Licence feature key a refusal is about, e.g. `forge.task.segmentation`. */
   feature?: string;
+  /** BT-ENG-2010: the other program is on this computer (false: another computer, shared folder). */
+  same_computer?: boolean;
 }
 
 export type ForgeResult<T> = { ok: true; value: T } | { ok: false; error: ForgeError };
@@ -165,4 +171,23 @@ export interface ProjectBridge {
   /** Opens the system folder dialog. Resolves null when cancelled. */
   chooseLocation(): Promise<string | null>;
   create(request: CreateProjectRequest): Promise<ForgeResult<ProjectSummary>>;
+  /** Opens the system folder dialog to pick a Project folder. Resolves null when cancelled. */
+  chooseProject(): Promise<string | null>;
+  /** Opens a Project picked in the dialog or created in this session (BT-04.01.05). */
+  open(path: string): Promise<ForgeResult<OpenProjectInfo>>;
+  close(): Promise<ForgeResult<{ open: false }>>;
+  /** The Project the engine has open (still open after a UI reload), or null. */
+  current(): Promise<ForgeResult<OpenProjectInfo | null>>;
+}
+
+/** Why an open Project cannot be changed. */
+export type ReadOnlyReason = 'licence' | 'newer_schema' | 'folder_read_only';
+
+export interface OpenProjectInfo extends ProjectSummary {
+  updated_at: string;
+  created_with_app_version: string | null;
+  read_only: boolean;
+  read_only_reason: ReadOnlyReason | null;
+  /** Result of `has()` for the Project's task feature key. */
+  task_included: boolean;
 }

@@ -45,6 +45,7 @@ interface RpcErrorBody {
     allowed?: unknown;
     reason?: unknown;
     feature?: unknown;
+    same_computer?: unknown;
   };
 }
 
@@ -58,6 +59,7 @@ function toForgeError(body: RpcErrorBody): ForgeError {
   if (typeof data.allowed === 'number') err.allowed = data.allowed;
   if (typeof data.reason === 'string') err.reason = data.reason.slice(0, 64);
   if (typeof data.feature === 'string') err.feature = data.feature.slice(0, 64);
+  if (typeof data.same_computer === 'boolean') err.same_computer = data.same_computer;
   return err;
 }
 

@@ -125,9 +125,10 @@ def active_signing_key(ctx: AppContext, session: Session):
 
 
 def issue_lease(ctx: AppContext, session: Session, act: Activation, lic: License, device: Device,
-                device_time: datetime | None = None, clock_suspect: bool = False) -> dict[str, Any]:
+                device_time: datetime | None = None, clock_suspect: bool = False,
+                now: datetime | None = None) -> dict[str, Any]:
     key = active_signing_key(ctx, session)
-    now = trunc(ctx.now())
+    now = trunc(now or ctx.now())
     refresh_after = now + policy.LEASE_REFRESH
     expires_at = refresh_after + policy.OFFLINE_GRACE
     if lic.expires_at is not None:
@@ -262,7 +263,7 @@ def activate(ctx: AppContext, session: Session, *, user: User, license_id: uuid.
         raise ProblemError(errors.SEAT_LIMIT) from exc
     audit(session, "activation.create", "activation", act.id, actor=user.id, ip=ip, license_id=str(lic.id),
           seat_no=free, device_id=str(device.id), app_version=app_version)
-    return 201, issue_lease(ctx, session, act, lic, device)
+    return 201, issue_lease(ctx, session, act, lic, device, now=now)  # same instant as starts_at
 
 
 # ---------------------------------------------------------------- signed device requests

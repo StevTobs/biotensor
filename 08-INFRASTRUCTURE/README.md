@@ -32,3 +32,21 @@ ssh <server> 'cd /opt/biotensor && docker compose -f 08-INFRASTRUCTURE/docker-co
 **Rollback:** `tar -xzf /opt/biotensor-backups/<ไฟล์>.tgz -C /opt` แล้ว `docker compose -f <compose เดิม> up -d` หรือ tag image `backup-<TS>` กลับเป็น `latest`
 
 เมื่อมีโดเมนจริง: `SITE_URL=https://<domain> docker compose ... build` เพื่อเปิด canonical / sitemap
+
+## HTTPS (BT-02.01.23) — เตรียมไว้ ยังไม่ได้ใช้งานบน server
+
+- `docker-compose.prod.yml` + `gateway/nginx.prod.conf`: เปิด 443, HTTP → HTTPS redirect ไปที่ `https://www.biotensor.tech`, HSTS เริ่มที่ 1 วัน
+- `ops/certbot-renew.cron`: ต่ออายุใบรับรองอัตโนมัติ (webroot) — คัดลอกไป `/etc/cron.d/biotensor-certbot`
+- ยังไม่ได้ทดสอบ `nginx -t` กับใบรับรองจริง ตรวจแล้วว่า port 443 จากภายนอกเข้าถึง server ได้ และ `biotensor.tech` (ไม่มี www) ยังไม่มี A record
+
+ขั้นตอนเมื่อได้รับอนุมัติ (gateway หยุดประมาณ 15 วินาทีตอนขอใบรับรองครั้งแรก):
+
+```bash
+mkdir -p /var/www/certbot
+docker compose -f 08-INFRASTRUCTURE/docker-compose.yml stop gateway
+docker run --rm -p 80:80 -v /etc/letsencrypt:/etc/letsencrypt certbot/certbot certonly --standalone -d www.biotensor.tech --agree-tos --register-unsafely-without-email --non-interactive
+docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml up -d
+cp 08-INFRASTRUCTURE/ops/certbot-renew.cron /etc/cron.d/biotensor-certbot
+```
+
+ถ้าล้มเหลว: `docker compose -f 08-INFRASTRUCTURE/docker-compose.yml up -d` (กลับเป็น HTTP เดิม)

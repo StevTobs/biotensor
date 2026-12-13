@@ -5,7 +5,7 @@
 | Step | ระบบ | สถานะ | หมายเหตุ |
 |---|---|---|---|
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
-| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 4 หน้า (Home, Products, Vision Forge, TGTS), TH/EN toggle, build ผ่าน · BT-02.01.03–09, 15, 19, 20 รอตรวจรับ · deploy รอสิทธิ์เซิร์ฟเวอร์ |
+| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 4 หน้า (Home, Products, Vision Forge, TGTS), TH/EN toggle, build ผ่าน · BT-02.01.03–09, 15, 19, 20 รอตรวจรับ · deploy production แล้ว (HTTP) · HTTPS ยังไม่เปิด |
 | BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
@@ -73,6 +73,7 @@
 - **Branch:** `bt-02.01-website-completion` · รายละเอียดและตารางสถานะ: `01-WEBSITE/docs/BT-02.01-REVIEW.md`
 - **ตรวจแล้ว:** build 11 หน้า · `astro check` 0 error · lint ผ่าน · Playwright 120 กรณี + axe 20 audits 0 violations · Docker build + smoke test ในเครื่องผ่าน
 - **ติดขัด:** 10 Case Studies (ไม่มีข้อมูลจริง) · 11–13 Download / Email (รอตัวติดตั้งและ BT-03) · 14 ช่องทางฝ่ายขาย · 16–18 เนื้อหากฎหมาย · 21 License Manager · 22–23 สิทธิ์เข้าเซิร์ฟเวอร์ `www.biotensor.tech` และ HTTPS
+- **รวมกับ `origin/bt-02.01-website`** และ deploy ขึ้น production แล้ว (`DEPLOYED_COMMIT=57f9f0a`, HTTP) · ตรวจบนโดเมนจริงแล้ว 0 console error · HTTPS เตรียม config ไว้ ยังไม่ได้ใช้งาน
 - **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
 
 ## ประวัติ

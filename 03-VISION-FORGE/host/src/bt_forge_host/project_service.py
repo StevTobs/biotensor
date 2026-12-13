@@ -1,4 +1,4 @@
-"""Vision Forge Projects (BT-04.01.04 Create Project, BT-04.01.05 Open Project).
+"""Vision Forge Projects (BT-04.01.04 Create, BT-04.01.05 Open, BT-04.01.06 Recent Projects).
 
 A Project is a folder on the customer's computer (00-MASTER/architecture/DATABASE_SCHEMA.md §2):
 
@@ -30,6 +30,7 @@ from typing import Any, NamedTuple
 from bt_license_client import LicenseStatus
 
 from .project_lock import LockedByOther, ProjectLock
+from .recent_projects import RecentProjects
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
 
 SCHEMA_VERSION = 1
@@ -111,13 +112,14 @@ def validate_name(raw: Any) -> str:
 class ProjectService:
     def __init__(self, app_version: str, license_status: Callable[[], LicenseStatus | None],
                  disk_usage: Callable[[Path], DiskUsage] = shutil.disk_usage,  # type: ignore[assignment]
-                 min_free_bytes: int = MIN_FREE_BYTES):
+                 min_free_bytes: int = MIN_FREE_BYTES, recent: RecentProjects | None = None):
         """license_status returns None when this build has no licence configuration."""
         self.app_version = app_version
         self._license_status = license_status
         self._disk_usage = disk_usage
         self.min_free_bytes = min_free_bytes
         self._open: OpenProject | None = None
+        self.recent = recent
 
     # ------------------------------------------------------------------ checks
 
@@ -294,6 +296,8 @@ class ProjectService:
         summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
                    "task_included": bool(st and feature and st.has(feature))}
         self._open = OpenProject(folder, conn, lock, summary)
+        if self.recent:
+            self.recent.record(summary)
         log("project_opened", task=info["task"], read_only=reason is not None, reason=reason)
         return summary
 
@@ -311,6 +315,22 @@ class ProjectService:
     def current(self, _params: dict[str, Any]) -> dict[str, Any] | None:
         """The open project (after a UI reload the engine still has it), or None."""
         return self._open.summary if self._open else None
+
+    # ------------------------------------------------------------------ recent projects (BT-04.01.06)
+
+    def recent_list(self, _params: dict[str, Any]) -> dict[str, Any]:
+        entries = self.recent.list() if self.recent else []
+        open_path = self._open.path if self._open else None
+        for e in entries:
+            e["is_open"] = open_path is not None and self._same(Path(e["path"]), open_path)
+        return {"projects": entries}
+
+    def forget_recent(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw = params.get("path")
+        if not isinstance(raw, str) or not raw or len(raw) > 1024 or "\x00" in raw:
+            raise RpcError(INVALID_PARAMS, "path must be a folder path")
+        removed = self.recent.forget(raw) if self.recent else False
+        return {"removed": removed}
 
     def shutdown(self) -> None:
         self.close({})
@@ -380,7 +400,8 @@ class ProjectService:
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"project.create": self.create, "project.open": self.open, "project.close": self.close,
-                "project.current": self.current}
+                "project.current": self.current, "project.recent": self.recent_list,
+                "project.forgetRecent": self.forget_recent}
 
 
 def _statements(script: str) -> list[str]:

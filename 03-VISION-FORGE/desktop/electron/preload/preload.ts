@@ -15,6 +15,7 @@ import type {
   LicenseMethods,
   OpenProjectInfo,
   ProjectSummary,
+  RecentProject,
 } from '../../shared/ipc';
 
 const IPC = {
@@ -29,6 +30,8 @@ const IPC = {
   projectOpen: 'forge:project:open',
   projectClose: 'forge:project:close',
   projectCurrent: 'forge:project:current',
+  projectRecent: 'forge:project:recent',
+  projectForgetRecent: 'forge:project:forget-recent',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -75,6 +78,10 @@ const bridge: ForgeBridge = {
       ipcRenderer.invoke(IPC.projectOpen, path) as Promise<ForgeResult<OpenProjectInfo>>,
     close: () => ipcRenderer.invoke(IPC.projectClose) as Promise<ForgeResult<{ open: false }>>,
     current: () => ipcRenderer.invoke(IPC.projectCurrent) as Promise<ForgeResult<OpenProjectInfo | null>>,
+    recent: () =>
+      ipcRenderer.invoke(IPC.projectRecent) as Promise<ForgeResult<{ projects: RecentProject[] }>>,
+    forgetRecent: (path: string) =>
+      ipcRenderer.invoke(IPC.projectForgetRecent, path) as Promise<ForgeResult<{ removed: boolean }>>,
   }),
 };
 

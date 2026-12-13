@@ -112,7 +112,18 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
     process: 'undefined',
     bridge: ['app', 'license', 'project', 'shell'],
     shellKeys: ['openExternal', 'rendererReady'],
-    projectKeys: ['chooseLocation', 'chooseProject', 'close', 'create', 'current', 'defaultLocation', 'open'], // BT-04.01.04–05
+    // BT-04.01.04–06
+    projectKeys: [
+      'chooseLocation',
+      'chooseProject',
+      'close',
+      'create',
+      'current',
+      'defaultLocation',
+      'forgetRecent',
+      'open',
+      'recent',
+    ],
     frozen: true,
   });
   // contextIsolation: bridge functions are proxies created by contextBridge, not the preload's own functions.

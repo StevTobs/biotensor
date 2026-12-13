@@ -23,6 +23,7 @@ Electron main ──spawn──► python -m bt_forge_host --config <file> --dat
 | `project.create` `{name, task, location}` | – | สร้างโฟลเดอร์ Project + `project.db` (schema v1) แบบทั้งหมดหรือไม่มีเลย ตรวจ `forge.task.*` ด้วย `has()` |
 | `project.open` `{path}` | – | ตรวจรูปแบบ / ความสมบูรณ์ / รุ่น schema แล้วเปิด (ทีละ 1 Project) · แก้ไขได้ = ถือ `project.lock` · อ่านอย่างเดียวเมื่อสิทธิ์หมดอายุ (D-03), schema ใหม่กว่า หรือโฟลเดอร์เขียนไม่ได้ |
 | `project.close` / `project.current` | – | ปิด (คืน lock) / Project ที่เปิดอยู่ (ใช้หลัง UI reload) · ปิด Engine = ปิด Project อัตโนมัติ |
+| `project.recent` / `project.forgetRecent` `{path}` | – | Project ล่าสุด ≤ 10 รายการ (ใหม่สุดก่อน) จาก `<data_dir>/recent-projects.json` พร้อม `available` / `is_open` · ลบออกจากรายการเท่านั้น ไม่แตะโฟลเดอร์ Project |
 
 ผลสถานะมี `features` / `limits` = ผลของ `status.has()` / `status.limit()` ของ SDK สำหรับทุก key ใน Lease UI ใช้ค่านี้เท่านั้น `edition` ส่งไปเพื่อแสดงผลอย่างเดียว
 

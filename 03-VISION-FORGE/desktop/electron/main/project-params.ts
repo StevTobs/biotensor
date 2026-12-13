@@ -1,5 +1,5 @@
 /**
- * Project requests from the renderer (BT-04.01.04 Create, BT-04.01.05 Open).
+ * Project requests from the renderer (BT-04.01.04 Create, BT-04.01.05 Open, BT-04.01.06 Recent).
  *
  * The renderer is untrusted input. It may only create a Project inside a folder the user chose: the default
  * Projects folder or one picked in the system folder dialog during this session. Any other path is refused,
@@ -67,4 +67,10 @@ export function projectPathOf(value: unknown): string | null {
   return isRecord(value) && typeof value['path'] === 'string' && path.isAbsolute(value['path'])
     ? value['path']
     : null;
+}
+
+/** Paths of a `project.recent` result, so the UI may open or forget them. */
+export function recentPathsOf(value: unknown): string[] {
+  if (!isRecord(value) || !Array.isArray(value['projects'])) return [];
+  return (value['projects'] as unknown[]).map(projectPathOf).filter((p): p is string => p !== null);
 }

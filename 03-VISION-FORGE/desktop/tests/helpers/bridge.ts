@@ -10,6 +10,7 @@ import type {
   OpenProjectInfo,
   ProjectBridge,
   ProjectSummary,
+  RecentProject,
 } from '../../shared/ipc';
 
 export const appInfo: AppInfo = {
@@ -124,6 +125,8 @@ export function projectBridge() {
     open: vi.fn(async (folder: string) => ok<OpenProjectInfo>(openProject({ path: folder }))),
     close: vi.fn(async () => ok({ open: false as const })),
     current: vi.fn(async () => ok<OpenProjectInfo | null>(null)),
+    recent: vi.fn(async () => ok<{ projects: RecentProject[] }>({ projects: [] })),
+    forgetRecent: vi.fn(async () => ok({ removed: true })),
   } satisfies ProjectBridge;
 }
 

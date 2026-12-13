@@ -36,6 +36,19 @@ export function formatDate(iso: string | null): string {
   return new Date(t).toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+export function formatDateTime(iso: string | null): string {
+  if (!iso) return '-';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '-';
+  return new Date(t).toLocaleString('th-TH', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 const STATE_MESSAGES: Record<Exclude<LicenseState, 'grace'>, StateMessage> = {
   not_activated: {
     tone: 'neutral',

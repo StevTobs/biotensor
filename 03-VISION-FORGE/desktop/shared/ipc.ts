@@ -1,6 +1,6 @@
 /**
  * IPC contract between the Electron main process and the renderer (BT-04.01.01, licensing BT-04.01.02,
- * projects BT-04.01.04–05).
+ * projects BT-04.01.04–06).
  * The renderer never gets Node.js access: it can only call the functions listed in `ForgeBridge`,
  * exposed by the preload script through contextBridge. Main validates every message.
  */
@@ -17,6 +17,8 @@ export const IPC = {
   projectOpen: 'forge:project:open',
   projectClose: 'forge:project:close',
   projectCurrent: 'forge:project:current',
+  projectRecent: 'forge:project:recent',
+  projectForgetRecent: 'forge:project:forget-recent',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -178,6 +180,20 @@ export interface ProjectBridge {
   close(): Promise<ForgeResult<{ open: false }>>;
   /** The Project the engine has open (still open after a UI reload), or null. */
   current(): Promise<ForgeResult<OpenProjectInfo | null>>;
+  /** Projects opened on this computer, newest first (BT-04.01.06). */
+  recent(): Promise<ForgeResult<{ projects: RecentProject[] }>>;
+  /** Removes an entry from the list (the Project itself is not touched). */
+  forgetRecent(path: string): Promise<ForgeResult<{ removed: boolean }>>;
+}
+
+export interface RecentProject {
+  path: string;
+  name: string;
+  task: ProjectTask;
+  opened_at: string;
+  /** The folder still holds a project.db (false: moved, deleted or on a removed drive). */
+  available: boolean;
+  is_open: boolean;
 }
 
 /** Why an open Project cannot be changed. */

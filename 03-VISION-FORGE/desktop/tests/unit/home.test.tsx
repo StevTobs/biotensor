@@ -63,7 +63,7 @@ describe('HomeView', () => {
     expect(screen.getByTestId('home-workflow-nodes')).toHaveTextContent('AI Node ไม่จำกัด');
   });
 
-  it('create and open project are available (BT-04.01.04–05); recent projects are marked with their step', async () => {
+  it('create and open project are available (BT-04.01.04–05); recent projects list is shown', async () => {
     installBridge();
     render(
       <ProjectProvider>

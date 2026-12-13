@@ -1,18 +1,25 @@
 /**
  * Home Dashboard (BT-04.01.03).
  * Shows only real information: licence and engine state, what the licence includes, and the pipeline.
- * Create Project (BT-04.01.04) and Open Project (BT-04.01.05) work here. Recent projects and background jobs
- * belong to later steps (BT-04.01.06, BT-04.01.13): their places are marked with the step that fills them,
- * never with sample data.
+ * Create Project (BT-04.01.04), Open Project (BT-04.01.05) and Recent Projects (BT-04.01.06) work here.
+ * Background jobs belong to a later step (BT-04.01.13): its place is marked with that step, never with sample
+ * data.
  */
 import { useState } from 'react';
 import type { AppInfo, OpenProjectInfo, ProjectSummary } from '../../../shared/ipc';
 import { CAPABILITY_GROUPS, hasLockedCapabilities, workflowNodesText } from '../license/capabilities';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
-import { LINKS, daysUntil, editionLabel, formatDate, stateMessage } from '../license/messages';
+import {
+  LINKS,
+  daysUntil,
+  editionLabel,
+  formatDate,
+  formatDateTime,
+  stateMessage,
+} from '../license/messages';
 import { CreateProjectDialog } from '../project/CreateProjectDialog';
 import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
-import { useOptionalProject } from '../project/ProjectContext';
+import { useOptionalProject, type ProjectContextValue } from '../project/ProjectContext';
 import { ROUTES, hrefFor, type RouteId } from '../routes';
 
 const PIPELINE: readonly RouteId[] = [
@@ -116,10 +123,7 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
         <h2 id="home-recent-title" className="bt-h3">
           Project ล่าสุด
         </h2>
-        <div className="bt-empty home__empty" data-testid="home-recent-empty">
-          <p>ยังไม่มี Project บนเครื่องนี้</p>
-          <span className="bt-badge bt-badge--neutral">รายการ Project ล่าสุด · BT-04.01.06</span>
-        </div>
+        <RecentList project={project} canOpen={canOpen} />
       </section>
 
       <section className="home__pipeline bt-card" aria-labelledby="home-pipeline-title">
@@ -291,5 +295,58 @@ function OpenProjectCard({
         </button>
       </div>
     </div>
+  );
+}
+
+function RecentList({ project, canOpen }: { project: ProjectContextValue | null; canOpen: boolean }) {
+  const items = project?.recent ?? null;
+  if (!items || items.length === 0)
+    return (
+      <div className="bt-empty home__empty" data-testid="home-recent-empty">
+        <p>ยังไม่มี Project ที่เคยเปิดบนเครื่องนี้</p>
+        <p className="bt-caption">Project ที่สร้างหรือเปิดจะแสดงที่นี่</p>
+      </div>
+    );
+  return (
+    <ul className="home__recent-list" aria-label="Project ล่าสุด" data-testid="home-recent-list">
+      {items.map((p) => (
+        <li key={p.path} className="home__recent-item" data-available={p.available} data-open={p.is_open}>
+          <div className="home__recent-main">
+            <strong>{p.name}</strong>
+            <span className="bt-caption">
+              {taskLabel(p.task)} · เปิดล่าสุด {formatDateTime(p.opened_at)}
+            </span>
+            <span className="bt-caption bt-mono home__recent-path">{p.path}</span>
+          </div>
+          <div className="home__recent-actions">
+            {p.is_open ? (
+              <span className="bt-badge bt-badge--success">เปิดอยู่</span>
+            ) : p.available ? (
+              <button
+                type="button"
+                className="bt-btn bt-btn--secondary bt-btn--sm"
+                disabled={!canOpen}
+                aria-label={`เปิด ${p.name}`}
+                onClick={() => void project?.open(p.path)}
+              >
+                เปิด
+              </button>
+            ) : (
+              <>
+                <span className="bt-badge bt-badge--warning">ไม่พบโฟลเดอร์</span>
+                <button
+                  type="button"
+                  className="bt-btn bt-btn--ghost bt-btn--sm"
+                  aria-label={`ลบ ${p.name} ออกจากรายการ`}
+                  onClick={() => void project?.forgetRecent(p.path)}
+                >
+                  ลบออกจากรายการ
+                </button>
+              </>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

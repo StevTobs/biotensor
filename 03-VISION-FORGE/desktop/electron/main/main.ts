@@ -28,6 +28,7 @@ import {
   PROJECT_OPEN_TIMEOUT_MS,
   ProjectLocations,
   projectPathOf,
+  recentPathsOf,
   sanitizeCreateProject,
   sanitizeOpenProject,
 } from './project-params';
@@ -336,6 +337,21 @@ if (!app.requestSingleInstanceLock()) {
       const open = res.ok ? projectPathOf(res.value) : null;
       if (open) openableProjects.allow(open);
       return res;
+    });
+    ipcMain.handle(IPC.projectRecent, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      const res = await engine.call('project.recent', {}, PROJECT_CREATE_TIMEOUT_MS);
+      if (res.ok) for (const p of recentPathsOf(res.value)) openableProjects.allow(p);
+      return res;
+    });
+    ipcMain.handle(IPC.projectForgetRecent, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
+      const folder = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeOpenProject(raw, openableProjects)
+        : null;
+      if (!folder || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.forgetRecent', { path: folder }, PROJECT_CREATE_TIMEOUT_MS);
     });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();

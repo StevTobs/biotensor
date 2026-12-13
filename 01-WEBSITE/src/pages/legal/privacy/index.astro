@@ -1,6 +1,6 @@
 ---
 // BT-02.01.16 Privacy Policy. Every item must match what the website and License Server really collect
-// (02-LICENSE-MANAGER/server models + policy.py). Retention periods marked "proposed" need owner sign-off.
+// (02-LICENSE-MANAGER/server models + policy.py). Retention periods approved by the owner 2026-12-14 (E-1, E-2, E-4 in 02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md).
 import LegalPage from '../../../components/LegalPage.astro';
 import T from '../../../components/T.astro';
 import { features, legal } from '../../../data/site';
@@ -130,16 +130,20 @@ const blocks: Block[] = [
         th: 'ลิงก์ในอีเมล: ลิงก์ยืนยันอีเมลหมดอายุใน 24 ชั่วโมง ลิงก์รีเซ็ตรหัสผ่านหมดอายุใน 30 นาที session การเข้าสู่ระบบบนเว็บไซต์สิ้นสุดเมื่อไม่ได้ใช้ 24 ชั่วโมง และนานที่สุด 7 วัน การเข้าสู่ระบบในซอฟต์แวร์ BIOTENSOR บนเครื่องของคุณอยู่ได้นานที่สุด 30 วัน',
       },
       {
-        en: 'Account, license and device data: while your account or license is active. After you close the account we delete or anonymise it within 90 days, except records we must keep by law (proposed period, pending review).',
-        th: 'ข้อมูลบัญชี License และอุปกรณ์: ตลอดเวลาที่บัญชีหรือ License ยังใช้งาน เมื่อปิดบัญชี เราจะลบหรือทำให้ไม่สามารถระบุตัวตนได้ภายใน 90 วัน ยกเว้นข้อมูลที่กฎหมายกำหนดให้เก็บ (ระยะเวลาที่เสนอ รอการตรวจสอบ)',
+        en: 'Account, license and device data: while your account or license is active. After you close the account we delete or anonymise it within 90 days, except records we must keep by law.',
+        th: 'ข้อมูลบัญชี License และอุปกรณ์: ตลอดเวลาที่บัญชีหรือ License ยังใช้งาน เมื่อปิดบัญชี เราจะลบหรือทำให้ไม่สามารถระบุตัวตนได้ภายใน 90 วัน ยกเว้นข้อมูลที่กฎหมายกำหนดให้เก็บ',
       },
       {
         en: 'Accounting and contract records: for the period required by Thai accounting and tax law.',
         th: 'หลักฐานทางบัญชีและสัญญา: ตามระยะเวลาที่กฎหมายบัญชีและภาษีของไทยกำหนด',
       },
       {
-        en: 'Security logs and website logs: up to 1 year, unless needed longer to handle a specific incident (proposed period, pending review).',
-        th: 'บันทึกความปลอดภัยและบันทึกของเว็บไซต์: ไม่เกิน 1 ปี เว้นแต่จำเป็นต้องเก็บนานกว่านั้นเพื่อจัดการเหตุการณ์เฉพาะ (ระยะเวลาที่เสนอ รอการตรวจสอบ)',
+        en: 'Security logs and website logs: up to 1 year, unless needed longer to handle a specific incident.',
+        th: 'บันทึกความปลอดภัยและบันทึกของเว็บไซต์: ไม่เกิน 1 ปี เว้นแต่จำเป็นต้องเก็บนานกว่านั้นเพื่อจัดการเหตุการณ์เฉพาะ',
+      },
+      {
+        en: 'Database backups: kept for at most 30 days. Data we have deleted disappears from the backups within that period.',
+        th: 'สำเนาสำรองของฐานข้อมูล: เก็บไม่เกิน 30 วัน ข้อมูลที่ลบแล้วจะหายจากสำเนาสำรองภายในระยะนั้น',
       },
     ],
   },

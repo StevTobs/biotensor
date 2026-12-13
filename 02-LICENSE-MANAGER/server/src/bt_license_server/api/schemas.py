@@ -127,6 +127,7 @@ class PatchLicenseRequest(Strict):
     seats: int | None = Field(default=None, ge=1, le=10000)
     reason: str | None = Field(default=None, max_length=500)
     custom_entitlements: dict[str, bool | int] | None = None
+    trial_days: int | None = Field(default=None, ge=1, le=365)  # trial licences only, bt_admin (policy.TRIAL_MAX_DAYS)
 
     def changes(self) -> dict[str, Any]:
         # exclude_unset keeps "expires_at": null (explicit) apart from "not sent"

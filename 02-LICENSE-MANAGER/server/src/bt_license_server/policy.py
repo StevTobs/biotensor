@@ -8,7 +8,8 @@ from __future__ import annotations
 from datetime import timedelta
 
 # Approved (Checklist BT-03.01.15–22 ticked, FEATURE_MATRIX ✅)
-TRIAL_DAYS = 90                               # BT-03.01.15 Lite free 90 days
+TRIAL_DAYS = 7                                # Lite free trial (owner 2026-12-13; was 90). Source of truth: catalog trial_days
+TRIAL_MAX_DAYS = 365                          # guard against typos when bt_admin sets a longer trial (proposed)
 LEASE_REFRESH = timedelta(days=30)            # BT-03.01.18 monthly validation
 ANNUAL_TERM = timedelta(days=365)             # BT-03.01.21 annual licence
 

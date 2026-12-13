@@ -5,7 +5,7 @@
     "vision-forge": {
       "name": "Vision Forge",
       "editions": {
-        "lite": { "name": "Lite", "terms": ["trial"], "trial_days": 90 },
+        "lite": { "name": "Lite", "terms": ["trial"], "trial_days": 7 },
         "professional": { "name": "Professional", "terms": ["annual"] },
         "enterprise": { "name": "Enterprise", "terms": ["lifetime"] }
       }

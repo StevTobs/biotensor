@@ -323,13 +323,21 @@ function trialDays(d) {
   return TRIAL_DEFAULT_DAYS;
 }
 
+const TRIAL_SOFT_MAX_DAYS = 30;  // owner 2026-12-14: should not exceed 30 days (longer = reason required)
+
 async function setTrialDays(d, days, reason = null) {
+  if (days > TRIAL_SOFT_MAX_DAYS && !reason) {
+    const v = await ask(`Trial ${days} วัน — เกิน ${TRIAL_SOFT_MAX_DAYS} วันที่กำหนดไว้`, [{ name: "reason", required: true, maxlength: 500,
+      label: "เหตุผล (จำเป็นเมื่อเกิน 30 วัน, บันทึกใน audit log)" }], "ยืนยันเกิน 30 วัน", true);
+    if (!v) return;
+    reason = v.reason;
+  }
   if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { trial_days: days, reason }),
     `ตั้งระยะ Trial เป็น ${days} วันแล้ว`) !== undefined) { openLicense(d.license_id); loaders.licenses(); }
 }
 
 async function askTrialDays(d) {
-  const v = await ask("กำหนดระยะ Trial", [{ name: "days", label: "จำนวนวันทั้งหมด นับจากวันเริ่ม (1–365)", type: "number",
+  const v = await ask("กำหนดระยะ Trial", [{ name: "days", label: "จำนวนวันทั้งหมด นับจากวันเริ่ม (ไม่ควรเกิน 30 วัน)", type: "number",
     value: trialDays(d), min: 1, max: 365, required: true }, { name: "reason", label: "หมายเหตุ", maxlength: 500 }]);
   if (v) await setTrialDays(d, Number(v.days), v.reason || null);
 }

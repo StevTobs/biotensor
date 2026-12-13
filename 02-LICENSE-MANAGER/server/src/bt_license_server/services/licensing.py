@@ -366,6 +366,13 @@ def admin_reset(ctx: AppContext, session: Session, *, actor: User, activation_id
         audit(session, "activation.reset", "activation", act.id, actor=actor.id, ip=ip, license_id=str(act.license_id))
 
 
+def _check_soft_max(length: timedelta, changes: dict[str, Any]) -> None:
+    """Owner 2026-12-14: trials should not exceed 30 days. Allowed, but only with a reason (kept in the audit log)."""
+    if length > timedelta(days=policy.TRIAL_SOFT_MAX_DAYS) and not (changes.get("reason") or "").strip():
+        raise ProblemError(errors.VALIDATION,
+                           f"reason is required for a trial longer than {policy.TRIAL_SOFT_MAX_DAYS} days")
+
+
 def _set_trial_length(lic: License, changes: dict[str, Any], roles: set[str]) -> None:
     """bt_admin sets a trial's length (owner 2026-12-13: 7 days by default, longer at staff discretion).
 
@@ -381,6 +388,7 @@ def _set_trial_length(lic: License, changes: dict[str, Any], roles: set[str]) ->
         days = changes["trial_days"]
         if days is None:
             raise ProblemError(errors.VALIDATION, "trial_days: a number of days is required")
+        _check_soft_max(timedelta(days=days), changes)
         lic.trial_days = days
         if lic.starts_at is not None:
             lic.expires_at = lic.starts_at + timedelta(days=days)
@@ -395,6 +403,7 @@ def _set_trial_length(lic: License, changes: dict[str, Any], roles: set[str]) ->
         raise ProblemError(errors.VALIDATION, "expires_at must be after starts_at")
     if new_exp - lic.starts_at > timedelta(days=policy.TRIAL_MAX_DAYS):
         raise ProblemError(errors.VALIDATION, f"A trial cannot be longer than {policy.TRIAL_MAX_DAYS} days")
+    _check_soft_max(new_exp - lic.starts_at, changes)
     lic.expires_at = new_exp
     lic.trial_days = None if (new_exp - lic.starts_at) % timedelta(days=1) else (new_exp - lic.starts_at).days
 

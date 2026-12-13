@@ -38,7 +38,14 @@ interface Pending {
 interface RpcErrorBody {
   code?: unknown;
   message?: unknown;
-  data?: { code?: unknown; message?: unknown; used?: unknown; allowed?: unknown };
+  data?: {
+    code?: unknown;
+    message?: unknown;
+    used?: unknown;
+    allowed?: unknown;
+    reason?: unknown;
+    feature?: unknown;
+  };
 }
 
 function toForgeError(body: RpcErrorBody): ForgeError {
@@ -49,6 +56,8 @@ function toForgeError(body: RpcErrorBody): ForgeError {
   };
   if (typeof data.used === 'number') err.used = data.used;
   if (typeof data.allowed === 'number') err.allowed = data.allowed;
+  if (typeof data.reason === 'string') err.reason = data.reason.slice(0, 64);
+  if (typeof data.feature === 'string') err.feature = data.feature.slice(0, 64);
   return err;
 }
 

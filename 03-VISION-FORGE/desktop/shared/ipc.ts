@@ -1,5 +1,6 @@
 /**
- * IPC contract between the Electron main process and the renderer (BT-04.01.01, licensing BT-04.01.02).
+ * IPC contract between the Electron main process and the renderer (BT-04.01.01, licensing BT-04.01.02,
+ * projects BT-04.01.04).
  * The renderer never gets Node.js access: it can only call the functions listed in `ForgeBridge`,
  * exposed by the preload script through contextBridge. Main validates every message.
  */
@@ -9,6 +10,9 @@ export const IPC = {
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
+  projectDefaultLocation: 'forge:project:default-location',
+  projectChooseLocation: 'forge:project:choose-location',
+  projectCreate: 'forge:project:create',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -35,6 +39,7 @@ export interface ForgeBridge {
     rendererReady(): void;
   };
   readonly license: LicenseBridge;
+  readonly project: ProjectBridge;
 }
 
 // ---------------------------------------------------------------- licensing (BT-04.01.02)
@@ -99,6 +104,10 @@ export interface ForgeError {
   message: string;
   used?: number;
   allowed?: number;
+  /** Why a value was refused, e.g. BT-ENG-2001 `forbidden_character`. */
+  reason?: string;
+  /** Licence feature key a refusal is about, e.g. `forge.task.segmentation`. */
+  feature?: string;
 }
 
 export type ForgeResult<T> = { ok: true; value: T } | { ok: false; error: ForgeError };
@@ -127,4 +136,33 @@ export interface LicenseBridge {
   startTrial(): Promise<ForgeResult<LicenseStatus>>;
   deactivate(): Promise<ForgeResult<LicenseStatus>>;
   checkWorkflow(nodes: WorkflowNode[]): Promise<ForgeResult<WorkflowCheck>>;
+}
+
+// ---------------------------------------------------------------- projects (BT-04.01.04)
+
+export type ProjectTask = 'classification' | 'detection' | 'instance-segmentation';
+
+export interface CreateProjectRequest {
+  name: string;
+  task: ProjectTask;
+  /** Parent folder: the default Projects folder or one the user picked in the folder dialog. */
+  location: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  task: ProjectTask;
+  /** Full path of the Project folder on this computer. */
+  path: string;
+  created_at: string;
+  schema_version: number;
+}
+
+export interface ProjectBridge {
+  /** Documents/BIOTENSOR Projects, created when missing. */
+  defaultLocation(): Promise<ForgeResult<string>>;
+  /** Opens the system folder dialog. Resolves null when cancelled. */
+  chooseLocation(): Promise<string | null>;
+  create(request: CreateProjectRequest): Promise<ForgeResult<ProjectSummary>>;
 }

@@ -118,6 +118,12 @@ class LicenseService:
                 "license_expires_at": None, "reason": "no pinned licence signing key in this build",
                 "signed_in": False}
 
+    def current_status(self) -> LicenseStatus | None:
+        """Status for other engine services (local check, works offline); None when not configured."""
+        if self._factory is None:
+            return None
+        return self._call(self.client.status)
+
     # ------------------------------------------------------------------ RPC methods
 
     def status(self, _params: dict[str, Any]) -> dict[str, Any]:

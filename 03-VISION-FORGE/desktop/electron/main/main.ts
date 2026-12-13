@@ -1,16 +1,33 @@
 /**
- * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell, BT-04.01.02 licensing).
+ * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell, BT-04.01.02 licensing,
+ * BT-04.01.04 projects).
  * Security model: sandboxed renderer without Node.js, content served from the app:// scheme with a strict
  * CSP, every navigation / new window / permission refused unless explicitly allowed, IPC sender checked.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, protocol, session, shell, type WebContents } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  protocol,
+  session,
+  shell,
+  type WebContents,
+} from 'electron';
 import { IPC, type AppInfo, type ForgeResult } from '../../shared/ipc';
 import { EngineClient } from './engine';
 import { resolveEngineLaunch } from './engine-launch';
 import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
+import {
+  DEFAULT_PROJECTS_FOLDER,
+  PROJECT_CREATE_TIMEOUT_MS,
+  ProjectLocations,
+  sanitizeCreateProject,
+} from './project-params';
 import {
   APP_HOST,
   APP_ORIGIN,
@@ -35,6 +52,7 @@ const BACKGROUND = '#070E19'; // --bt-color-ink-950: no white flash before the U
 // Tests and side-by-side development use their own profile folder (never in an installed build).
 const userDataOverride = app.isPackaged ? undefined : process.env['BT_FORGE_USER_DATA_DIR'];
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride));
+const projectsDirOverride = app.isPackaged ? undefined : process.env['BT_FORGE_PROJECTS_DIR'];
 
 function log(level: 'info' | 'warn' | 'error', event: string, extra: Record<string, unknown> = {}): void {
   console.error(JSON.stringify({ ts: new Date().toISOString(), level, event, ...extra }));
@@ -56,6 +74,12 @@ if (!app.requestSingleInstanceLock()) {
   let splashShownAt = 0;
   let revealed = false;
   let engine: EngineClient | null = null;
+  const projectLocations = new ProjectLocations();
+
+  const defaultProjectsDir = (): string =>
+    projectsDirOverride
+      ? path.resolve(projectsDirOverride)
+      : path.join(app.getPath('documents'), DEFAULT_PROJECTS_FOLDER);
 
   const pageUrl = (page: 'index.html' | 'splash.html', query = ''): string =>
     DEV_SERVER_URL ? new URL(page + query, DEV_SERVER_URL).toString() : `${APP_ORIGIN}/${page}${query}`;
@@ -239,6 +263,39 @@ if (!app.requestSingleInstanceLock()) {
         return engine.call(method, clean, LICENSE_TIMEOUT_MS[method]);
       },
     );
+    ipcMain.handle(IPC.projectDefaultLocation, async (event): Promise<ForgeResult<string>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url))
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      const folder = defaultProjectsDir();
+      try {
+        await fs.mkdir(folder, { recursive: true });
+      } catch {
+        log('warn', 'projects_folder_unavailable');
+        return { ok: false, error: { code: 'BT-ENG-2003', message: 'default projects folder unavailable' } };
+      }
+      return { ok: true, value: projectLocations.allow(folder) };
+    });
+    ipcMain.handle(IPC.projectChooseLocation, async (event): Promise<string | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์สำหรับเก็บ Project',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return projectLocations.allow(folder);
+    });
+    ipcMain.handle(IPC.projectCreate, async (event, request: unknown): Promise<ForgeResult<unknown>> => {
+      const clean = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeCreateProject(request, projectLocations)
+        : null;
+      if (!clean || !engine) {
+        log('warn', 'project_create_refused');
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      }
+      return engine.call('project.create', { ...clean }, PROJECT_CREATE_TIMEOUT_MS);
+    });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
     });

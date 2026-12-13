@@ -1,4 +1,4 @@
-/** Launching the built app for E2E tests (BT-04.01.01 / BT-04.01.02). */
+/** Launching the built app for E2E tests (BT-04.01.01 / BT-04.01.02 / BT-04.01.04). */
 import { cpSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -16,11 +16,19 @@ export function newProfile(from?: string): string {
   return dir;
 }
 
-export async function launch(userData: string, configPath: string): Promise<ElectronApplication> {
-  const env = { ...process.env, BT_FORGE_USER_DATA_DIR: userData, BT_FORGE_CONFIG: configPath } as Record<
-    string,
-    string
-  >;
+export async function launch(
+  userData: string,
+  configPath: string,
+  extraEnv: Record<string, string> = {},
+): Promise<ElectronApplication> {
+  const env = {
+    ...process.env,
+    BT_FORGE_USER_DATA_DIR: userData,
+    BT_FORGE_CONFIG: configPath,
+    // New Projects go to a temporary folder, never the tester's Documents folder.
+    BT_FORGE_PROJECTS_DIR: path.join(userData, 'projects'),
+    ...extraEnv,
+  } as Record<string, string>;
   delete env['VITE_DEV_SERVER_URL'];
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['BT_FORGE_ENGINE_PYTHON'];

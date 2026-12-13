@@ -6,13 +6,24 @@
  * runtime. Channel names are repeated here and checked against shared/ipc.ts by the type checker.
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppInfo, ForgeBridge, ForgeResult, LicenseMethod, LicenseMethods } from '../../shared/ipc';
+import type {
+  AppInfo,
+  CreateProjectRequest,
+  ForgeBridge,
+  ForgeResult,
+  LicenseMethod,
+  LicenseMethods,
+  ProjectSummary,
+} from '../../shared/ipc';
 
 const IPC = {
   getAppInfo: 'forge:app:get-info',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
+  projectDefaultLocation: 'forge:project:default-location',
+  projectChooseLocation: 'forge:project:choose-location',
+  projectCreate: 'forge:project:create',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -44,6 +55,16 @@ const bridge: ForgeBridge = {
     startTrial: () => call('license.startTrial', {}),
     deactivate: () => call('license.deactivate', {}),
     checkWorkflow: (nodes: { kind: string }[]) => call('license.checkWorkflow', { nodes }),
+  }),
+  project: Object.freeze({
+    defaultLocation: () => ipcRenderer.invoke(IPC.projectDefaultLocation) as Promise<ForgeResult<string>>,
+    chooseLocation: () => ipcRenderer.invoke(IPC.projectChooseLocation) as Promise<string | null>,
+    create: (request: CreateProjectRequest) =>
+      ipcRenderer.invoke(IPC.projectCreate, {
+        name: request.name,
+        task: request.task,
+        location: request.location,
+      }) as Promise<ForgeResult<ProjectSummary>>,
   }),
 };
 

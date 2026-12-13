@@ -1,13 +1,17 @@
 /**
  * Home Dashboard (BT-04.01.03).
  * Shows only real information: licence and engine state, what the licence includes, and the pipeline.
- * Project actions, recent projects and background jobs belong to later steps (BT-04.01.04–06, BT-04.01.13):
- * their places are here, marked with the step that fills them, never with sample data.
+ * Create Project works from BT-04.01.04. Opening projects, recent projects and background jobs belong to later
+ * steps (BT-04.01.05–06, BT-04.01.13): their places are here, marked with the step that fills them, never with
+ * sample data.
  */
-import type { AppInfo } from '../../../shared/ipc';
+import { useState } from 'react';
+import type { AppInfo, ProjectSummary } from '../../../shared/ipc';
 import { CAPABILITY_GROUPS, hasLockedCapabilities, workflowNodesText } from '../license/capabilities';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { LINKS, daysUntil, editionLabel, formatDate, stateMessage } from '../license/messages';
+import { CreateProjectDialog } from '../project/CreateProjectDialog';
+import { taskLabel } from '../project/project';
 import { ROUTES, hrefFor, type RouteId } from '../routes';
 
 const PIPELINE: readonly RouteId[] = [
@@ -27,6 +31,9 @@ function openLink(url: string): void {
 export function HomeView({ license, info }: { license: LicenseContextValue | null; info: AppInfo | null }) {
   const status = license?.status ?? null;
   const readOnly = status?.read_only === true;
+  const canCreate = status?.usable === true && window.forge?.project !== undefined;
+  const [creating, setCreating] = useState(false);
+  const [created, setCreated] = useState<ProjectSummary | null>(null);
 
   return (
     <div className="home" data-testid="home-dashboard">
@@ -43,8 +50,11 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           <button
             type="button"
             className="bt-btn bt-btn--primary"
-            disabled
-            aria-describedby="home-start-note"
+            disabled={!canCreate}
+            data-testid="home-create-project"
+            onClick={() => {
+              setCreating(true);
+            }}
           >
             สร้าง Project ใหม่
           </button>
@@ -58,8 +68,33 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           </button>
         </div>
         <p id="home-start-note" className="bt-caption">
-          <span className="bt-badge bt-badge--neutral">ยังไม่พร้อมใช้งาน · BT-04.01.04–05</span>
+          <span className="bt-badge bt-badge--neutral">เปิด Project · BT-04.01.05</span>
         </p>
+        {created && (
+          <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-created">
+            <span aria-hidden="true">✓</span>
+            <div>
+              สร้าง Project <strong>{created.name}</strong> ({taskLabel(created.task)}) แล้ว
+              <div className="bt-caption bt-mono" data-testid="home-project-created-path">
+                {created.path}
+              </div>
+              <div className="bt-caption">การเปิด Project เพื่อทำงานต่อจะพร้อมใน BT-04.01.05</div>
+            </div>
+          </div>
+        )}
+        {creating && (
+          <CreateProjectDialog
+            open={creating}
+            status={status}
+            onClose={() => {
+              setCreating(false);
+            }}
+            onCreated={(project) => {
+              setCreated(project);
+              setCreating(false);
+            }}
+          />
+        )}
       </section>
 
       <section className="home__recent bt-card" aria-labelledby="home-recent-title">

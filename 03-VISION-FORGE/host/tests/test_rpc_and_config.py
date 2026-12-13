@@ -208,3 +208,17 @@ def test_committed_configs_hold_no_private_material():
         text = path.read_text(encoding="utf-8").lower()
         for word in ("private", "secret", "password", "token", "-----begin"):
             assert word not in text, f"{path.name} contains {word}"
+
+
+def test_engine_registers_project_creation_with_licence_methods(tmp_path):
+    from bt_forge_host.__main__ import build_handlers
+
+    handlers = build_handlers(parse_config({"environment": "test", "license": {"base_url": "http://127.0.0.1:1",
+                                                                           "pinned_keys": {}}}),
+                              tmp_path, "0.1.0")
+    assert "project.create" in handlers and "license.status" in handlers
+    # Without a licence configuration a project cannot be created (BT-ENG-2007), nothing is written.
+    with pytest.raises(RpcError) as e:
+        handlers["project.create"]({"name": "P", "task": "detection", "location": str(tmp_path)})
+    assert e.value.data["code"] == "BT-ENG-2007"
+    assert not (tmp_path / "P").exists()

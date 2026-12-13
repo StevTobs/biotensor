@@ -1,11 +1,14 @@
 import { vi } from 'vitest';
 import type {
   AppInfo,
+  CreateProjectRequest,
   ForgeBridge,
   ForgeResult,
   LicenseBridge,
   LicenseStatus,
   LicenseSummary,
+  ProjectBridge,
+  ProjectSummary,
 } from '../../shared/ipc';
 
 export const appInfo: AppInfo = {
@@ -81,14 +84,35 @@ export function licenseBridge(initial: LicenseStatus = status()) {
   } satisfies LicenseBridge;
 }
 
+export const SAMPLE_LOCATION = 'C:\\Users\\sample\\Documents\\BIOTENSOR Projects';
+
+export function projectBridge() {
+  return {
+    defaultLocation: vi.fn(async () => ok(SAMPLE_LOCATION)),
+    chooseLocation: vi.fn(async (): Promise<string | null> => 'D:\\Sample Data'),
+    create: vi.fn(async (req: CreateProjectRequest) =>
+      ok<ProjectSummary>({
+        id: '7a3c2f4e-0000-4000-8000-000000000001',
+        name: req.name.trim(),
+        task: req.task,
+        path: `${req.location}\\${req.name.trim()}`,
+        created_at: '2026-12-13T08:00:00Z',
+        schema_version: 1,
+      }),
+    ),
+  } satisfies ProjectBridge;
+}
+
 export function installBridge(
   license: LicenseBridge = licenseBridge(),
   getInfo: () => Promise<AppInfo> = async () => appInfo,
+  project: ProjectBridge = projectBridge(),
 ): ForgeBridge {
   const bridge: ForgeBridge = {
     app: { getInfo: vi.fn(getInfo) },
     shell: { openExternal: vi.fn(async () => true), rendererReady: vi.fn() },
     license,
+    project,
   };
   Object.defineProperty(window, 'forge', { value: bridge, configurable: true });
   return bridge;

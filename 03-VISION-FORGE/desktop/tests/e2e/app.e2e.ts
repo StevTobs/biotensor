@@ -67,7 +67,7 @@ test('splash closes and the main window shows the shell', async () => {
   await expect(page.getByTestId('home-workflow-nodes')).toHaveText('AI Node ไม่จำกัด');
   await expect(home.locator('[data-key="forge.export.tensorrt"]')).toHaveAttribute('data-included', 'true');
   await expect(home.locator('[data-key="forge.export.hailo"]')).toHaveAttribute('data-included', 'false');
-  await expect(page.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeEnabled(); // BT-04.01.04
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.03-home-dashboard.png'), fullPage: true });
   await page
     .getByRole('list', { name: 'ขั้นตอนการทำงาน' })
@@ -104,13 +104,15 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
     process: typeof (globalThis as Record<string, unknown>)['process'],
     bridge: Object.keys(window.forge ?? {}).sort(),
     shellKeys: Object.keys(window.forge?.shell ?? {}).sort(),
+    projectKeys: Object.keys(window.forge?.project ?? {}).sort(),
     frozen: Object.isFrozen(window.forge),
   }));
   expect(result).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['app', 'license', 'shell'],
+    bridge: ['app', 'license', 'project', 'shell'],
     shellKeys: ['openExternal', 'rendererReady'],
+    projectKeys: ['chooseLocation', 'create', 'defaultLocation'], // BT-04.01.04
     frozen: true,
   });
   // contextIsolation: bridge functions are proxies created by contextBridge, not the preload's own functions.

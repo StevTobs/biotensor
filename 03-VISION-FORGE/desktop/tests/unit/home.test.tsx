@@ -62,11 +62,12 @@ describe('HomeView', () => {
     expect(screen.getByTestId('home-workflow-nodes')).toHaveTextContent('AI Node ไม่จำกัด');
   });
 
-  it('project actions and recent projects are marked with their steps, no sample projects', () => {
+  it('create project is available (BT-04.01.04); open and recent projects are marked with their steps', () => {
+    installBridge();
     render(<HomeView license={ctx(ACTIVE_LITE)} info={appInfo} />);
-    expect(screen.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'เปิด Project' })).toBeDisabled();
-    expect(screen.getByText(/BT-04\.01\.04–05/)).toBeInTheDocument();
+    expect(screen.getByText(/เปิด Project · BT-04\.01\.05/)).toBeInTheDocument();
     expect(screen.getByTestId('home-recent-empty')).toHaveTextContent('ยังไม่มี Project');
     expect(screen.getByTestId('home-jobs')).toHaveTextContent('BT-04.01.13');
   });

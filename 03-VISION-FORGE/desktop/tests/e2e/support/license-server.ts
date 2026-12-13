@@ -14,7 +14,7 @@ import * as path from 'node:path';
 
 const HOST_DIR = path.resolve(__dirname, '..', '..', '..', '..', 'host');
 const SCRIPTS = path.join(HOST_DIR, '.venv', process.platform === 'win32' ? 'Scripts' : 'bin');
-const PYTHON = path.join(SCRIPTS, process.platform === 'win32' ? 'python.exe' : 'python');
+export const PYTHON = path.join(SCRIPTS, process.platform === 'win32' ? 'python.exe' : 'python');
 const ADMIN = path.join(SCRIPTS, process.platform === 'win32' ? 'bt-license-admin.exe' : 'bt-license-admin');
 
 export interface LicenseServer {

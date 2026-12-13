@@ -2,7 +2,7 @@
 
 โปรแกรม Desktop ของ Vision Forge · Electron + React + TypeScript + Vite (Tech Stack T-01) · Windows 10/11 x64 เป็นแพลตฟอร์มแรก
 
-**สถานะ:** BT-04.01.01 Application Shell และ BT-04.01.02 Login / Activation (Sign in, เปิดใช้งาน License หรือ Lite trial, ข้อความตามสถานะสิทธิ์, ย้ายเครื่อง ผ่าน Engine Host + BT-03 SDK) · ส่วนงานจริง (Project, Dataset, Training …) ยังไม่มี แต่ละหน้าบอกรหัสขั้นตอนที่จะทำ
+**สถานะ:** BT-04.01.01 Application Shell และ BT-04.01.02 Login / Activation (Sign in, เปิดใช้งาน License หรือ Lite trial, ข้อความตามสถานะสิทธิ์, ย้ายเครื่อง ผ่าน Engine Host + BT-03 SDK) · BT-04.01.03 Home Dashboard · BT-04.01.04 Create Project · ส่วนงานอื่น (เปิด Project, Dataset, Training …) ยังไม่มี แต่ละหน้าบอกรหัสขั้นตอนที่จะทำ
 
 ก่อนเปิดครั้งแรก: `cd ../host; uv sync` (Engine Host ที่ตรวจสิทธิ์) และตั้ง config ตาม [config/README.md](config/README.md) ถ้าไม่ได้ตั้ง โปรแกรมจะใช้ config production ที่ยังไม่มี public key และแจ้งว่า "ยังไม่ได้ตั้งค่าการตรวจสอบสิทธิ์"
 
@@ -28,6 +28,6 @@ npm run lint ; npm run typecheck
 | `renderer/`                 | UI (React) · ใช้ Design System จาก `07-SHARED` โดยตรง ไม่คัดลอก                           |
 | `tests/unit/`, `tests/e2e/` | Vitest / Playwright (Electron)                                                         |
 
-รายละเอียดการออกแบบและผลทดสอบ: [BT-04.01.01](../docs/BT-04.01.01-APPLICATION_SHELL.md) · [BT-04.01.02](../docs/BT-04.01.02-LOGIN_ACTIVATION.md)
+รายละเอียดการออกแบบและผลทดสอบ: [BT-04.01.01](../docs/BT-04.01.01-APPLICATION_SHELL.md) · [BT-04.01.02](../docs/BT-04.01.02-LOGIN_ACTIVATION.md) · [BT-04.01.03](../docs/BT-04.01.03-HOME_DASHBOARD.md) · [BT-04.01.04](../docs/BT-04.01.04-CREATE_PROJECT.md)
 
 `npm run test:e2e` เปิด License Server ตัวจริงบน 127.0.0.1:18090–18091 จาก venv ของ `../host` (ข้อมูลจำลอง, ลบทิ้งหลังทดสอบ)

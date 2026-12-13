@@ -17,6 +17,7 @@ from bt_license_client import LicenseClient, SecureStore
 from . import __version__
 from .config import ConfigError, HostConfig, load_config
 from .license_service import PRODUCT, LicenseService
+from .project_service import ProjectService
 from .rpc import PROTOCOL_VERSION, Server, log
 
 APP_VERSION_MAX = 40
@@ -32,13 +33,14 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str) -> dict
                                  store=store, pinned_keys=config.pinned_keys, timeout=10.0)
 
     service = LicenseService(config, factory)
+    projects = ProjectService(app_version, service.current_status)
 
     def hello(_params: dict[str, Any]) -> dict[str, Any]:
         return {"engine": "bt-forge-host", "version": __version__, "protocol": PROTOCOL_VERSION,
                 "python": platform.python_version(), "environment": config.environment,
                 "licensing_configured": config.licensing_configured}
 
-    return {"engine.hello": hello, **service.handlers()}
+    return {"engine.hello": hello, **service.handlers(), **projects.handlers()}
 
 
 def main(argv: list[str] | None = None) -> int:

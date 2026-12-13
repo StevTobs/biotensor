@@ -4,16 +4,16 @@
 
 | Step | ระบบ | สถานะ | หมายเหตุ |
 |---|---|---|---|
-| BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
-| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 19 หน้า (Products / Solutions / Enterprise / About / Contact / Download / Docs / Legal ร่าง), build + verify ผ่าน, รอ deploy / โดเมน / ช่องทางติดต่อ |
-| BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
+| BT-01 | 00-MASTER | ✅ อนุมัติครบ | 49/49 งาน อนุมัติ 2026-12-13 (ดูบันทึก QA) |
+| BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 20/32 งานอนุมัติ — 19 หน้า deploy แล้วที่ http://www.biotensor.tech/ (HTTP) ค้าง HTTPS, ช่องทางติดต่อ, เอกสารกฎหมายฉบับจริง, เชื่อม License Manager |
+| BT-03 | 02-LICENSE-MANAGER | 🟡 รอตรวจรับ | โค้ด merge แล้ว (PR #2), ยังไม่ deploy, รอข้อตัดสินใจใน `DECISION_REQUIRED.md` |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
 | BT-06 | Integration & Testing | ⚪ ยังไม่เริ่ม | |
 | BT-07 | 05-TGTS | ⚪ ยังไม่เริ่ม | TGTS อยู่ใน repo แยก |
 | BT-08 | 06-BUSINESS-CONSOLE | ⚪ ยังไม่เริ่ม | |
 | BT-09 | 07-SHARED | 🟡 กำลังทำ | มีโลโก้ (PNG lockup, SVG) |
-| BT-10 | 08-INFRASTRUCTURE | 🟡 กำลังทำ | Docker Compose + nginx gateway, ยังไม่มี HTTPS / Domain |
+| BT-10 | 08-INFRASTRUCTURE | 🟡 กำลังทำ | Production server รัน gateway + website แล้ว (HTTP), config HTTPS (nginx + Certbot) อยู่ใน repo แต่ยังไม่ได้ออก certificate |
 | BT-11 | 09-ENTERPRISE-PROJECTS | ⚪ ยังไม่เริ่ม | |
 
 ## บันทึกการตรวจสอบ QA
@@ -65,6 +65,15 @@
 - **BLOCKED:** BT-03.01.50 (เชื่อมเว็บไซต์ — นอกขอบเขต BT-03)
 - **การตัดสินใจที่ต้องอนุมัติ:** D-02, D-03, D-04, D-05, D-09, D-10, D-11, D-12, C-1…C-5 (`02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md`)
 - **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+
+### BT-02.01 Website (ติ๊ก 18 งาน) — 2026-12-13
+
+- **Commit ที่ตรวจ:** `e8e934c`, `e9d704e` (branch `bt-02.01-website`, PR #4) · deploy `e8e934c` ขึ้น production แล้ว
+- **ติ๊ก:** BT-02.01.03–09, .11, .20, .22, .24–30, .32
+- **ตรวจแล้ว:** `astro check` 0 error · `npm run build` 19 หน้า · `npm run verify` ผ่าน (ลิงก์ภายใน, EN/TH ครบ, ไม่มีราคา, หน้าร่าง noindex, ไม่มีลิงก์ดาวน์โหลด) · Docker Compose ในเครื่องและบน server: ทุกหน้า 200, 404 ถูกต้อง, container healthy · screenshot desktop 1440 / mobile 390 (EN + TH) · GitHub Actions 6/6 ผ่านบน PR #4
+- **ยังไม่ติ๊ก (เหตุผล):** .10 ยังไม่มีกรณีศึกษาจริง · .12 / .13 / .21 ต้องเชื่อม License Manager · .14 ยังไม่มีช่องทางติดต่อ · .15 ยังไม่มีเอกสารจริง · .16–.18 เป็นฉบับร่าง รอนักกฎหมาย · .19 production ยัง build โดยไม่มี `SITE_URL` (sitemap / canonical ว่าง) · .23 ยังไม่มี HTTPS · .31 contract License ทำใน BT-03 รอตรวจว่าครอบคลุมเว็บไซต์
+- **ยังไม่ได้ทดสอบ:** Safari, มือถือจริง
+- **ตรวจรับ:** เจ้าของโครงการสั่งอัปเดต Checklist 2026-12-13
 
 ## ประวัติ
 

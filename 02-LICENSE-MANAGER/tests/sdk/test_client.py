@@ -371,3 +371,16 @@ def test_dpapi_store_is_encrypted_at_rest(api, pinned, tmp_path):
     raw = (tmp_path / "lic.bin").read_bytes()
     assert b"PRIVATE KEY" not in raw and b"signature" not in raw
     assert store.load()["device_key"].startswith("-----BEGIN PRIVATE KEY-----")
+
+
+def test_random_mac_fallback_does_not_change_the_fingerprint(monkeypatch):
+    """Machines without a readable MAC: uuid.getnode() is random per process (multicast bit set)."""
+    import random
+    import uuid as uuid_mod
+
+    from bt_license_client import fingerprint as fp
+
+    monkeypatch.setattr(uuid_mod, "getnode", lambda: random.getrandbits(48) | (1 << 40))
+    assert fp.fingerprint(fp.collect_components()) == fp.fingerprint(fp.collect_components())
+    monkeypatch.setattr(uuid_mod, "getnode", lambda: 0x001122334455)  # a real (unicast) MAC is still used
+    assert fp.collect_components()["mac"] == fp._hash("001122334455")

@@ -1,3 +1,6 @@
 # Reviewed false positives only (gitleaks fingerprint = commit:file:rule:line). Never add real secrets here.
-# 2026-12-13: dataclass field "key: Ed25519PrivateKey = field(default_factory=...)" in test fixtures, not a key value.
+# 2026-12-13: test fixture in tests/conftest.py declares a dataclass field whose default is a freshly generated
+# Ed25519 test key (generated at run time, no key material in the file).
 0e9566770df332e7ab7e47c7309bff2276d485dc:02-LICENSE-MANAGER/tests/conftest.py:generic-api-key:84
+# 2026-12-13: the first version of this file quoted that fixture line in a comment.
+6a5fb419920f9483f3a9455bb47e3eb31199ce05:.gitleaksignore:generic-api-key:2

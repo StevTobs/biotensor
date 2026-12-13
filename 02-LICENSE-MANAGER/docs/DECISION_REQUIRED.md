@@ -33,8 +33,8 @@
 |---|---|---|---|
 | W-1 | อายุ session ของเว็บ (cookie `bt_session`) | 7 วัน, หมดถ้าไม่ใช้ 24 ชม. | `WEB_SESSION_TTL` / `WEB_SESSION_IDLE` ใน `policy.py` |
 | W-2 | token ในลิงก์อีเมลอยู่ใน query (`?token=`) ตามคำสั่ง | gateway ปิด log ของ `/account/` แล้ว; หน้าเว็บต้องตั้ง `no-referrer` และลบ token จาก URL (`WEBSITE_INTEGRATION.md` §3) | ถ้าใช้ `#token=` (fragment) token จะไม่ถูกส่งถึง server / log เลย — แก้ `web_link()` 1 บรรทัด + หน้าเว็บอ่าน `location.hash` |
-| W-3 | ผู้ให้บริการ SMTP | ยังไม่มี — production ไม่ยอมเริ่ม | ต้องรองรับ port 587 STARTTLS (ตรวจใบรับรอง) |
-| W-4 | Deploy production | **ไม่ได้ทำ** — HTTPS ยังไม่เปิด, ไม่มี SMTP, ช่องอนุมัติในคำสั่งยังว่าง | ขั้นตอนพร้อมใน `08-INFRASTRUCTURE/LICENSE_SERVER.md` |
+| W-3 | ผู้ให้บริการ SMTP | **Resend** (เลือกแทน Brevo ที่ยืนยันเบอร์ไม่ผ่าน) ตั้งแล้ว 2026-12-13 | ต้องรองรับ port 587 STARTTLS (ตรวจใบรับรอง) |
+| W-4 | Deploy production | **ทำแล้ว 2026-12-13** (เจ้าของโครงการอนุมัติในแชต) · HTTPS เปิดแล้ว · SMTP = Resend (ตั้งแล้ว ส่งได้) | ขั้นตอนพร้อมใน `08-INFRASTRUCTURE/LICENSE_SERVER.md` |
 | W-5 | ดาวน์โหลดได้เมื่อ | ยืนยันอีเมลแล้ว (ตาม Checklist "ลงทะเบียน Email ก่อน Download") ไม่ต้องมี License | ถ้าต้องมี License ที่ active ก่อน ต้องเพิ่มเงื่อนไขใน `downloads.create_link` |
 | W-6 | ช่วง SMTP ล่ม: สมัครด้วยอีเมลที่ยืนยันแล้วได้ 202 (ไม่ต้องส่งเมล) ส่วนอีเมลใหม่ได้ 503 | ยอมรับไว้ก่อน (เปิดเผยการมีบัญชีได้เฉพาะตอน SMTP ล่ม) | ถ้าไม่ยอมรับ: ส่งอีเมลแจ้ง "มีบัญชีแล้ว" ทุกครั้ง (ต้องมีข้อความอีเมลที่อนุมัติ) |
 | C-5 (อัปเดต) | Caddy หรือ nginx | ใช้ nginx ตาม gateway ที่ deploy อยู่ (BT-02.01.22) | — |

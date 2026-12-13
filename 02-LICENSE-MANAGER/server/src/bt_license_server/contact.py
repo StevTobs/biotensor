@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 PHONE_INPUT_PATTERN = r"^[0-9+\-\s]{9,20}$"   # what the form may send: digits, +, spaces, hyphens
-LINE_ID_PATTERN = r"^[A-Za-z0-9._-]{1,50}$"
+LINE_ID_PATTERN = r"^@?[A-Za-z0-9._-]{1,50}$"   # official accounts start with @
 _E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
 _TH_LOCAL = re.compile(r"^0[0-9]{8,9}$")       # Thai numbers written with the trunk 0: 0X-XXX-XXXX / 0XX-XXX-XXXX
 
@@ -23,3 +23,10 @@ def normalize_phone(raw: str) -> str:
 
 def normalize_line_id(raw: str) -> str:
     return raw.lower()  # LINE IDs are case-insensitive
+
+
+def mask_phone(phone: str | None) -> str | None:
+    """For any log or message that must mention a number: +66812345678 -> +66****5678."""
+    if not phone:
+        return phone
+    return phone[:3] + "****" + phone[-4:] if len(phone) > 7 else "****"

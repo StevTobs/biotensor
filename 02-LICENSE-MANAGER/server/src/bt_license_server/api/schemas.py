@@ -29,11 +29,11 @@ class RegisterRequest(Strict):
     email: EmailStr = Field(max_length=254)
     password: str = Field(min_length=10, max_length=256)
     name: str = Field(min_length=1, max_length=120)
-    organization: str | None = Field(default=None, max_length=200)
+    organization: str = Field(min_length=1, max_length=200, pattern=r"\S")  # workplace / organisation, required
     accept_terms_version: str = Field(min_length=1, max_length=40)
     marketing_opt_in: bool = False
     phone: str | None = Field(default=None, min_length=9, max_length=20, pattern=PHONE_INPUT_PATTERN)
-    line_id: str | None = Field(default=None, min_length=1, max_length=50, pattern=LINE_ID_PATTERN)
+    line_id: str | None = Field(default=None, min_length=1, max_length=51, pattern=LINE_ID_PATTERN)
 
     _phone = field_validator("phone")(_phone)
     _line = field_validator("line_id")(_line)
@@ -43,7 +43,7 @@ class UpdateMeRequest(Strict):
     """PATCH /v1/me: only these fields; omitted = unchanged. line_id null = remove. phone cannot be removed."""
     name: str | None = Field(default=None, min_length=1, max_length=120)
     phone: str | None = Field(default=None, min_length=9, max_length=20, pattern=PHONE_INPUT_PATTERN)
-    line_id: str | None = Field(default=None, min_length=1, max_length=50, pattern=LINE_ID_PATTERN)
+    line_id: str | None = Field(default=None, min_length=1, max_length=51, pattern=LINE_ID_PATTERN)
     marketing_opt_in: bool | None = None
 
     _phone = field_validator("phone")(_phone)

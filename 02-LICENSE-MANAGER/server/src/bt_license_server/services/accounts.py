@@ -322,3 +322,12 @@ def update_profile(session: Session, user: User, fields: dict[str, Any], *, ip: 
     if changed:  # field names only: the values are personal data
         audit(session, "account.profile_update", "user", user.id, actor=user.id, ip=ip, fields=changed)
     return changed
+
+
+def primary_org_name(session: Session, user_id: uuid.UUID) -> str | None:
+    """Name of the organisation the person registered with (the one they own; else the first membership)."""
+    rows = session.execute(select(Organization.name, Membership.role).join(
+        Membership, Membership.organization_id == Organization.id).where(Membership.user_id == user_id)
+        .order_by(Organization.created_at)).all()
+    owned = [r.name for r in rows if r.role == "org_owner"]
+    return (owned or [r.name for r in rows] or [None])[0]

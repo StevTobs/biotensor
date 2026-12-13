@@ -187,7 +187,7 @@ def me(request: Request) -> dict[str, Any]:
 def _me_body(s, user) -> dict[str, Any]:
     return {"user_id": str(user.id), "email": user.email, "name": user.name,
             "email_verified": user.email_verified_at is not None, "phone": user.phone, "line_id": user.line_id,
-            "marketing_opt_in": user.marketing_opt_in,
+            "marketing_opt_in": user.marketing_opt_in, "organization": accounts.primary_org_name(s, user.id),
             "organizations": [str(o) for o in accounts.user_org_ids(s, user.id)]}
 
 

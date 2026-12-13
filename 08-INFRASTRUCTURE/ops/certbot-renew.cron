@@ -1,0 +1,2 @@
+# /etc/cron.d/biotensor-certbot — renew Let's Encrypt certificate (BT-02.01.23)
+17 3 * * * root docker run --rm -v /etc/letsencrypt:/etc/letsencrypt -v /var/www/certbot:/var/www/certbot certbot/certbot renew --quiet --webroot -w /var/www/certbot && docker exec biotensor-gateway-1 nginx -s reload >/dev/null 2>&1

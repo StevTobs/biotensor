@@ -1,0 +1,257 @@
+/* BT-02.01: components from the parallel website branch (status badges, editions, notices, legal prose, footer columns) */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.status-badge > span[aria-hidden] {
+  font-size: 0.6rem;
+}
+.status-available {
+  color: #0f9a6f;
+}
+.status-early-access {
+  color: var(--blue);
+}
+.status-pilot {
+  color: #b7791f;
+}
+.status-coming-soon {
+  color: #556275;
+}
+.dark-section .status-coming-soon,
+.page-hero .status-coming-soon {
+  color: #a9b8ba;
+}
+.dark-section .status-pilot,
+.page-hero .status-pilot {
+  color: #f4c95d;
+}
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 30px;
+}
+.card-head .card-icon {
+  margin-bottom: 0;
+}
+.cards-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.hero-badges {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.editions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.editions-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.edition {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid #d9e3e0;
+  border-radius: 18px;
+  background: var(--white);
+}
+.edition h3 {
+  margin: 0;
+}
+.edition ul {
+  margin: 0;
+  padding-left: 20px;
+  color: #475569;
+}
+.edition li {
+  margin-bottom: 6px;
+}
+.edition .button {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.footnote {
+  margin-top: 22px;
+  color: #556275;
+  font-size: 0.86rem;
+}
+.dark-section .footnote {
+  color: #a9b8ba;
+}
+
+.notice {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 20px 22px;
+  border: 1px solid #d9e3e0;
+  border-left: 3px solid var(--blue);
+  border-radius: 12px;
+  background: var(--white);
+  color: #475569;
+}
+.notice strong {
+  color: var(--ink);
+}
+.notice-draft {
+  border-left-color: #b7791f;
+  background: #fffaf0;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  counter-reset: step;
+}
+.steps article {
+  padding: 24px;
+  border: 1px solid #294050;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.steps p {
+  color: #a9b8ba;
+  margin-bottom: 0;
+}
+.list-plain {
+  margin: 0;
+  padding-left: 20px;
+  color: #475569;
+}
+.list-plain li {
+  margin-bottom: 8px;
+}
+
+.cta-band {
+  background: #e8efed;
+  padding: 70px 0;
+}
+.cta-wrap {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 30px;
+}
+.cta-wrap h2 {
+  font-size: clamp(1.6rem, 3vw, 2.4rem);
+  margin-bottom: 10px;
+}
+.cta-wrap p {
+  margin-bottom: 0;
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+.contact-item {
+  padding: 24px;
+  border: 1px solid #d9e3e0;
+  border-radius: 14px;
+  background: var(--white);
+}
+.contact-item span {
+  display: block;
+  color: #556275;
+  font-size: 0.82rem;
+}
+.contact-item a,
+.contact-item strong {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.prose {
+  max-width: 760px;
+}
+.prose h2 {
+  font-size: 1.4rem;
+  margin: 40px 0 12px;
+}
+.prose p,
+.prose li {
+  color: #334155;
+}
+.prose ul {
+  padding-left: 22px;
+}
+.meta-line {
+  color: #a9b8ba;
+  font-size: 0.88rem;
+}
+
+.footer-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(130px, 1fr));
+  gap: 28px;
+}
+.footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+.footer-col a {
+  color: #475569;
+}
+.footer-col a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.footer-heading {
+  margin: 0 0 4px;
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .cards-3,
+  .editions,
+  .contact-grid {
+    grid-template-columns: 1fr;
+  }
+  .steps {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cta-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .footer-columns {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .editions-2,
+  .steps {
+    grid-template-columns: 1fr;
+  }
+}
+.card,
+.edition {
+  color: var(--ink);
+}
+/* Same restrained type scale as the corporate Home (BT-02.01.03) on every page */
+.page-hero h1 {
+  font-size: clamp(1.8rem, 3.2vw, 2.6rem);
+  line-height: 1.25;
+}
+main .section h2 {
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+}

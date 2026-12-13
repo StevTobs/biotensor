@@ -1,0 +1,17 @@
+---
+import Text from './LocalizedText.astro';
+interface Props {
+  status?: 'Available' | 'Early Access' | 'Coming Soon' | 'TBD';
+}
+const { status = 'TBD' } = Astro.props;
+const labels = {
+  Available: { en: 'Available', th: 'เปิดให้ใช้งาน' },
+  'Early Access': { en: 'Early Access', th: 'เปิดให้ทดลองใช้งาน' },
+  'Coming Soon': { en: 'Coming Soon', th: 'เตรียมเปิดให้ใช้งาน' },
+  TBD: { en: 'Availability to be confirmed', th: 'อยู่ระหว่างยืนยันความพร้อม' },
+};
+---
+
+<span class="availability" data-availability={status}
+  ><Text text={labels[status]} /></span
+>

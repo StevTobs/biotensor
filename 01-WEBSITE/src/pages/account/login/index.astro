@@ -1,0 +1,127 @@
+---
+// Sign in (BT-02.01.21 · BT-03.01.50). POST /v1/auth/session sets the HttpOnly bt_session cookie.
+import Layout from '../../../layouts/Layout.astro';
+import PageHero from '../../../components/PageHero.astro';
+import T from '../../../components/T.astro';
+import '../../../styles/pages.css';
+import '../../../styles/account.css';
+---
+
+<Layout
+  title="Sign in"
+  description="Sign in to your BIOTENSOR account."
+  noindex
+>
+  <PageHero
+    eyebrow="Account"
+    title={{ en: 'Sign in', th: 'เข้าสู่ระบบ' }}
+    lead={{
+      en: 'Use the account you registered with to see your licenses and downloads.',
+      th: 'ใช้บัญชีที่ลงทะเบียนไว้เพื่อดูสิทธิ์การใช้งานและการดาวน์โหลด',
+    }}
+  />
+  <section class="section">
+    <div class="container">
+      <div class="account-panel">
+        <div class="message" id="login-message" hidden aria-live="polite"></div>
+        <form id="login-form" class="form" novalidate>
+          <div class="field">
+            <label for="login-email"><T en="Email" th="อีเมล" /></label>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="254"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="login-password"><T en="Password" th="รหัสผ่าน" /></label
+            >
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              maxlength="256"
+              required
+            />
+          </div>
+          <button class="button button-primary" type="submit"
+            ><T en="Sign in" th="เข้าสู่ระบบ" /></button
+          >
+        </form>
+        <p class="form-links">
+          <a href="/account/forgot/"
+            ><T en="Forgot password?" th="ลืมรหัสผ่าน?" /></a
+          >
+          <a href="/account/register/"
+            ><T en="Create an account" th="สมัครสมาชิก" /></a
+          >
+        </p>
+      </div>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import {
+    api,
+    errorText,
+    loadSession,
+    safeNext,
+    setCsrf,
+    showMessage,
+    whileBusy,
+    type WebSession,
+  } from '../../../scripts/license-api';
+
+  const form = document.querySelector<HTMLFormElement>('#login-form')!;
+  const message = document.querySelector('#login-message');
+  const params = new URLSearchParams(location.search);
+
+  if (params.get('signed_out') === '1') {
+    showMessage(
+      message,
+      { en: 'You have signed out.', th: 'ออกจากระบบแล้ว' },
+      'success',
+    );
+  } else if (params.get('reset') === '1') {
+    showMessage(
+      message,
+      {
+        en: 'Your password has been changed. Please sign in with the new password.',
+        th: 'เปลี่ยนรหัสผ่านแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่',
+      },
+      'success',
+    );
+  }
+
+  // Already signed in: go straight to the account page.
+  loadSession().then((session) => {
+    if (session.ok) location.replace(safeNext());
+  });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const data = new FormData(form);
+    whileBusy(form, async () => {
+      showMessage(message, null);
+      const result = await api<WebSession>('/auth/session', {
+        method: 'POST',
+        body: {
+          email: String(data.get('email') ?? '').trim(),
+          password: String(data.get('password') ?? ''),
+        },
+      });
+      if (result.ok) {
+        setCsrf(result.data.csrf_token);
+        location.assign(safeNext());
+        return;
+      }
+      showMessage(message, errorText(result, 'login'), 'error');
+    }).catch(() => undefined);
+  });
+</script>

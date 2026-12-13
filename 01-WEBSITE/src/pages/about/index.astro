@@ -1,0 +1,82 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import T from '../../components/T.astro';
+import ContactCta from '../../components/ContactCta.astro';
+---
+
+<Layout
+  title="About BIOTENSOR"
+  description="BIOTENSOR builds local, on-premise Computer Vision software that takes teams from data preparation to models working in the real world."
+>
+  <section class="page-hero">
+    <div class="container">
+      <p class="eyebrow">About BIOTENSOR</p><h1>
+        <T en="Computer Vision" th="Computer Vision" /><br /><T
+          en="you can verify"
+          th="ที่ตรวจสอบได้"
+        />
+      </h1><p class="lead">
+        <T
+          en="BIOTENSOR AI FORGE builds Computer Vision software that takes teams from preparing data and training models to putting them to work in their own environment."
+          th="BIOTENSOR AI FORGE พัฒนาซอฟต์แวร์ Computer Vision ที่พาทีมตั้งแต่การเตรียมข้อมูลและฝึกโมเดล ไปจนถึงการนำโมเดลไปใช้งานจริงในสภาพแวดล้อมของตนเอง"
+        />
+      </p>
+    </div>
+  </section>
+  <section class="section">
+    <div class="container product-intro">
+      <div>
+        <p class="eyebrow">Who we serve</p><h2>
+          <T en="Two groups," th="สองกลุ่ม" /><br /><T
+            en="one goal"
+            th="หนึ่งเป้าหมาย"
+          />
+        </h2><p class="muted">
+          <T
+            en="Engineering and AI teams building models from their own data, and operators in the field who need results they can trust."
+            th="ทีมวิศวกรรมและทีม AI ที่สร้างโมเดลจากข้อมูลของตน และผู้ปฏิบัติงานหน้างานที่ต้องการผลลัพธ์ที่เชื่อถือได้"
+          />
+        </p>
+      </div><div class="feature-list">
+        <div class="feature">
+          <strong
+            ><T en="Local AI / On-Premise" th="Local AI / On-Premise" /></strong
+          ><p>
+            <T
+              en="Software runs on your machines, in your environment."
+              th="ซอฟต์แวร์ทำงานบนเครื่องและในสภาพแวดล้อมของคุณ"
+            />
+          </p>
+        </div>
+        <div class="feature">
+          <strong><T en="Your data stays yours" th="ข้อมูลเป็นของคุณ" /></strong
+          ><p>
+            <T
+              en="Datasets and images are not sent to the cloud automatically. Customers own their models according to our policy."
+              th="Dataset และภาพไม่ถูกส่งขึ้น Cloud โดยอัตโนมัติ ลูกค้าเป็นเจ้าของโมเดลตามนโยบาย"
+            />
+          </p>
+        </div>
+        <div class="feature">
+          <strong><T en="No code required" th="ไม่ต้องเขียนโค้ด" /></strong><p>
+            <T
+              en="Built for teams who need results, not programming."
+              th="ออกแบบสำหรับทีมที่ต้องการผลลัพธ์ ไม่ใช่การเขียนโปรแกรม"
+            />
+          </p>
+        </div>
+        <div class="feature">
+          <strong
+            ><T en="Results you can check" th="ผลลัพธ์ที่ตรวจสอบได้" /></strong
+          ><p>
+            <T
+              en="We do not claim accuracy without test results to support it."
+              th="เราไม่อ้างความแม่นยำโดยไม่มีผลการทดสอบรองรับ"
+            />
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <ContactCta />
+</Layout>

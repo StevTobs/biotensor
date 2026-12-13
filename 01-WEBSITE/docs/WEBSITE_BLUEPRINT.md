@@ -1,5 +1,22 @@
 # BIOTENSOR AI FORGE Website Blueprint
 
+## Corporate Home — BT-02.01.03 (2026-12-13)
+
+- ปรับเฉพาะ Home และ shared Layout/CSS ที่จำเป็นบน Astro + TypeScript เดิม ไม่เพิ่ม route
+- Home แนะนำ Vision Forge, Vision Runtime, TGTS และ Enterprise Services; หน้าผลิตภัณฑ์เดิมยังมี 2 รายการ
+- โครงสร้าง: Navigation → Hero → Core Technology → Product Ecosystem → How It Works → Why BIOTENSOR → Industry Solutions → Enterprise Contact → Footer
+- คงโลโก้และ IBM Plex Sans Thai เดิม ใช้สีจาก Design System ปรับ contrast ของข้อความบนพื้นสว่าง
+- คงค่าเริ่มต้น English และปุ่มสลับไทย/อังกฤษเดิม แยกเนื้อหา Home ใน `src/content/home.ts`
+- สถานะเปิดให้ใช้ของทั้ง 4 ผลิตภัณฑ์เป็น **TBD** ไม่อนุมานจากการมีหน้าแนะนำ แสดง “Availability to be confirmed”
+- Vision Forge / Runtime และเทคโนโลยีเป็นขอบเขตตามแผน; TGTS ยังไม่มีหลักฐาน readiness ใน workspace นี้
+- Explore Products ไปยัง Product Ecosystem; Contact Sales ไปยังข้อความแจ้งว่ายังไม่มีช่องทางติดต่อที่ยืนยัน ไม่สร้าง email/form ขึ้นเอง
+- Documentation / Privacy / Terms แสดงสถานะจัดเตรียมเป็นข้อความ ไม่สร้างหน้าหรือลิงก์ที่ยังไม่มี
+- Hero ใช้ภาพตัวอย่างเดิม แปลง responsive WebP ตอน build และระบุ Sample ชัดเจน
+- `src/styles/tokens.css` เป็น generated mirror ของ shared tokens เพื่อรองรับ Docker build context เดิม ตรวจด้วย `node tools/sync-tokens.mjs --check` ห้ามแก้สำเนาเอง
+- รายงานตรวจรับและวิธีทดสอบ: [BT-02.01.03-REVIEW.md](BT-02.01.03-REVIEW.md)
+
+ข้อมูลรุ่นแรกด้านล่างเก็บไว้เป็นบริบทของหน้าผลิตภัณฑ์เดิม ข้อกำหนด Home ใช้ส่วน BT-02.01.03 นี้
+
 ## รุ่นแรก
 
 เว็บไซต์ static สำหรับแนะนำ BIOTENSOR AI FORGE และผลิตภัณฑ์หลัก 2 รายการ โดยใช้ Astro + TypeScript

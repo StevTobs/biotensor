@@ -4,6 +4,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Public URL for canonical / sitemap. Empty = https://www.biotensor.tech
+ARG SITE_URL=""
+ENV SITE_URL=$SITE_URL
 RUN npm run build
 
 # --- runtime stage ---

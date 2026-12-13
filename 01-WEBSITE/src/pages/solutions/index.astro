@@ -1,0 +1,53 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Text from '../../components/LocalizedText.astro';
+import PageHero from '../../components/PageHero.astro';
+import SalesCta from '../../components/SalesCta.astro';
+import { copy } from '../../content/home';
+import { common, solutions, solutionsPage } from '../../content/site';
+import '../../styles/home.css';
+import '../../styles/pages.css';
+---
+
+<Layout
+  title="Solutions"
+  description="Target industries for BIOTENSOR vision AI: agriculture and aquaculture, manufacturing, and quality inspection."
+>
+  <div class="corporate-home">
+    <PageHero
+      eyebrow="Solutions"
+      title={solutionsPage.title}
+      lead={solutionsPage.lead}
+    />
+    <section class="section" aria-labelledby="industries-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="eyebrow">Industry solutions</p><h2 id="industries-title">
+            <Text text={copy.industries} />
+          </h2><p class="muted"><Text text={common.feasibility} /></p>
+        </div>
+        <ul class="industry-list link-list">
+          {
+            solutions.map((item, i) => (
+              <li>
+                <a href={`/solutions/${item.slug}/`}>
+                  <span class="industry-index" aria-hidden="true">
+                    0{i + 1}
+                  </span>
+                  <span class="link-name">
+                    <Text text={item.name} />
+                  </span>
+                  <span class="link-summary">
+                    <Text text={item.summary} />
+                  </span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+        <p class="muted"><Text text={solutionsPage.others} /></p>
+      </div>
+    </section>
+    <SalesCta title={copy.enterprise} note={copy.enterpriseNote} />
+  </div>
+</Layout>

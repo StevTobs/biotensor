@@ -1,0 +1,347 @@
+/**
+ * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell, BT-04.01.02 licensing,
+ * BT-04.01.04 projects).
+ * Security model: sandboxed renderer without Node.js, content served from the app:// scheme with a strict
+ * CSP, every navigation / new window / permission refused unless explicitly allowed, IPC sender checked.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, promises as fs } from 'node:fs';
+import * as path from 'node:path';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  protocol,
+  session,
+  shell,
+  type WebContents,
+} from 'electron';
+import { IPC, type AppInfo, type ForgeResult } from '../../shared/ipc';
+import { EngineClient } from './engine';
+import { resolveEngineLaunch } from './engine-launch';
+import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
+import {
+  DEFAULT_PROJECTS_FOLDER,
+  PROJECT_CREATE_TIMEOUT_MS,
+  ProjectLocations,
+  sanitizeCreateProject,
+} from './project-params';
+import {
+  APP_HOST,
+  APP_ORIGIN,
+  APP_SCHEME,
+  CONTENT_SECURITY_POLICY,
+  DEFAULT_WINDOW,
+  MIN_WINDOW,
+  SPLASH_MIN_MS,
+  isAllowedExternalUrl,
+  isTrustedRendererUrl,
+  mimeTypeFor,
+  resolveAppRequest,
+} from './policy';
+import { loadWindowState, saveWindowState, trackWindowState } from './window-state';
+
+const DEV_SERVER_URL = app.isPackaged ? undefined : process.env['VITE_DEV_SERVER_URL'];
+const RENDERER_ROOT = path.join(app.getAppPath(), 'dist', 'renderer');
+const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.js');
+const READY_TIMEOUT_MS = 15_000;
+const BACKGROUND = '#070E19'; // --bt-color-ink-950: no white flash before the UI paints
+
+// Tests and side-by-side development use their own profile folder (never in an installed build).
+const userDataOverride = app.isPackaged ? undefined : process.env['BT_FORGE_USER_DATA_DIR'];
+if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride));
+const projectsDirOverride = app.isPackaged ? undefined : process.env['BT_FORGE_PROJECTS_DIR'];
+
+function log(level: 'info' | 'warn' | 'error', event: string, extra: Record<string, unknown> = {}): void {
+  console.error(JSON.stringify({ ts: new Date().toISOString(), level, event, ...extra }));
+}
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: APP_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
+  },
+]);
+
+if (!app.requestSingleInstanceLock()) {
+  // A second copy only brings the first one to the front (see 'second-instance').
+  app.quit();
+} else {
+  let mainWindow: BrowserWindow | null = null;
+  let splash: BrowserWindow | null = null;
+  let splashShownAt = 0;
+  let revealed = false;
+  let engine: EngineClient | null = null;
+  const projectLocations = new ProjectLocations();
+
+  const defaultProjectsDir = (): string =>
+    projectsDirOverride
+      ? path.resolve(projectsDirOverride)
+      : path.join(app.getPath('documents'), DEFAULT_PROJECTS_FOLDER);
+
+  const pageUrl = (page: 'index.html' | 'splash.html', query = ''): string =>
+    DEV_SERVER_URL ? new URL(page + query, DEV_SERVER_URL).toString() : `${APP_ORIGIN}/${page}${query}`;
+
+  function isTrustedSender(sender: WebContents, frameUrl: string | undefined): boolean {
+    return (
+      mainWindow !== null &&
+      sender === mainWindow.webContents &&
+      isTrustedRendererUrl(frameUrl ?? sender.getURL(), DEV_SERVER_URL)
+    );
+  }
+
+  function serveAppProtocol(): void {
+    protocol.handle(APP_SCHEME, async (request) => {
+      const file = resolveAppRequest(request.url, RENDERER_ROOT);
+      if (!file) return new Response('Not found', { status: 404 });
+      try {
+        const body = await fs.readFile(file);
+        const headers: Record<string, string> = {
+          'Content-Type': mimeTypeFor(file),
+          'X-Content-Type-Options': 'nosniff',
+        };
+        if (file.endsWith('.html')) headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY;
+        return new Response(body, { status: 200, headers });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    });
+  }
+
+  function hardenSession(): void {
+    const ses = session.defaultSession;
+    ses.setPermissionRequestHandler((_wc, permission, callback) => {
+      log('warn', 'permission_denied', { permission });
+      callback(false);
+    });
+    ses.setPermissionCheckHandler(() => false);
+    ses.setDevicePermissionHandler(() => false);
+  }
+
+  app.on('web-contents-created', (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (isAllowedExternalUrl(url)) void shell.openExternal(url);
+      else log('warn', 'window_open_blocked', { url: url.slice(0, 200) });
+      return { action: 'deny' };
+    });
+    contents.on('will-navigate', (event, url) => {
+      if (!isTrustedRendererUrl(url, DEV_SERVER_URL)) {
+        event.preventDefault();
+        log('warn', 'navigation_blocked', { url: url.slice(0, 200) });
+      }
+    });
+    contents.on('will-redirect', (event, url) => {
+      if (!isTrustedRendererUrl(url, DEV_SERVER_URL)) event.preventDefault();
+    });
+    contents.on('will-attach-webview', (event) => {
+      event.preventDefault();
+    });
+  });
+
+  function createSplash(): void {
+    splash = new BrowserWindow({
+      width: 640,
+      height: 400,
+      frame: false,
+      resizable: false,
+      movable: true,
+      show: false,
+      center: true,
+      skipTaskbar: false,
+      backgroundColor: BACKGROUND,
+      title: 'BIOTENSOR Vision Forge',
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false },
+    });
+    splash.once('ready-to-show', () => {
+      splashShownAt = Date.now();
+      splash?.show();
+    });
+    splash.on('closed', () => (splash = null));
+    void splash.loadURL(pageUrl('splash.html', `?v=${encodeURIComponent(app.getVersion())}`));
+  }
+
+  async function createMainWindow(): Promise<void> {
+    const saved = await loadWindowState();
+    mainWindow = new BrowserWindow({
+      width: DEFAULT_WINDOW.width,
+      height: DEFAULT_WINDOW.height,
+      center: true,
+      useContentSize: true,
+      minWidth: MIN_WINDOW.width,
+      minHeight: MIN_WINDOW.height,
+      show: false,
+      backgroundColor: BACKGROUND,
+      title: 'BIOTENSOR Vision Forge',
+      autoHideMenuBar: true,
+      webPreferences: {
+        preload: PRELOAD,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        experimentalFeatures: false,
+        spellcheck: false,
+        devTools: !app.isPackaged,
+      },
+    });
+    const win = mainWindow;
+    if (saved) win.setContentBounds(saved.bounds);
+    if (saved?.maximized)
+      win.once('show', () => {
+        win.maximize();
+      });
+    const currentState = trackWindowState(win, saved?.bounds ?? null);
+
+    win.on('close', () => {
+      saveWindowState(currentState());
+    });
+    win.on('closed', () => (mainWindow = null));
+    win.webContents.on('render-process-gone', (_e, details) => {
+      log('error', 'renderer_gone', { reason: details.reason, exitCode: details.exitCode });
+      if (details.reason !== 'clean-exit' && !win.isDestroyed()) win.webContents.reload();
+    });
+    win.webContents.on('console-message', (event) => {
+      if (event.level === 'error')
+        log('error', 'renderer_console_error', { message: event.message.slice(0, 500) });
+    });
+
+    // Never stay on the splash: show the main window even if the UI did not report ready.
+    setTimeout(() => {
+      if (!revealed) {
+        log('warn', 'renderer_ready_timeout', { ms: READY_TIMEOUT_MS });
+        reveal();
+      }
+    }, READY_TIMEOUT_MS).unref();
+
+    await win.loadURL(pageUrl('index.html'));
+  }
+
+  function reveal(): void {
+    if (revealed || !mainWindow) return;
+    revealed = true;
+    const wait = Math.max(0, SPLASH_MIN_MS - (Date.now() - (splashShownAt || Date.now())));
+    setTimeout(() => {
+      mainWindow?.show();
+      mainWindow?.focus();
+      splash?.close();
+    }, wait);
+  }
+
+  function registerIpc(): void {
+    ipcMain.handle(IPC.getAppInfo, (event): AppInfo => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) throw new Error('forbidden');
+      return {
+        name: 'BIOTENSOR Vision Forge',
+        version: app.getVersion(),
+        electron: process.versions.electron,
+        chrome: process.versions.chrome,
+        platform: process.platform,
+        arch: process.arch,
+        development: DEV_SERVER_URL !== undefined,
+      };
+    });
+    ipcMain.handle(IPC.openExternal, async (event, url: unknown): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !isAllowedExternalUrl(url)) return false;
+      await shell.openExternal(url as string);
+      return true;
+    });
+    ipcMain.handle(
+      IPC.licenseCall,
+      async (event, method: unknown, params: unknown): Promise<ForgeResult<unknown>> => {
+        const refused: ForgeResult<unknown> = {
+          ok: false,
+          error: { code: 'BT-ENG-0400', message: 'request refused' },
+        };
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !isLicenseMethod(method))
+          return refused;
+        const clean = sanitizeLicenseParams(method, params);
+        if (!clean || !engine) return refused;
+        return engine.call(method, clean, LICENSE_TIMEOUT_MS[method]);
+      },
+    );
+    ipcMain.handle(IPC.projectDefaultLocation, async (event): Promise<ForgeResult<string>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url))
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      const folder = defaultProjectsDir();
+      try {
+        await fs.mkdir(folder, { recursive: true });
+      } catch {
+        log('warn', 'projects_folder_unavailable');
+        return { ok: false, error: { code: 'BT-ENG-2003', message: 'default projects folder unavailable' } };
+      }
+      return { ok: true, value: projectLocations.allow(folder) };
+    });
+    ipcMain.handle(IPC.projectChooseLocation, async (event): Promise<string | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์สำหรับเก็บ Project',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return projectLocations.allow(folder);
+    });
+    ipcMain.handle(IPC.projectCreate, async (event, request: unknown): Promise<ForgeResult<unknown>> => {
+      const clean = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeCreateProject(request, projectLocations)
+        : null;
+      if (!clean || !engine) {
+        log('warn', 'project_create_refused');
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      }
+      return engine.call('project.create', { ...clean }, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    ipcMain.on(IPC.rendererReady, (event) => {
+      if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
+    });
+  }
+
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  });
+
+  app.on('window-all-closed', () => {
+    app.quit();
+  });
+
+  app.on('will-quit', () => {
+    engine?.stop();
+  });
+
+  function createEngine(): EngineClient {
+    const plan = resolveEngineLaunch(
+      {
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        platform: process.platform,
+        env: process.env,
+        exists: existsSync,
+      },
+      app.getPath('userData'),
+      app.getVersion(),
+    );
+    if (!plan) log('warn', 'engine_not_bundled');
+    else log('info', 'engine_plan', { config: path.basename(plan.configPath) });
+    return new EngineClient(plan, spawn, log);
+  }
+
+  void app.whenReady().then(async () => {
+    if (app.isPackaged || !DEV_SERVER_URL) Menu.setApplicationMenu(null);
+    hardenSession();
+    serveAppProtocol();
+    engine = createEngine();
+    registerIpc();
+    createSplash();
+    await createMainWindow();
+    log('info', 'app_started', { version: app.getVersion(), host: APP_HOST });
+  });
+}

@@ -1,0 +1,9 @@
+{
+  "environment": "local",
+  "license": {
+    "base_url": "http://127.0.0.1:18090",
+    "pinned_keys": {
+      "lease-YYYYMMDD-xxxxxx": "<public key printed by: bt-license-admin keys init>"
+    }
+  }
+}

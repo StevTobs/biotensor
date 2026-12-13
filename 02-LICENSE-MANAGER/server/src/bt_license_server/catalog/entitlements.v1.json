@@ -1,0 +1,51 @@
+{
+  "catalog_version": 1,
+  "source": "00-MASTER/FEATURE_MATRIX.md v0.1 (approved 2026-12-13). Values marked 'decision' wait for owner decisions in docs/DECISION_REQUIRED.md.",
+  "products": {
+    "vision-forge": {
+      "name": "Vision Forge",
+      "editions": {
+        "lite": { "name": "Lite", "terms": ["trial"], "trial_days": 90 },
+        "professional": { "name": "Professional", "terms": ["annual"] },
+        "enterprise": { "name": "Enterprise", "terms": ["lifetime"] }
+      }
+    },
+    "vision-runtime": {
+      "name": "Vision Runtime",
+      "editions": {
+        "runtime-pro": { "name": "Runtime Pro", "terms": ["annual"], "decision": "D-11 term of Runtime Pro" }
+      },
+      "free_edition": { "name": "Runtime Free", "activation_required": false, "decision": "D-10" }
+    }
+  },
+  "features": {
+    "forge.task.classification":      { "type": "bool", "values": { "lite": true,  "professional": true,  "enterprise": true } },
+    "forge.task.detection":           { "type": "bool", "values": { "lite": true,  "professional": true,  "enterprise": true } },
+    "forge.task.segmentation":        { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "decision": "D-09 (Lite left off until decided: enabling later does not break issued leases)" },
+    "forge.app.background_jobs":      { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.dataset.quality_analysis": { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.dataset.versioning":       { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.annotation.ai_assist":     { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.training.advanced_mode":   { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.training.queue":           { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires": ["forge.app.background_jobs"] },
+    "forge.eval.live_camera":         { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.eval.compare_models":      { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.eval.pdf_report":          { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "forge.workflow.enabled":         { "type": "bool", "values": { "lite": true,  "professional": true,  "enterprise": true } },
+    "forge.workflow.max_ai_nodes":    { "type": "int",  "min": 0, "unlimited": -1, "values": { "lite": 2, "professional": -1, "enterprise": -1 }, "requires": ["forge.workflow.enabled"], "note": "Input / Output nodes are not counted" },
+    "forge.workflow.debug":           { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires": ["forge.workflow.enabled"] },
+    "forge.workflow.versioning":      { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires": ["forge.workflow.enabled"] },
+    "forge.export.native":            { "type": "bool", "values": { "lite": true,  "professional": true,  "enterprise": true } },
+    "forge.export.onnx":              { "type": "bool", "values": { "lite": true,  "professional": true,  "enterprise": true } },
+    "forge.export.tensorrt":          { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires": ["forge.export.onnx"] },
+    "forge.export.openvino":          { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires": ["forge.export.onnx"] },
+    "forge.export.tflite":            { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires": ["forge.export.onnx"] },
+    "forge.export.quantization":      { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true }, "requires_any": ["forge.export.tensorrt", "forge.export.openvino", "forge.export.tflite"] },
+    "forge.export.hailo":             { "type": "bool", "values": { "lite": false, "professional": false, "enterprise": true }, "requires": ["forge.export.onnx"], "decision": "L-02 licence check of Hailo tools before release" },
+    "forge.export.code_examples":     { "type": "bool", "values": { "lite": false, "professional": true,  "enterprise": true } },
+    "runtime.inference.single_model": { "type": "bool", "values": { "runtime-free": true, "runtime-pro": true } },
+    "runtime.inference.multi_model":  { "type": "bool", "values": { "runtime-free": false, "runtime-pro": true }, "requires": ["runtime.inference.single_model"] },
+    "runtime.api.enabled":            { "type": "bool", "values": { "runtime-free": false, "runtime-pro": true } },
+    "runtime.automation.enabled":     { "type": "bool", "values": { "runtime-free": false, "runtime-pro": true }, "requires": ["runtime.inference.multi_model"] }
+  }
+}

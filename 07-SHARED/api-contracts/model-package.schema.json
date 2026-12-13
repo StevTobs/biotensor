@@ -98,7 +98,7 @@
       "required": ["min_version"],
       "properties": {
         "min_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
-        "requires": { "type": "array", "items": { "enum": ["runtime.multi_model", "runtime.api"] }, "uniqueItems": true }
+        "requires": { "type": "array", "items": { "enum": ["runtime.inference.multi_model", "runtime.api.enabled", "runtime.automation.enabled"] }, "uniqueItems": true }
       }
     },
     "evaluation": {

@@ -1,0 +1,3 @@
+# Real settings and secrets live on the server only
+*.env
+!*.env.example

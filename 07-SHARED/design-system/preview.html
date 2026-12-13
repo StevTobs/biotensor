@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIOTENSOR Design System — Preview</title>
+<link rel="icon" href="../brand-assets/logo/ico/favicon.ico">
+<!-- Preview only: IBM Plex Sans Thai from the website install (cd 01-WEBSITE && npm ci). -->
+<link rel="stylesheet" href="../../01-WEBSITE/node_modules/@fontsource/ibm-plex-sans-thai/400.css">
+<link rel="stylesheet" href="../../01-WEBSITE/node_modules/@fontsource/ibm-plex-sans-thai/600.css">
+<link rel="stylesheet" href="../../01-WEBSITE/node_modules/@fontsource/ibm-plex-sans-thai/700.css">
+<link rel="stylesheet" href="tokens/tokens.css">
+<link rel="stylesheet" href="components/components.css">
+<style>
+  body { margin: 0; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; }
+  .bar { display: flex; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--bt-border); margin-bottom: 32px; }
+  .bar img { height: 40px; }
+  .bar .bt-select { width: auto; margin-left: auto; }
+  section { margin-bottom: 48px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .swatch { border: 1px solid var(--bt-border); border-radius: var(--bt-radius-md); overflow: hidden; font-size: 12px; }
+  .swatch div:first-child { height: 52px; }
+  .swatch div:last-child { padding: 6px 8px; }
+  .canvas { position: relative; display: flex; gap: 56px; padding: 32px; border-radius: var(--bt-radius-lg); background: var(--bt-surface); border: 1px solid var(--bt-border); overflow-x: auto; }
+  .sample-note { margin-left: 8px; }
+</style>
+</head>
+<body class="bt-root">
+<div class="page">
+  <div class="bar">
+    <img id="logo" src="../brand-assets/logo/biotensor-logo-horizontal-dark.svg" alt="BIOTENSOR AI FORGE">
+    <span class="bt-overline">Design System 0.1 · Preview</span>
+    <label class="bt-label" for="theme">ธีม</label>
+    <select id="theme" class="bt-select">
+      <option value="">ตามระบบ (System)</option>
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+    </select>
+  </div>
+
+  <section>
+    <h2 class="bt-h2">สี (Color System)</h2>
+    <div class="grid" id="swatches"></div>
+    <h3 class="bt-h3" style="margin-top:24px">Annotation classes</h3>
+    <div class="row" id="annotation"></div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">ตัวอักษร (Typography)</h2>
+    <p class="bt-h1">Vision Forge ฝึกโมเดลจากข้อมูลของคุณ</p>
+    <p class="bt-h2">Model Evaluation — ประเมินผลโมเดล</p>
+    <p class="bt-h3">Dataset Manager · จัดการชุดข้อมูล</p>
+    <p>ข้อความเนื้อหา IBM Plex Sans Thai 14 px สำหรับภาษาไทยและภาษาอังกฤษในบรรทัดเดียวกัน</p>
+    <p class="bt-caption">Caption / คำอธิบายรอง</p>
+    <p class="bt-num">mAP@50 0.912 · Precision 0.884 · 24.6 FPS</p>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Buttons</h2>
+    <div class="row">
+      <button class="bt-btn bt-btn--primary">เริ่ม Training</button>
+      <button class="bt-btn bt-btn--secondary">นำเข้าภาพ</button>
+      <button class="bt-btn bt-btn--ghost">ยกเลิก</button>
+      <button class="bt-btn bt-btn--danger">ลบ Dataset</button>
+      <button class="bt-btn bt-btn--primary" aria-busy="true">กำลังส่งออก</button>
+      <button class="bt-btn bt-btn--primary" disabled>Export TensorRT</button>
+      <button class="bt-btn bt-btn--secondary bt-btn--sm">Small</button>
+      <button class="bt-btn bt-btn--primary bt-btn--lg">Large</button>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Form</h2>
+    <div class="grid">
+      <div class="bt-field"><label class="bt-label" for="f1">ชื่อ Project</label><input id="f1" class="bt-input" placeholder="เช่น Shrimp HP Inspection"><span class="bt-help">ใช้ได้ทั้งภาษาไทยและอังกฤษ</span></div>
+      <div class="bt-field"><label class="bt-label" for="f2">Epochs</label><input id="f2" class="bt-input bt-num" value="-5" aria-invalid="true"><span class="bt-help bt-help--error">ต้องเป็นจำนวนเต็มบวก</span></div>
+      <div class="bt-field"><label class="bt-label" for="f3">ประเภทงาน</label><select id="f3" class="bt-select"><option>Object Detection</option><option>Classification</option><option>Instance Segmentation</option></select></div>
+    </div>
+    <div class="row" style="margin-top:16px">
+      <label class="bt-check"><input type="checkbox" checked> ป้องกัน Data Leakage</label>
+      <label class="bt-check"><input type="checkbox" class="bt-switch" checked> Auto Save</label>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Badges</h2>
+    <div class="row">
+      <span class="bt-badge bt-badge--success">Available</span>
+      <span class="bt-badge bt-badge--info">Early Access</span>
+      <span class="bt-badge bt-badge--neutral">Coming Soon</span>
+      <span class="bt-badge bt-badge--warning">License หมดอายุใน 7 วัน</span>
+      <span class="bt-badge bt-badge--danger">Training ล้มเหลว</span>
+      <span class="bt-edition">Lite</span>
+      <span class="bt-edition bt-edition--pro">Professional</span>
+      <span class="bt-edition bt-edition--enterprise">Enterprise</span>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Alerts, Tabs, Progress</h2>
+    <div class="grid">
+      <div class="bt-alert bt-alert--warning"><span>⚠</span><div><div class="bt-alert__title">GPU Memory ไม่พอ</div>ลด Batch Size เป็น 8 อัตโนมัติแล้ว</div></div>
+      <div class="bt-alert bt-alert--success"><span>✓</span><div><div class="bt-alert__title">ส่งออกโมเดลสำเร็จ</div>model.onnx · 42.1 MB</div></div>
+    </div>
+    <div class="bt-tabs" role="tablist" style="margin-top:20px">
+      <button class="bt-tab" role="tab" aria-selected="true">Dataset</button>
+      <button class="bt-tab" role="tab" aria-selected="false">Annotation</button>
+      <button class="bt-tab" role="tab" aria-selected="false">Training</button>
+      <button class="bt-tab" role="tab" aria-selected="false">Evaluation</button>
+    </div>
+    <div style="display:grid;gap:12px;margin-top:20px;max-width:480px">
+      <div class="bt-progress" role="progressbar" aria-valuenow="62" aria-valuemin="0" aria-valuemax="100" style="--value:62%"><div class="bt-progress__bar"></div></div>
+      <div class="bt-progress bt-progress--indeterminate" role="progressbar" aria-label="กำลังโหลด"><div class="bt-progress__bar"></div></div>
+      <div class="row"><span class="bt-spinner-wrap" role="status" aria-label="กำลังโหลด"><span class="bt-spinner"></span></span> <span class="bt-caption">Calibration spinner</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Table <span class="bt-badge bt-badge--neutral sample-note">ข้อมูลตัวอย่าง</span></h2>
+    <div class="bt-card">
+      <table class="bt-table">
+        <thead><tr><th>Class</th><th>Images</th><th>Precision</th><th>Recall</th></tr></thead>
+        <tbody>
+          <tr><td>normal</td><td class="bt-num">1,240</td><td class="bt-num">0.931</td><td class="bt-num">0.902</td></tr>
+          <tr><td>atrophy</td><td class="bt-num">386</td><td class="bt-num">0.874</td><td class="bt-num">0.851</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Workflow nodes</h2>
+    <div class="canvas">
+      <div class="bt-node"><span class="bt-port bt-port--out"></span><div class="bt-node__head">Camera Input<span class="bt-node__kind">Input</span></div><div class="bt-node__body">USB Camera 0 · 1280×720</div></div>
+      <div class="bt-node bt-node--ai" aria-selected="true"><span class="bt-port bt-port--in"></span><span class="bt-port bt-port--out"></span><div class="bt-node__head">Detector<span class="bt-node__kind">AI 1/2</span></div><div class="bt-node__body">RF-DETR Small · conf 0.5</div></div>
+      <div class="bt-node bt-node--error"><span class="bt-port bt-port--in"></span><div class="bt-node__head">Classifier<span class="bt-node__kind">AI</span></div><div class="bt-node__body" style="color:var(--bt-danger)">Lite รองรับสูงสุด 2 AI Nodes</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Empty state &amp; Modal</h2>
+    <div class="grid">
+      <div class="bt-empty"><span class="bt-h3">ยังไม่มีภาพใน Dataset</span><span>ลากไฟล์หรือโฟลเดอร์มาวาง หรือ</span><button class="bt-btn bt-btn--primary">นำเข้าภาพ</button></div>
+      <div><button class="bt-btn bt-btn--secondary" onclick="document.getElementById('dlg').showModal()">เปิด Modal</button></div>
+    </div>
+    <dialog id="dlg" class="bt-modal">
+      <h3 class="bt-h3">หยุด Training?</h3>
+      <p>ระบบจะบันทึก Checkpoint ล่าสุด และกลับมาทำต่อได้ภายหลัง</p>
+      <div class="bt-modal__actions"><button class="bt-btn bt-btn--ghost" onclick="dlg.close()">ทำต่อ</button><button class="bt-btn bt-btn--danger" onclick="dlg.close()">หยุด</button></div>
+    </dialog>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Splash Screen <span class="bt-badge bt-badge--neutral sample-note">ตัวอย่าง</span></h2>
+    <div class="bt-splash" role="img" aria-label="Splash screen ตัวอย่าง">
+      <div>
+        <img class="bt-splash__logo" src="../brand-assets/logo/biotensor-logo-horizontal-dark.svg" alt="">
+        <div class="bt-splash__product">Vision Forge</div>
+        <div class="bt-splash__meta"><span class="bt-edition bt-edition--pro" style="color:#6E9BFF;border-color:#6E9BFF">Professional</span><span class="bt-num">v0.1.0 (ตัวอย่าง)</span></div>
+      </div>
+      <div>
+        <div class="bt-splash__status"><span>กำลังตรวจสอบสิทธิ์ใช้งาน…</span><span class="bt-num">3 / 5</span></div>
+        <div class="bt-progress" style="--value:60%"><div class="bt-progress__bar"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="bt-h2">Loading Screen</h2>
+    <div class="grid">
+      <div class="bt-card bt-loading">
+        <span class="bt-spinner-wrap" role="status" aria-label="กำลังเปิด Project"><span class="bt-spinner"></span></span>
+        <div class="bt-loading__title">กำลังเปิด Project</div>
+        <ul class="bt-loading__steps">
+          <li data-state="done">อ่านไฟล์ Project</li>
+          <li data-state="active">ตรวจสอบ Dataset (1,626 ภาพ)</li>
+          <li data-state="pending">โหลดโมเดลล่าสุด</li>
+        </ul>
+        <button class="bt-btn bt-btn--ghost bt-btn--sm">ยกเลิก</button>
+      </div>
+      <div class="bt-card" style="display:grid;gap:10px">
+        <div class="bt-skeleton" style="height:120px"></div>
+        <div class="bt-skeleton" style="height:14px;width:70%"></div>
+        <div class="bt-skeleton" style="height:14px;width:45%"></div>
+        <span class="bt-caption">Skeleton สำหรับรายการที่โหลดเร็ว (&lt; 1 วินาที)</span>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+  const sel = document.getElementById('theme'), logo = document.getElementById('logo');
+  sel.value = new URLSearchParams(location.search).get('theme') ?? 'dark';
+  const apply = () => {
+    const v = sel.value;
+    v ? document.documentElement.dataset.theme = v : delete document.documentElement.dataset.theme;
+    const light = v === 'light' || (!v && matchMedia('(prefers-color-scheme: light)').matches);
+    logo.src = '../brand-assets/logo/biotensor-logo-horizontal-' + (light ? 'light' : 'dark') + '.svg';
+  };
+  sel.onchange = apply; apply();
+  const css = getComputedStyle(document.documentElement);
+  const names = ['bg','surface','surface-raised','border','border-strong','text','text-muted','accent','link','success','warning','danger'];
+  const sw = document.getElementById('swatches');
+  const draw = () => { sw.innerHTML = names.map(n => `<div class="swatch"><div style="background:var(--bt-${n})"></div><div><b>${n}</b><br><span class="bt-mono">${getComputedStyle(document.documentElement).getPropertyValue('--bt-' + n).trim()}</span></div></div>`).join(''); };
+  sel.addEventListener('change', draw); draw();
+  document.getElementById('annotation').innerHTML = Array.from({length: 10}, (_, i) =>
+    `<span style="display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:4px;border:2px solid var(--bt-annotation-${i + 1});background:color-mix(in srgb, var(--bt-annotation-${i + 1}) 30%, transparent)"></span><span class="bt-caption">class ${i + 1}</span></span>`).join('');
+</script>
+</body>
+</html>

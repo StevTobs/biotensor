@@ -1,0 +1,19 @@
+[project]
+name = "bt-license-test-client"
+version = "0.1.0"
+description = "Test client that simulates Vision Forge / Vision Runtime against the License Server. Not for production use."
+requires-python = ">=3.11"
+dependencies = ["bt-license-client"]
+
+[project.scripts]
+bt-license-test-client = "bt_license_test_client.cli:main"
+
+[tool.uv.sources]
+bt-license-client = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/bt_license_test_client"]

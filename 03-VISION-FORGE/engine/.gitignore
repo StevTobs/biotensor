@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+# Model weights and checkpoints are never committed (customer / proprietary data)
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+exports/

@@ -1,0 +1,39 @@
+[project]
+name = "biotensor-engine"
+version = "0.1.0.dev0"
+description = "BIOTENSOR Vision Forge AI Engine (BT-04). Contains the native model export of BT-05.01.01."
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.6",          # BSD-3-Clause; >=2.6 so torch.load defaults and weights_only behave as tested
+    "safetensors>=0.4,<1", # Apache-2.0; tensor-only weight format, no pickle
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["biotensor_engine*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "S603"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S301", "S108"]
+"tests/test_devtools_playground.py" = ["S301", "S108", "S310"]  # calls only the local test server

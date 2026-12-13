@@ -53,6 +53,7 @@ $DC build website && $DC up -d --no-deps website
 # 4) ตรวจหลัง deploy — ต้องได้ตามนี้ทุกข้อ ไม่ได้ = rollback
 curl -sI https://www.biotensor.tech/ | head -1                         # HTTP/2 200
 curl -s https://www.biotensor.tech/api/license/healthz                  # {"status":"ok"}
+curl -sI http://www.biotensor.tech/ | head -1                           # 301 → https://www.biotensor.tech/
 curl -s -o /dev/null -w '%{http_code}\n' https://www.biotensor.tech/account/login/   # 200
 curl -s https://www.biotensor.tech/api/license/v1/releases              # {"releases":[]}
 $DC ps                                                                   # gateway / license-server / license-db ไม่ restart

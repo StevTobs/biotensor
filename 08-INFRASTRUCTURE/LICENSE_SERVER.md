@@ -2,6 +2,8 @@
 
 API อยู่ที่ `https://www.biotensor.tech/api/license/` ใน Docker Compose project `biotensor` เดียวกับเว็บ
 
+**สถานะ production (2026-12-13):** deploy แล้วจาก `main` @ `18e0d61` (บันทึกใน `/opt/biotensor/DEPLOYED_LICENSE_COMMIT`; เว็บยังเป็น `DEPLOYED_COMMIT` = `57f9f0a`) · HTTPS Let's Encrypt (หมดอายุ 2027-03-13, ต่ออายุอัตโนมัติด้วย `/etc/cron.d/biotensor-certbot`, ทดสอบ `renew --dry-run` ผ่าน) · lease key `lease-20261213-003366`, public key `T5w0M2qnueEPGfedm95v2MsQnsIelQG3owuGYxil1Dg` · SMTP = **Resend** (`smtp.resend.com:587`, โดเมน `biotensor.tech` region Tokyo, API key แบบ Sending access) ตั้งด้วย `license-ops/set-smtp.sh` 2026-12-13 ทดสอบส่งอีเมลยืนยันถึง `delivered@resend.dev` สำเร็จ · Brevo ยืนยันเบอร์มือถือไม่ผ่าน (record DNS ของ Brevo ยังอยู่ ไม่ใช้งาน) · สำรองก่อน deploy: `/opt/biotensor-backups/opt-biotensor-20261213T124950Z.tgz`, image `biotensor-website:backup-20261213T124950Z`, DB + keys ใน `/opt/biotensor-backups/license/` (keys ต้องเข้ารหัสแล้วเก็บนอก server ด้วย) · ยังไม่ได้สร้างบัญชีเจ้าหน้าที่ (ขั้น 6)
+
 ```
 Internet ──443──▶ gateway (nginx) ──┬── /              ──▶ website
                                     └── /api/license/  ──▶ license-server:8080 ──▶ license-db (network ภายใน)
@@ -21,7 +23,7 @@ Internet ──443──▶ gateway (nginx) ──┬── /              ─�
 ## เงื่อนไขก่อน deploy production (ยังไม่ครบ)
 
 1. HTTPS บน server ทำงานแล้ว (BT-02.01.23) — server ไม่ยอมเริ่มถ้า URL ไม่ใช่ `https://`
-2. SMTP: เลือก Brevo แล้ว (DNS ของ `biotensor.tech` ใน Cloudflare มี brevo-code, DKIM 2 รายการ, DMARC ครบ 2026-12-13) · ถ้ายังไม่มี SMTP key ให้ deploy ด้วยค่าชั่วคราวจาก `license-ops/init-secrets.sh` ได้ (สมัคร / ลืมรหัสผ่านตอบ 503 `BT-LIC-5504` จนกว่าจะรัน `license-ops/set-smtp.sh`)
+2. SMTP: ใช้ Resend (Brevo ยืนยันเบอร์มือถือไม่ผ่าน) — DNS ใน Cloudflare: `resend._domainkey`, `send`, `rsend` (+ record ของ Brevo ที่ไม่ได้ใช้) · ถ้ายังไม่มี SMTP key ให้ deploy ด้วยค่าชั่วคราวจาก `license-ops/init-secrets.sh` ได้ (สมัคร / ลืมรหัสผ่านตอบ 503 `BT-LIC-5504` จนกว่าจะรัน `license-ops/set-smtp.sh`)
 3. ได้รับอนุมัติ deploy ในข้อความงาน
 
 ## ข้อควรระวัง: ทุกการ deploy ต้องใช้ compose ครบ 3 ไฟล์
@@ -109,6 +111,9 @@ curl -sI $A/healthz | grep -ci strict-transport-security    # 1
 ## Admin Dashboard (เจ้าหน้าที่เท่านั้น)
 
 ```bash
-ssh -L 18080:127.0.0.1:18080 <server>     # แล้วเปิด http://127.0.0.1:18080/admin/ ในเครื่องตัวเอง
+ssh -N -L 28080:127.0.0.1:18080 <server>  # แล้วเปิด http://127.0.0.1:28080/admin/ ในเครื่องตัวเอง
 ```
+ใช้ port ฝั่งเครื่องตัวเองเป็น `28080` (ไม่ใช่ 18080) — เครื่องนักพัฒนามักมี License Server ทดสอบ (`deployment/docker-compose.yml`) ผูก `127.0.0.1:18080` อยู่แล้ว ถ้าใช้ 18080 เบราว์เซอร์จะไปเจอตัวทดสอบในเครื่องแทน production และล็อกอินไม่ผ่าน
+
+**บัญชีเจ้าหน้าที่ production (2026-12-13):** `biotensor838+admin@gmail.com` สิทธิ์ `bt_admin` + MFA (แยกจากบัญชีลูกค้าทดสอบ `biotensor838@gmail.com`) · ถ้าส่งรหัสผ่านให้ `create-staff` ผ่าน `BT_LICENSE_NEW_STAFF_PASSWORD` จากไฟล์ที่สร้างบน Windows ให้ตัด `\r` ก่อน (`tr -d '\r'`) ไม่เช่นนั้นรหัสที่บันทึกจะมี `\r` ติดท้ายและล็อกอินไม่ผ่าน
 cookie ของ admin ตั้ง `Secure` จึงต้องใช้ผ่าน HTTPS หรือ browser ที่ยอม `Secure` บน `127.0.0.1` (Chrome / Firefox ยอม)

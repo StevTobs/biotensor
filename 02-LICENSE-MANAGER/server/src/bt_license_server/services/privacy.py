@@ -208,6 +208,8 @@ def _anonymise(ctx: AppContext, session: Session, user: User, report: RetentionR
     # The row stays (audit_log, licences and activations refer to it) but nothing in it identifies the person.
     user.email = f"deleted-{uid.hex}@{ANON_DOMAIN}"
     user.name = "Deleted user"
+    user.phone = None
+    user.line_id = None
     user.password_hash = UNUSABLE_HASH
     user.mfa_secret_enc = None
     user.mfa_last_step = None
@@ -278,7 +280,7 @@ def export_user(ctx: AppContext, session: Session, email: str) -> dict[str, Any]
         "generated_at": iso(ctx.now()),
         "note": "Personal data held by the BIOTENSOR License Server for this account (PDPA access request). "
                 "Password, tokens and authenticator secrets are never included.",
-        "account": _row(user, ["id", "email", "name", "email_verified_at", "accepted_terms_version",
+        "account": _row(user, ["id", "email", "name", "phone", "line_id", "email_verified_at", "accepted_terms_version",
                                "marketing_opt_in", "status", "created_at", "closed_at"])
         | {"mfa_enabled": user.mfa_secret_enc is not None},
         "organizations": [_row(orgs[m.organization_id], ["id", "name", "created_at"]) | {"role": m.role}

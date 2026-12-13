@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.3.2
+  version: 0.4.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,10 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.4.0: RegisterRequest gains phone (E.164 after normalisation; required once the server enables
+    it) and line_id (optional). GET /me and GET /auth/session return phone, line_id (null for older accounts) and
+    /me also marketing_opt_in. New PATCH /me for the person's own name / phone / LINE ID / newsletter choice.
+    Additive: existing clients keep working.
     CHANGELOG 0.3.2: /auth/session error responses (POST 401/403, GET 401, DELETE 403) now reference the
     Problem schema (problem+json body was already returned; documentation only, no behaviour change).
     CHANGELOG 0.3.1 (BT-03.01.01): POST /accounts documents what the server already enforces —
@@ -227,16 +231,33 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                type: object
-                required: [user_id, email, email_verified, organizations]
-                properties:
-                  user_id: { type: string, format: uuid }
-                  email: { type: string }
-                  name: { type: string }
-                  email_verified: { type: boolean }
-                  organizations: { type: array, items: { type: string, format: uuid } }
+              schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [account]
+      summary: The person edits their own name, phone, LINE ID or newsletter choice (PDPA correction)
+      description: |
+        Send only the fields to change. `line_id: null` removes it; `phone` cannot be removed (send a new number).
+        Same phone / LINE ID rules as POST /accounts. Cookie callers send X-CSRF-Token. Audit records field names only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeRequest' }
+      responses:
+        '200':
+          description: Updated. Body = GET /me plus `changed` (field names).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Me' }
+                  - type: object
+                    properties:
+                      changed: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/Problem', description: 'BT-LIC-0400 detail starts with phone / line_id / name, or unknown field' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1405 CSRF token missing or wrong (cookie) }
   /me/licenses:
     get:
       tags: [account]
@@ -741,6 +762,43 @@ components:
         organization: { type: string, maxLength: 200, description: Name of the user's own organisation; defaults to name }
         accept_terms_version: { type: string, minLength: 1, maxLength: 40, description: EULA / Privacy Policy version accepted }
         marketing_opt_in: { type: boolean, default: false }
+        phone:
+          type: string
+          minLength: 9
+          maxLength: 20
+          pattern: '^[0-9+\-\s]{9,20}$'
+          description: |
+            Required for new registrations once the server sets BT_LICENSE_REGISTER_REQUIRE_PHONE=true (after the
+            website form sends it); optional until then. Spaces and hyphens are ignored. Thai numbers may start with 0
+            (0 + 8–9 digits, e.g. 081-234-5678 → +66812345678); other countries must start with + (E.164, 8–15
+            digits). Stored and returned as E.164. Errors: 400 BT-LIC-0400 detail "phone: …".
+        line_id:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: '^[A-Za-z0-9._-]{1,50}$'
+          description: 'Optional LINE ID. Stored lower-case. Errors: detail starts with line_id.'
+    UpdateMeRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: string, minLength: 9, maxLength: 20, pattern: '^[0-9+\-\s]{9,20}$', description: Same rules as RegisterRequest.phone }
+        line_id: { type: [string, 'null'], minLength: 1, maxLength: 50, pattern: '^[A-Za-z0-9._-]{1,50}$', description: null removes it }
+        marketing_opt_in: { type: boolean }
+    Me:
+      type: object
+      required: [user_id, email, email_verified, organizations]
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        email_verified: { type: boolean }
+        phone: { type: [string, 'null'], description: E.164; null for accounts created before 0.4.0 }
+        line_id: { type: [string, 'null'] }
+        marketing_opt_in: { type: boolean }
+        organizations: { type: array, items: { type: string, format: uuid } }
     TokenRequest:
       type: object
       required: [token]
@@ -755,6 +813,8 @@ components:
         email: { type: string, format: email }
         name: { type: string }
         email_verified: { type: boolean }
+        phone: { type: [string, 'null'], description: E.164; null for older accounts }
+        line_id: { type: [string, 'null'] }
     TokenPair:
       type: object
       required: [access_token, refresh_token, token_type, expires_in]

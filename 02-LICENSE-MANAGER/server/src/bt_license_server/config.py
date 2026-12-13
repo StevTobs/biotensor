@@ -37,6 +37,7 @@ class Settings:
     smtp_from: str = "no-reply@biotensor.invalid"
     trusted_proxy_count: int = 0
     rate_limits_enabled: bool = True
+    register_require_phone: bool = False             # turn on once the website form sends phone (deploy order)
     cookie_secure: bool = True
 
     @property
@@ -99,6 +100,7 @@ def load_settings(environ: dict[str, str] | None = None) -> Settings:
         smtp_from=env.get("BT_LICENSE_SMTP_FROM", "no-reply@biotensor.invalid"),
         trusted_proxy_count=int(env.get("BT_LICENSE_TRUSTED_PROXY_COUNT", "0")),
         rate_limits_enabled=_bool(env.get("BT_LICENSE_RATE_LIMITS"), True),
+        register_require_phone=_bool(env.get("BT_LICENSE_REGISTER_REQUIRE_PHONE"), False),
         cookie_secure=_bool(env.get("BT_LICENSE_COOKIE_SECURE"), env.get("BT_LICENSE_ENV", "local") not in ("local", "test")),
     )
     settings.validate()

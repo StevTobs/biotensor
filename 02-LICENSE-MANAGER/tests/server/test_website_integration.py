@@ -117,7 +117,7 @@ def test_web_sign_in_sets_httponly_cookie_and_hides_token(api, ctx):
     session_token = cookie.split(";")[0].split("=", 1)[1]
     assert session_token not in r.text  # page scripts never see the session token
     body = r.json()
-    assert set(body) == {"csrf_token", "user_id", "email", "name", "email_verified"}
+    assert set(body) == {"csrf_token", "user_id", "email", "name", "email_verified", "phone", "line_id"}
     assert body["email"] == email and body["email_verified"] is True
     assert "access_token" not in body and "refresh_token" not in body
 

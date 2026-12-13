@@ -2,6 +2,8 @@
 
 API อยู่ที่ `https://www.biotensor.tech/api/license/` ใน Docker Compose project `biotensor` เดียวกับเว็บ
 
+**สถานะ production (2026-12-13):** deploy แล้วจาก `main` @ `18e0d61` (บันทึกใน `/opt/biotensor/DEPLOYED_LICENSE_COMMIT`; เว็บยังเป็น `DEPLOYED_COMMIT` = `57f9f0a`) · HTTPS Let's Encrypt (หมดอายุ 2027-03-13, ต่ออายุอัตโนมัติด้วย `/etc/cron.d/biotensor-certbot`, ทดสอบ `renew --dry-run` ผ่าน) · lease key `lease-20261213-003366`, public key `T5w0M2qnueEPGfedm95v2MsQnsIelQG3owuGYxil1Dg` · SMTP ยังเป็นค่าชั่วคราว → ใส่ key ด้วย `sudo sh /opt/biotensor/08-INFRASTRUCTURE/license-ops/set-smtp.sh` · สำรองก่อน deploy: `/opt/biotensor-backups/opt-biotensor-20261213T124950Z.tgz`, image `biotensor-website:backup-20261213T124950Z`, DB + keys ใน `/opt/biotensor-backups/license/` (keys ต้องเข้ารหัสแล้วเก็บนอก server ด้วย) · ยังไม่ได้สร้างบัญชีเจ้าหน้าที่ (ขั้น 6)
+
 ```
 Internet ──443──▶ gateway (nginx) ──┬── /              ──▶ website
                                     └── /api/license/  ──▶ license-server:8080 ──▶ license-db (network ภายใน)

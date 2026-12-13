@@ -9,11 +9,11 @@ from pathlib import Path
 from bt_license_client import LicenseClient, SecureStore, State, WorkflowLimitError
 
 client = LicenseClient(
-    base_url="https://license.biotensor.tech",          # ตัวอย่าง — ตั้งตาม environment
+    base_url="https://www.biotensor.tech/api/license",  # production (ตั้งจาก config ของแต่ละ environment)
     product="vision-forge",                              # หรือ "vision-runtime"
     app_version="0.1.0",
     store=SecureStore(Path(appdata) / "license.dat"),    # Windows: เข้ารหัสด้วย DPAPI อัตโนมัติ
-    pinned_keys={"lease-YYYYMMDD-xxxxxx": "<public key base64url>"},  # ฝังตอน build (public key เท่านั้น)
+    pinned_keys={"lease-20261213-003366": "T5w0M2qnueEPGfedm95v2MsQnsIelQG3owuGYxil1Dg"},  # production lease key (public เท่านั้น) — ตั้งจาก config ตอน build
 )
 
 # ครั้งแรก

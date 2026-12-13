@@ -1,0 +1,57 @@
+# License Server + its PostgreSQL on the website server (BT-03.01.50). Production override, used together with
+# the HTTPS override (the API must never run over plain HTTP):
+#   docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml \
+#                  -f 08-INFRASTRUCTURE/docker-compose.license.yml up -d
+# Settings and secrets: /opt/biotensor-secrets/license.env and license-db.env on the server only, OUTSIDE
+# /opt/biotensor (website deploys replace 08-INFRASTRUCTURE). Examples: license.env.example, license-db.env.example.
+# Runbook (backup, deploy, smoke test, rollback): 08-INFRASTRUCTURE/LICENSE_SERVER.md
+services:
+  gateway:
+    volumes:
+      - ./gateway/locations:/etc/nginx/biotensor-locations:ro
+
+  license-db:
+    image: postgres:16-alpine
+    env_file: ["${BT_SECRETS_DIR:-/opt/biotensor-secrets}/license-db.env"]   # POSTGRES_PASSWORD
+    environment:
+      POSTGRES_DB: bt_license
+      POSTGRES_USER: bt_license
+    volumes:
+      - license-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bt_license -d bt_license"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [license-internal]          # not on the gateway network, no ports
+
+  license-server:
+    build:
+      context: ..
+      dockerfile: 02-LICENSE-MANAGER/deployment/Dockerfile
+    image: biotensor-license-server:latest
+    depends_on:
+      license-db:
+        condition: service_healthy
+    env_file: ["${BT_SECRETS_DIR:-/opt/biotensor-secrets}/license.env"]      # DB URL, SMTP, URLs, proxy count
+    environment:
+      BT_LICENSE_ENV: production           # refuses to start without HTTPS URLs, SMTP and secure cookies
+    volumes:
+      - license-keys:/keys                 # private signing keys: back up encrypted (LICENSE_SERVER.md)
+    ports:
+      - "127.0.0.1:18080:8080"             # loopback only: staff dashboard over an SSH tunnel, smoke checks
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [biotensor, license-internal]
+
+volumes:
+  license-pgdata:
+  license-keys:
+
+networks:
+  license-internal:
+    internal: true

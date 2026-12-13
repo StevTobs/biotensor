@@ -29,7 +29,9 @@ curl -fsS http://127.0.0.1:8080/readyz          # {"status":"ready"}
 
 ## 2. Gateway / HTTPS
 
-Server ต้องอยู่หลัง reverse proxy ที่ทำ TLS · ตัวอย่างสำหรับ BT-10 (nginx): `deployment/gateway-snippet.nginx.conf` (ยังไม่ได้นำไปใช้ — ห้ามแก้ infra จริงใน BT-03) · ตั้ง `BT_LICENSE_TRUSTED_PROXY_COUNT=1` เพื่อให้ rate limit อ่าน IP จริงจาก `X-Forwarded-For`
+Server ต้องอยู่หลัง reverse proxy ที่ทำ TLS · ตั้ง `BT_LICENSE_TRUSTED_PROXY_COUNT=1` เพื่อให้ rate limit อ่าน IP จริงจาก `X-Forwarded-For`
+
+**Production บน server เดียวกับเว็บ (BT-03.01.50):** ใช้ `08-INFRASTRUCTURE/docker-compose.license.yml` + `gateway/locations/license-api.conf` (path `/api/license/` บนโดเมนเว็บ) — ขั้นตอน backup / deploy / smoke test / rollback อยู่ที่ [`08-INFRASTRUCTURE/LICENSE_SERVER.md`](../../08-INFRASTRUCTURE/LICENSE_SERVER.md) · `deployment/gateway-snippet.nginx.conf` เป็นแบบ subdomain แยก (ไม่ได้ใช้)
 
 ## 3. Backup / Restore
 

@@ -69,5 +69,29 @@
 - CI บน GitHub Actions (job `license-manager`) — ยังไม่เคยรันบน GitHub
 - DPAPI test รันบน Windows เท่านั้น (เครื่องนี้ผ่าน) — CI Linux ข้าม
 - Load / performance test, pentest ภายนอก
-- การเชื่อมกับเว็บไซต์จริง (BT-03.01.50 — BLOCKED)
+- การเชื่อมกับเว็บไซต์จริง — server + gateway ทดสอบในเครื่องแล้ว (§6) หน้าเว็บรอ BT-02
 - Staging จริงหลัง HTTPS / gateway (ยังไม่มี environment)
+
+## 6. BT-03.01.50–51 เชื่อมเว็บไซต์ (2026-12-13)
+
+| ชุด | ผล |
+|---|---|
+| ทั้งหมดบน SQLite (`-m "not ui"`) | **141 passed**, 2 skipped (seed-demo บน staging ต้องใช้ PostgreSQL), 0 failed |
+| Server + SDK บน PostgreSQL 16 | **140 passed**, 0 failed, 0 skipped |
+| ใหม่: `tests/server/test_website_integration.py` | 24 (22 บน SQLite + 2 PostgreSQL เท่านั้น) — ลิงก์อีเมล, token หมดอายุ / ใช้แล้ว / ผิด, cookie session + CSRF + idle / absolute expiry, Bearer มาก่อน cookie, ไม่มี release, SMTP ล่ม (register / reset, ไม่มีอะไรถูกบันทึก, retry ได้), ส่งซ้ำ, สิทธิ์หมดอายุ, seed-demo staging / ปฏิเสธบน production |
+| `test_config.py` | URL ต้องเป็น https และ cookie path ต้องขึ้นต้นด้วย `/` นอก local/test |
+| ruff · validate_contracts | ผ่าน · 0 problem |
+
+**Gateway ในเครื่อง** (`deployment/gateway-localtest/`: compose production จริง + nginx.prod.conf + CA ทดสอบ + Mailpit STARTTLS):
+
+| สคริปต์ | ผล | ครอบคลุม |
+|---|---|---|
+| `smoke.sh` | **29/29** | http→https, เว็บไม่กระทบ, healthz/readyz, HSTS ชุดเดียว, ไม่มี CORS, admin 404, docs ปิด, body 64 KB → 413, สมัคร → อีเมลจริงผ่าน STARTTLS (ตรวจใบรับรอง) ลิงก์ `/account/verify/?token=` → ยืนยัน → ยืนยันซ้ำ 0403, cookie HttpOnly/Secure/SameSite/Path, ไม่มี CSRF → 403, ดาวน์โหลด → 4404, ออกจากระบบ |
+| `failure.sh` | **21/21** | X-Forwarded-For ปลอมไม่ถูกเชื่อ, SMTP ล่ม → 503 5504 + Retry-After + ไม่มีผู้ใช้ค้าง → กลับมาแล้ว retry ได้, ส่งซ้ำไม่ซ้ำ, License Server ล่ม → gateway ตอบ JSON 503 5503 เว็บยังขึ้น และ gateway restart ได้, DB ล่ม → 503 → กลับมา, rate limit ข้ามด้วย XFF ไม่ได้, token / password ไม่อยู่ใน log |
+| backup → แก้ข้อมูล → restore | ผ่าน | ข้อมูลกลับเป็นตอนสำรอง, schema 0003, readyz |
+| gateway ไม่มีไฟล์ License | `nginx -t` ผ่าน | rollback เป็นเว็บอย่างเดียวได้ |
+
+**รอบที่ล้มระหว่างทำ (ตามจริง):** smoke รอบแรก 000 ทั้งหมด (curl Schannel ตรวจ revocation ของ CA ทดสอบ → เพิ่ม `--ssl-no-revoke`), สคริปต์อ่าน `\r` จาก Python บน Windows, รอบที่รันซ้ำใน DB เดิมโดน rate limit 10/ชม. ของรอบก่อน (ระบบทำงานถูก — รันใหม่บน DB สะอาด) · พบ HSTS ซ้ำสองชุด → แก้ใน nginx · ไม่มีรอบไหนล้มเพราะโค้ด server
+**Flaky ที่มีอยู่เดิม:** `test_licensing.py:42` เทียบเวลาเป็นวินาที ล้ม 1 ครั้งตอนข้ามวินาที (ไม่เกี่ยวกับงานนี้)
+
+**ยังไม่ได้ทดสอบ:** deploy บน server จริง / HTTPS จริง / SMTP ของผู้ให้บริการจริง · หน้าเว็บจริงของ BT-02 (ยังไม่มี) · CI บน GitHub (ดูผลใน PR) · Playwright UI (ไม่ได้ติดตั้งในเครื่องนี้)

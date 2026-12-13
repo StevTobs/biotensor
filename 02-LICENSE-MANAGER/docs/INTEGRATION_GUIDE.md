@@ -63,18 +63,11 @@ client.deactivate()
 - feature key ทั้งหมดอยู่ใน `server/src/bt_license_server/catalog/entitlements.v1.json` (`GET /v1/catalog`)
 - ตัวอย่างใช้งานจริงครบวงจร: `test-client/src/bt_license_test_client/cli.py`
 
-## 2. Website (BT-02): Registration / Customer Portal / Download Center — BT-03.01.50
+## 2. Website (BT-02): Registration / Customer Portal / Download Center — BT-03.01.50–51
 
-Server พร้อมแล้ว แต่ **ยังไม่ได้ต่อกับเว็บไซต์** (นอกขอบเขต BT-03; ห้ามแก้ `01-WEBSITE`) จุดเชื่อมที่ BT-02 ต้องเรียก:
+**คู่มือเต็มสำหรับทีมเว็บ: [WEBSITE_INTEGRATION.md](WEBSITE_INTEGRATION.md)** (ที่อยู่ API, cookie session + CSRF, flow ทุกหน้า, ตาราง error พร้อมข้อความ, rate limit, บัญชีทดสอบ staging)
 
-| หน้าเว็บ | Endpoint |
-|---|---|
-| สมัครสมาชิก | `POST /v1/accounts` → อีเมลยืนยัน → `POST /v1/accounts/verify-email` |
-| ลืมรหัสผ่าน | `POST /v1/accounts/password-reset` → `.../confirm` |
-| Customer Portal | `POST /v1/auth/token` → `GET /v1/me/licenses`, `GET /v1/me/activations`, `DELETE /v1/activations/{id}` (ย้ายเครื่อง) |
-| Download Center | `POST /v1/downloads` (ได้ URL ใช้ครั้งเดียว 10 นาที) → `GET /v1/downloads/{token}` |
-
-ข้อควรทำฝั่งเว็บ: เก็บ token ใน memory หรือ HttpOnly cookie ของ BFF (ไม่ใช้ localStorage), เรียกผ่าน backend ของเว็บ (BFF) หรือ path เดียวกันหลัง gateway — server **ยังไม่เปิด CORS** (ปิดไว้โดยตั้งใจ ถ้าต้องเรียกจากเบราว์เซอร์ตรงต้องเพิ่ม allow-list ใน BT-02 integration), ไม่แสดงราคา (Contact Sales) · ตัวอย่าง request / response อยู่ใน OpenAPI
+สรุป: API อยู่ที่ `https://www.biotensor.tech/api/license/` (same-origin, ไม่มี CORS) · เว็บเข้าสู่ระบบด้วย `POST /v1/auth/session` ที่ตั้ง HttpOnly cookie เอง (ไม่เก็บ token ใน JavaScript) · ลิงก์ในอีเมลชี้ไป `/account/verify/?token=` และ `/account/reset/?token=` · ดาวน์โหลดตอบ `BT-LIC-4404` จนกว่าจะมีตัวติดตั้งจริง · ไม่แสดงราคา (Contact Sales)
 
 ## 3. Key rotation (ฝั่งแอป)
 

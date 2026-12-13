@@ -15,6 +15,8 @@
 | D-11 (ใหม่) | Runtime Pro ขายแบบไหน | รายปี (`annual`) เหมือน Professional | ถ้ามี Lifetime ให้เพิ่มใน catalog | — |
 | D-12 (ใหม่) | เปลี่ยน Hardware แค่ไหนถึงนับเป็นเครื่องใหม่ | ต้องเหลือ hash ตรงกันอย่างน้อย 2 ใน 4 ส่วน (machine, cpu, mac, os) | ค่า `HARDWARE_MATCH_MIN` | BT-03.01.24 |
 
+> **2026-12-13 (งาน BT-03.01.50–51):** คำสั่งงานมีหัวข้อ "ข้อตัดสินใจที่ได้แล้ว" สำหรับ D-03, D-04, D-05, C-1 และ SMTP แต่ค่าที่ส่งมายังเป็นช่องว่าง (`<...>`) จึง **ไม่ได้แก้โค้ด** ทุกค่ายังเป็นข้อเสนอเดิมด้านบน รอคำตอบจริง
+
 ## B. ความขัดแย้งระหว่างคำสั่งกับเอกสารที่อนุมัติแล้ว (Conflict Report)
 
 | # | ขัดแย้ง | สิ่งที่ทำ | ต้องการให้ตัดสิน |
@@ -25,7 +27,19 @@
 | C-4 | AUTH_ARCHITECTURE เสนอ Desktop login แบบ Browser PKCE และ JWT | ทำ `/v1/auth/token` (email + password) และ token แบบ opaque เก็บ hash ในฐานข้อมูล (เพิกถอนได้ทันที) PKCE เลื่อนไปทำพร้อม BT-04 | อนุมัติการเลื่อน PKCE |
 | C-5 | Tech Stack อนุมัติ Caddy แต่ `08-INFRASTRUCTURE` (BT-10) ใช้ nginx | ไม่แก้ BT-10; ให้ snippet `deployment/gateway-snippet.nginx.conf` ไว้ใช้ตอนรวม | เลือก Caddy หรือ nginx สำหรับ BT-10 |
 
-## C. เรื่องปฏิบัติการ
+## C. เชื่อมเว็บไซต์ (BT-03.01.50–51) — ค่าที่ใช้ไปก่อน
+
+| # | เรื่อง | ค่าที่ระบบใช้ตอนนี้ (ข้อเสนอ) | ผลถ้าเปลี่ยน |
+|---|---|---|---|
+| W-1 | อายุ session ของเว็บ (cookie `bt_session`) | 7 วัน, หมดถ้าไม่ใช้ 24 ชม. | `WEB_SESSION_TTL` / `WEB_SESSION_IDLE` ใน `policy.py` |
+| W-2 | token ในลิงก์อีเมลอยู่ใน query (`?token=`) ตามคำสั่ง | gateway ปิด log ของ `/account/` แล้ว; หน้าเว็บต้องตั้ง `no-referrer` และลบ token จาก URL (`WEBSITE_INTEGRATION.md` §3) | ถ้าใช้ `#token=` (fragment) token จะไม่ถูกส่งถึง server / log เลย — แก้ `web_link()` 1 บรรทัด + หน้าเว็บอ่าน `location.hash` |
+| W-3 | ผู้ให้บริการ SMTP | ยังไม่มี — production ไม่ยอมเริ่ม | ต้องรองรับ port 587 STARTTLS (ตรวจใบรับรอง) |
+| W-4 | Deploy production | **ไม่ได้ทำ** — HTTPS ยังไม่เปิด, ไม่มี SMTP, ช่องอนุมัติในคำสั่งยังว่าง | ขั้นตอนพร้อมใน `08-INFRASTRUCTURE/LICENSE_SERVER.md` |
+| W-5 | ดาวน์โหลดได้เมื่อ | ยืนยันอีเมลแล้ว (ตาม Checklist "ลงทะเบียน Email ก่อน Download") ไม่ต้องมี License | ถ้าต้องมี License ที่ active ก่อน ต้องเพิ่มเงื่อนไขใน `downloads.create_link` |
+| W-6 | ช่วง SMTP ล่ม: สมัครด้วยอีเมลที่ยืนยันแล้วได้ 202 (ไม่ต้องส่งเมล) ส่วนอีเมลใหม่ได้ 503 | ยอมรับไว้ก่อน (เปิดเผยการมีบัญชีได้เฉพาะตอน SMTP ล่ม) | ถ้าไม่ยอมรับ: ส่งอีเมลแจ้ง "มีบัญชีแล้ว" ทุกครั้ง (ต้องมีข้อความอีเมลที่อนุมัติ) |
+| C-5 (อัปเดต) | Caddy หรือ nginx | ใช้ nginx ตาม gateway ที่ deploy อยู่ (BT-02.01.22) | — |
+
+## D. เรื่องปฏิบัติการ
 
 | # | เรื่อง | สถานะ |
 |---|---|---|
@@ -33,3 +47,5 @@
 | O-2 | Staging environment ยังไม่มี (ไม่มี server / domain) | Deploy ทดสอบใน Docker บนเครื่องนี้แล้ว ต้องการ host ก่อน Deploy จริง (มีค่าใช้จ่าย = ต้องอนุมัติ) |
 | O-3 | Private signing key ใน Production ควรอยู่ใน secret store / HSM | ตอนนี้เก็บเป็นไฟล์ 0600 ใน volume `/keys` ต้องเลือกบริการใน BT-10 |
 | O-4 | อีเมลจริง (SMTP) | ยังไม่มีผู้ให้บริการ; staging/production ปฏิเสธการเริ่มระบบถ้าไม่ตั้ง SMTP |
+| O-5 | การ deploy เว็บตาม `08-INFRASTRUCTURE/README.md` ใช้ `rm -rf 08-INFRASTRUCTURE` และ compose ไฟล์เดียว | หลังรวม branch ต้องใช้ compose 3 ไฟล์และส่ง `02-LICENSE-MANAGER` + `07-SHARED` ด้วย ไม่เช่นนั้น API หาย (`LICENSE_SERVER.md` "ข้อควรระวัง"); ค่าลับย้ายไป `/opt/biotensor-secrets/` แล้ว |
+| O-6 | `nginx.prod.conf` และ `docker-compose.prod.yml` มีทั้งใน branch นี้และ `bt-02.01-website-completion` | branch นี้เพิ่มแค่บรรทัด `include` — ถ้า merge BT-02 ก่อนจะ conflict 1 บรรทัด ให้เก็บบรรทัด include ไว้ |

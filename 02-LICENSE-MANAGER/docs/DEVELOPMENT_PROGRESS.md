@@ -4,7 +4,7 @@
 
 สถานะที่ใช้: NOT STARTED · IN PROGRESS · BLOCKED · IMPLEMENTED · TEST PASSED · TEST FAILED · READY FOR REVIEW · APPROVED (เจ้าของโครงการเท่านั้น)
 
-**ก่อนเริ่ม:** 8/51 ติ๊กแล้วใน Checklist (BT-03.01.15–22 นโยบายที่อนุมัติแล้ว; ยังไม่มีโค้ด) · **ตอนนี้:** 49/51 READY FOR REVIEW, 1 BLOCKED, 1 IMPLEMENTED (server side)
+**ก่อนเริ่ม:** 8/51 ติ๊กแล้วใน Checklist (BT-03.01.15–22 นโยบายที่อนุมัติแล้ว; ยังไม่มีโค้ด) · **ตอนนี้:** 51/51 READY FOR REVIEW ฝั่ง server (.50 deploy production ยัง BLOCKED)
 
 | Step | งาน | สถานะ | หลักฐาน / หมายเหตุ |
 |---|---|---|---|
@@ -47,8 +47,8 @@
 | **Integration gate** | | | |
 | BT-03.01.48 | License Test Client | READY FOR REVIEW | e2e ผ่าน process จริง |
 | BT-03.01.49 | ทดสอบ signed offline lease และ clock rollback | READY FOR REVIEW | scenario 5, 6, 10–13 |
-| BT-03.01.50 | เชื่อม Website Registration / Portal / Download Center | **BLOCKED** | server + API พร้อม แต่ห้ามแก้ BT-02 ในงานนี้ → `INTEGRATION_GUIDE.md` §2 |
-| BT-03.01.51 | เปิด Download หลังตรวจสิทธิ์ | IMPLEMENTED (server) | token ใช้ครั้งเดียว 10 นาที; หน้าเว็บรอ .50 |
+| BT-03.01.50 | เชื่อม Website Registration / Portal / Download Center | READY FOR REVIEW (server + infra) · deploy **BLOCKED** | cookie session + CSRF, ลิงก์อีเมลไปหน้าเว็บ, SMTP ล่ม = 5504, `/api/license/` บน gateway (`08-INFRASTRUCTURE/LICENSE_SERVER.md`), ทดสอบ gateway ในเครื่อง 29 + 21 ข้อ · deploy รอ HTTPS, SMTP, อนุมัติ · หน้าเว็บ = BT-02 (`WEBSITE_INTEGRATION.md`) |
+| BT-03.01.51 | เปิด Download หลังตรวจสิทธิ์ | READY FOR REVIEW (server) | `/v1/releases` (ว่าง) · ไม่มีตัวติดตั้ง → 404 `BT-LIC-4404` ไม่มีลิงก์ปลอม |
 
 ¹ ข้อความ commit `19236fc` ระบุ "BT-03.01.34" แต่เนื้อหาคือ container + backup (= .35) และ `ea711c2` ระบุ ".35-36" (เนื้อหา = .36) — เลขใน commit คลาดหนึ่งข้อ ไม่ได้แก้ history ตามกฎ; ตารางนี้คือการจับคู่ที่ถูกต้อง
 

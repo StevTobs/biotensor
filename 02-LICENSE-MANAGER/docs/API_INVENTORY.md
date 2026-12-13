@@ -25,14 +25,17 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | POST | `/v1/auth/token` | – | 20/นาที/IP + 5/15 นาที/บัญชี | – | email + password → access (15 นาที) + refresh (30 วัน); ผิดซ้ำล็อก 15 นาที |
 | POST | `/v1/auth/refresh` | – | 20/นาที/IP | – | หมุน refresh token; ใช้ token เก่าซ้ำ = เพิกถอนทั้งสาย |
 | POST | `/v1/auth/logout` | Bearer | – | – | |
-| GET | `/v1/me` · `/v1/me/licenses` · `/v1/me/activations` | Bearer | – | – | เห็นเฉพาะขององค์กรตัวเอง |
+| POST | `/v1/auth/session` | – | เหมือน `/v1/auth/token` | – | เว็บเข้าสู่ระบบ: ตั้ง cookie `bt_session` (HttpOnly, Secure, SameSite=Strict, 7 วัน, idle 24 ชม.) + ตอบ `csrf_token` (BT-03.01.50) |
+| GET · DELETE | `/v1/auth/session` | Cookie (DELETE + CSRF) | – | – | ดูผู้ใช้ + csrf_token หลังโหลดหน้าใหม่ / ออกจากระบบ |
+| GET | `/v1/me` · `/v1/me/licenses` · `/v1/me/activations` | Bearer หรือ Cookie | – | – | เห็นเฉพาะขององค์กรตัวเอง · ทุก endpoint ที่ใช้ Bearer รับ Cookie ได้ (POST/PATCH/DELETE ต้องมี `X-CSRF-Token`) |
 | POST | `/v1/trials` | Bearer | – | (ฐานข้อมูล) | 1 ครั้งต่อองค์กร (unique index); ซ้ำ → 409 BT-LIC-4403 |
 | POST | `/v1/activations` | Bearer + device proof | 10/ชม./License | ✓ (บังคับ) | ตอบ signed lease; seat เต็ม → 409 BT-LIC-4409 |
 | POST | `/v1/activations/{id}/lease` | Device | 30/ชม./activation | (nonce) | Refresh lease รายเดือน |
 | DELETE | `/v1/activations/{id}` | Device หรือ Bearer | – | (nonce เมื่อเป็น Device) | ย้ายเครื่อง (จำกัดครั้ง/ปี, D-05) |
 | GET | `/v1/keys` | – | – | – | public keys + endorsement (สำหรับ rotation) |
 | GET | `/v1/catalog` | – | – | – | Product / Edition / Feature ที่ใช้งาน |
-| POST | `/v1/downloads` | Bearer | 20/ชม./บัญชี | – | ต้องมีสิทธิ์ที่ใช้ได้ → token 10 นาที |
+| GET | `/v1/releases` | – | – | – | ตัวติดตั้งที่เผยแพร่แล้ว (ตอนนี้ว่าง) จาก `catalog/releases.v1.json` (BT-03.01.51) |
+| POST | `/v1/downloads` | Bearer หรือ Cookie | 20/ชม./บัญชี | – | ต้องยืนยันอีเมล + รุ่นต้องอยู่ใน `/v1/releases` (ไม่มี → 404 BT-LIC-4404) → token 10 นาที |
 | GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
 | POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
 | GET | `/v1/admin/me` · `/stats` · `/customers` · `/products` | Admin (ทุก role) | – | – | |
@@ -45,7 +48,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 
 ## Error code
 
-27 รหัส ดูรายการเต็มที่ `error-codes.json` ตัวที่ client ต้องจัดการบ่อย:
+31 รหัส ดูรายการเต็มที่ `error-codes.json` ตัวที่ client ต้องจัดการบ่อย (ฝั่งเว็บดู [WEBSITE_INTEGRATION.md §4](WEBSITE_INTEGRATION.md)):
 
 | HTTP | Code | ความหมาย | Client ควรทำ |
 |---|---|---|---|
@@ -58,3 +61,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | 410 | BT-LIC-4412 | activation ถูกยกเลิกแล้ว | ต้อง Activate ใหม่ |
 | 429 | BT-LIC-0429 | เกิน rate limit | รอตาม `Retry-After` |
 | 503 | BT-LIC-5503 / 5510 | ฐานข้อมูลไม่พร้อม / ไม่มี signing key | ใช้ lease เดิมต่อ (grace) |
+| 400 | BT-LIC-0402 / 0403 | ลิงก์ยืนยัน / รีเซ็ต หมดอายุ / ถูกใช้แล้ว | ขอลิงก์ใหม่ / แจ้งว่ายืนยันแล้ว |
+| 403 | BT-LIC-1405 | ใช้ cookie แต่ไม่มี `X-CSRF-Token` ที่ถูกต้อง | `GET /v1/auth/session` แล้วลองใหม่ |
+| 404 | BT-LIC-4404 | ยังไม่มีตัวติดตั้งรุ่นนั้น | แสดง "ยังไม่เปิดให้ดาวน์โหลด" |
+| 503 | BT-LIC-5504 | ส่งอีเมลไม่ได้ (ไม่มีอะไรถูกบันทึก) | ลองใหม่ภายหลัง (`Retry-After: 60`) |

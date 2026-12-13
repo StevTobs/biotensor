@@ -24,7 +24,7 @@ check "openapi docs off in production" "$(code $A/docs)" "404"
 check "64k body limit at gateway" "$(head -c 70000 /dev/zero | tr '\0' 'a' | $C -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data-binary @- $A/v1/accounts)" "413"
 
 E="smoke-$(date +%s)@example.com"; P="sample-pass-$RANDOM-ok"
-REG="{\"email\":\"$E\",\"password\":\"$P\",\"name\":\"Sample Smoke\",\"accept_terms_version\":\"sample\"}"
+REG="{\"email\":\"$E\",\"password\":\"$P\",\"name\":\"Sample Smoke\",\"organization\":\"Sample Org\",\"phone\":\"0812345678\",\"accept_terms_version\":\"sample\"}"
 check "register via gateway" "$(code -H 'Content-Type: application/json' -d "$REG" $A/v1/accounts)" "202"
 sleep 1; LINK=$(mail_link | tr -d "\r")
 check "verify link points to website page" "$(echo "$LINK" | grep -cE '^https://www\.biotensor\.tech/account/verify/\?token=[A-Za-z0-9_-]{40,}$')" "1"

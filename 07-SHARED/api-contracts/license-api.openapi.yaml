@@ -20,7 +20,8 @@ info:
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
     CHANGELOG 0.4.0: RegisterRequest gains phone (E.164 after normalisation; required once the server enables
-    it) and line_id (optional). GET /me and GET /auth/session return phone, line_id (null for older accounts) and
+    it) and line_id (optional, may start with @); organization becomes required (the website already requires it).
+    GET /me adds organization (name). GET /me and GET /auth/session return phone, line_id (null for older accounts) and
     /me also marketing_opt_in. New PATCH /me for the person's own name / phone / LINE ID / newsletter choice.
     Additive: existing clients keep working.
     CHANGELOG 0.3.2: /auth/session error responses (POST 401/403, GET 401, DELETE 403) now reference the
@@ -754,12 +755,12 @@ components:
       type: object
       additionalProperties: false
       description: Allow-list. Any other field (status, role, email_verified, license, entitlements, device_limit …) is rejected with 400.
-      required: [email, password, name, accept_terms_version]
+      required: [email, password, name, organization, accept_terms_version]
       properties:
         email: { type: string, format: email, maxLength: 254, description: Trimmed and lower-cased by the server before the uniqueness check }
         password: { type: string, minLength: 10, maxLength: 256, writeOnly: true, description: Characters, not bytes. Never truncated; never returned or logged. }
         name: { type: string, minLength: 1, maxLength: 120 }
-        organization: { type: string, maxLength: 200, description: Name of the user's own organisation; defaults to name }
+        organization: { type: string, minLength: 1, maxLength: 200, pattern: '\S', description: "Workplace / organisation name (required from 0.4.0; not only spaces)" }
         accept_terms_version: { type: string, minLength: 1, maxLength: 40, description: EULA / Privacy Policy version accepted }
         marketing_opt_in: { type: boolean, default: false }
         phone:
@@ -775,9 +776,9 @@ components:
         line_id:
           type: string
           minLength: 1
-          maxLength: 50
-          pattern: '^[A-Za-z0-9._-]{1,50}$'
-          description: 'Optional LINE ID. Stored lower-case. Errors: detail starts with line_id.'
+          maxLength: 51
+          pattern: '^@?[A-Za-z0-9._-]{1,50}$'
+          description: 'Optional LINE ID, may start with @ (official accounts). Stored lower-case. Errors: detail starts with line_id.'
     UpdateMeRequest:
       type: object
       additionalProperties: false
@@ -785,7 +786,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
         phone: { type: string, minLength: 9, maxLength: 20, pattern: '^[0-9+\-\s]{9,20}$', description: Same rules as RegisterRequest.phone }
-        line_id: { type: [string, 'null'], minLength: 1, maxLength: 50, pattern: '^[A-Za-z0-9._-]{1,50}$', description: null removes it }
+        line_id: { type: [string, 'null'], minLength: 1, maxLength: 51, pattern: '^@?[A-Za-z0-9._-]{1,50}$', description: null removes it }
         marketing_opt_in: { type: boolean }
     Me:
       type: object
@@ -798,6 +799,7 @@ components:
         phone: { type: [string, 'null'], description: E.164; null for accounts created before 0.4.0 }
         line_id: { type: [string, 'null'] }
         marketing_opt_in: { type: boolean }
+        organization: { type: [string, 'null'], description: Name of the organisation the person registered with (the one they own) }
         organizations: { type: array, items: { type: string, format: uuid } }
     TokenRequest:
       type: object

@@ -59,7 +59,7 @@ def test_bad_phone_is_400_naming_the_field(api, raw, why):
     assert r.json()["code"] == "BT-LIC-0400" and r.json()["detail"].startswith("phone"), r.json()
 
 
-@pytest.mark.parametrize("raw", ["", "a" * 51, "bad id", "ไทย", "x@y"])
+@pytest.mark.parametrize("raw", ["", "a" * 51, "@" + "a" * 51, "bad id", "ไทย", "x@y", "@@abc", "@"])
 def test_bad_line_id_is_400_naming_the_field(api, raw):
     _, r = _register(api, phone="0812345678", line_id=raw)
     assert r.status_code == 400 and r.json()["detail"].startswith("line_id"), r.json()
@@ -159,3 +159,48 @@ def test_export_and_anonymise_cover_contact(api):
     with api.ctx.db.session() as s:
         u = s.execute(select(User).where(User.status == "deleted")).scalar_one()
         assert u.phone is None and u.line_id is None
+
+
+def test_line_id_may_start_with_at(api):
+    _, auth = _verified_login(api, phone="0812345678", line_id="@BioTensor")
+    assert api.c.get("/v1/me", headers=auth).json()["line_id"] == "@biotensor"
+
+
+@pytest.mark.parametrize("org", [None, "", "   ", "x" * 201])
+def test_organization_required(api, org):
+    body = _body(phone="0812345678")
+    if org is None:
+        body.pop("organization")
+    else:
+        body["organization"] = org
+    r = api.c.post("/v1/accounts", json=body)
+    assert r.status_code == 400 and r.json()["detail"].startswith("organization"), r.json()
+
+
+def test_me_returns_organization_name(api):
+    _, auth = _verified_login(api, phone="0812345678")
+    assert api.c.get("/v1/me", headers=auth).json()["organization"] == "Sample Org"
+
+
+@pytest.mark.parametrize("q", ["0812345678", "081-234-5678", "+66812345678", "5678"])
+def test_admin_search_by_phone(api, q):
+    email, _ = _verified_login(api, phone="0812345678")
+    _verified_login(api, phone="0899999999")
+    csrf = api.admin_login("bt_support")
+    items = api.c.get("/v1/admin/customers", params={"q": q}, headers=csrf).json()["items"]
+    assert [m["email"] for i in items for m in i["members"]] == [email]
+
+
+def test_phone_and_line_id_never_logged(api, caplog):
+    caplog.set_level("DEBUG")
+    _, auth = _verified_login(api, phone="0812345678", line_id="secret_line")
+    api.c.patch("/v1/me", headers=auth, json={"phone": "0899999999"})
+    api.c.post("/v1/accounts", json=_body(phone="bad-phone-1234"))
+    text = caplog.text + " ".join(str(r.__dict__) for r in caplog.records)
+    for value in ("812345678", "899999999", "secret_line", "bad-phone"):
+        assert value not in text
+
+
+def test_mask_phone():
+    from bt_license_server.contact import mask_phone
+    assert mask_phone("+66812345678") == "+66****5678" and mask_phone(None) is None

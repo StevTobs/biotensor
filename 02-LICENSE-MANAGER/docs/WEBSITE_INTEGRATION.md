@@ -61,7 +61,7 @@ async function api(path, { method = "GET", body } = {}) {
 
 | หน้า | Flow |
 |---|---|
-| สมัคร | `POST /v1/accounts` `{email, password, name, accept_terms_version, phone, line_id?, organization?, marketing_opt_in?}` (กติกา phone / LINE ID ดู §เบอร์โทรและ LINE ID) → **202 เสมอ** แม้อีเมลซ้ำ → แสดง "ถ้าใช้อีเมลนี้ได้ เราส่งลิงก์ยืนยันไปแล้ว" (ห้ามบอกว่าอีเมลมีแล้วหรือไม่) |
+| สมัคร | `POST /v1/accounts` `{email, password, name, organization, accept_terms_version, phone, line_id?, marketing_opt_in?}` (กติกา phone / LINE ID ดู §เบอร์โทรและ LINE ID) → **202 เสมอ** แม้อีเมลซ้ำ → แสดง "ถ้าใช้อีเมลนี้ได้ เราส่งลิงก์ยืนยันไปแล้ว" (ห้ามบอกว่าอีเมลมีแล้วหรือไม่) |
 | `/account/verify/?token=…` | อ่าน `token` จาก URL → `POST /v1/accounts/verify-email {token}` → 204 = สำเร็จ |
 | ลืมรหัสผ่าน | `POST /v1/accounts/password-reset {email}` → 202 เสมอ |
 | `/account/reset/?token=…` | ฟอร์มรหัสใหม่ → `POST /v1/accounts/password-reset/confirm {token, new_password}` → 204 (session เดิมทุกที่หลุด ให้เข้าสู่ระบบใหม่) |
@@ -143,10 +143,12 @@ staging ต้องมี SMTP จริงหรือ SMTP ทดสอบ (�
 | ช่อง | กติกา | server เก็บเป็น |
 |---|---|---|
 | `phone` | อักขระ `0-9 + - ช่องว่าง` ยาว 9–20 (regex `^[0-9+\-\s]{9,20}$`) แล้วตัดช่องว่าง / `-` ออก: เบอร์ไทยขึ้นต้น `0` ตามด้วย 8–9 หลัก หรือเบอร์ต่างประเทศขึ้นต้น `+` ตามด้วย 8–15 หลัก (หลักแรกไม่ใช่ 0) `+` อยู่ได้เฉพาะตัวแรก | E.164 เช่น `081-234-5678` → `+66812345678`, `02 123 4567` → `+6621234567` |
-| `line_id` | ไม่บังคับ 1–50 ตัว `^[A-Za-z0-9._-]{1,50}$` | ตัวพิมพ์เล็ก |
+| `line_id` | ไม่บังคับ 1–50 ตัว `^@?[A-Za-z0-9._-]{1,50}$` (นำหน้าด้วย `@` ได้ สำหรับบัญชีทางการ) | ตัวพิมพ์เล็ก |
+| `organization` | **บังคับ** 1–200 ตัว ต้องมีอักขระที่ไม่ใช่ช่องว่าง | ตามที่กรอก (`GET /v1/me` คืนใน `organization`) |
 
 - error: 400 `BT-LIC-0400` และ `detail` ขึ้นต้นด้วยชื่อช่อง (`phone: …`, `line_id: …`) เหมือนช่องอื่น
 - **ลำดับ deploy:** server 0.4.0 รับ phone แบบ**ไม่บังคับ**ก่อน (เว็บเดิมที่ยังไม่ส่ง phone สมัครได้ต่อ) → เว็บเพิ่มช่องและบังคับกรอก → เจ้าของตั้ง `BT_LICENSE_REGISTER_REQUIRE_PHONE=true` ใน license.env แล้ว restart license-server จากนั้น server จึงปฏิเสธการสมัครที่ไม่มี phone
 - บัญชีเก่าไม่มีเบอร์ (`phone: null`) ยังเข้าสู่ระบบและเปิดหน้าบัญชีได้ หน้าบัญชีควรชวนให้เพิ่มเบอร์ผ่าน `PATCH /v1/me`
 - สมัครด้วยอีเมลซ้ำยังได้ 202 และ**ไม่**แก้เบอร์ / LINE ID ของบัญชีเดิม
-- `organization` server ยังไม่บังคับ (เว็บบังคับแล้ว) — ถ้าต้องการให้ server บังคับด้วย ทำในรอบเดียวกับ phone ได้
+- `organization` server บังคับตั้งแต่ 0.4.0 (เว็บบังคับอยู่แล้ว จึง deploy ได้ทันที)
+- เจ้าหน้าที่ค้นลูกค้าด้วยเบอร์ได้ใน Admin Dashboard · server ไม่บันทึกเบอร์ / LINE ID ลง log (audit เก็บแค่ชื่อช่องที่แก้)

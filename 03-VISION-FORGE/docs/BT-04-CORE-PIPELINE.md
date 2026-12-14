@@ -8,15 +8,20 @@
 
 ทำเฉพาะงาน **Image Classification** ครบทั้งเส้นทาง Detection และ Segmentation ยังไม่ทำ หน้าจอแจ้งว่ากำลังพัฒนา
 
-| Step Code (Checklist V5) | สิ่งที่ทำ | ยังไม่ทำ |
-|---|---|---|
-| BT-04.03.01 นำเข้ารูป | เลือกไฟล์หรือทั้งโฟลเดอร์ (รวมโฟลเดอร์ย่อย) ผ่านหน้าต่างของระบบ · ตัดรูปซ้ำด้วย sha256 · ข้ามไฟล์เสีย / ใหญ่เกิน 200 MB / เกิน 100 ล้านพิกเซล · ทำงานเบื้องหลังพร้อมแถบความคืบหน้า | นำเข้าวิดีโอ, กล้อง |
-| BT-04.03.02 Class Management | เพิ่ม / เปลี่ยนชื่อ / ลบ Class (ลบ = ลบ Label ของ Class นั้นด้วย) | สี Class แบบกำหนดเอง |
-| BT-04.03.10 Classification Label | ติด Label ทีละหลายรูป: เลือก (คลิก, Shift, Ctrl+A) แล้วกดเลข 1–9 · 0 = ล้าง · หน้า Annotation ติดทีละรูป | Box / Polygon (Detection / Segmentation) |
-| BT-04.03.16 Dataset Split | แบ่ง Train 70 / Validation 15 / Test 15 แบบ stratified ต่อ Class ด้วย seed คงที่ (ทำซ้ำได้) · ทุก Class ที่มี ≥ 3 รูปได้ทั้ง Val และ Test | ปรับสัดส่วนเอง |
-| BT-04.04 / BT-04.05 Training (Classification) | MobileNetV3 Large (ค่าเริ่มต้น) และ ResNet-18 · ใช้น้ำหนักตั้งต้น ImageNet · GPU อัตโนมัติ · Early stopping · หยุดกลางทางได้ · หน่วยความจำ GPU ไม่พอจะลด batch เองสูงสุด 3 ครั้ง · กราฟ Loss / Accuracy ทุก Epoch | Detection / Segmentation, Resume |
-| BT-04.06 Evaluation | Accuracy, Precision / Recall / F1 เฉลี่ยและราย Class, Confusion Matrix บนชุด Test ที่ไม่ได้ใช้ Train · เตือนเมื่อชุด Test เล็ก | วิเคราะห์รูปที่ทายผิด |
-| BT-05.01.01 Native Export (เดิม) | Export โมเดลที่ Train แล้วเป็น `model.safetensors` + `native.json` พร้อมตรวจผลก่อน / หลัง Export · ทดสอบโมเดลกับรูปใหม่ (Top 3) · เปิดโฟลเดอร์ | ONNX / TensorRT, ส่งเข้า Vision Runtime |
+| Step Code (Checklist V5) | สิ่งที่ทำ |
+|---|---|
+| BT-04.03.01 Import Image · BT-04.03.02 Import Folder | เลือกไฟล์หรือทั้งโฟลเดอร์ (รวมโฟลเดอร์ย่อย) ผ่านหน้าต่างของระบบ · ทำงานเบื้องหลังพร้อมแถบความคืบหน้า |
+| BT-04.03.09 Class Management | เพิ่ม / เปลี่ยนชื่อ / ลบ Class (ลบ = ลบ Label ของ Class นั้นด้วย) |
+| BT-04.03.10 Dataset Statistics | จำนวนรูปทั้งหมด / ติดป้ายแล้ว / ยังไม่ติดป้าย / ราย Class |
+| BT-04.03.11 Duplicate Detection | ตัดรูปซ้ำแบบไฟล์เหมือนกันทุกไบต์ (sha256) ยังไม่ตรวจรูปที่คล้ายกัน |
+| BT-04.03.12 Corrupted Image Detection | ข้ามไฟล์เสีย / ใหญ่เกิน 200 MB / เกิน 100 ล้านพิกเซล และนับแจ้งผู้ใช้ |
+| BT-04.03.15 Train / Validation / Test Split | 70 / 15 / 15 แบบ stratified ต่อ Class ด้วย seed คงที่ · ทุก Class ที่มี ≥ 3 รูปได้ทั้ง Val และ Test |
+| BT-04.04.01 Image Classification · BT-04.04.08 Keyboard Shortcuts | ติด Label หลายรูปพร้อมกัน: คลิก, Shift, Ctrl+A แล้วกด 1–9 · 0 = ล้าง · Delete = นำออก · หน้า Annotation ติดทีละรูป |
+| BT-04.05.01, .04–.12, .15–.17, .19, .22, .24–.28 | Train Classification: Beginner / Advanced (ตามสิทธิ์), เลือกโมเดล MobileNetV3 Large / ResNet-18, น้ำหนักตั้งต้น ImageNet + Transfer Learning, Epochs, Batch, LR, ขนาดภาพ, Early stopping, ตั้งค่าอัตโนมัติตาม GPU, เริ่ม / หยุด, เก็บโมเดลที่ดีที่สุด, หน่วยความจำ GPU ไม่พอลด batch เอง, ความคืบหน้าและกราฟ Loss / Accuracy ทุก Epoch |
+| BT-04.06.01 Confusion Matrix · BT-04.06.04 Per-class Performance · BT-04.06.10 Test Image | วัดบนชุด Test ที่ไม่ได้ใช้ Train · ทดสอบโมเดลที่ Export แล้วกับรูปใหม่ (Top 3) |
+| BT-05.01.01 Native Export (มีอยู่เดิม) | Export เป็น `model.safetensors` + `native.json` พร้อมตรวจผลก่อน / หลัง Export · เปิดโฟลเดอร์ |
+
+**ยังไม่ทำ:** Detection / Segmentation (Train, Box, Polygon), วิดีโอ, นำเข้า Annotation เดิม, Dataset Versioning ให้ผู้ใช้เลือก, Augmentation แบบตั้งค่าเอง, Pause / Resume, Precision / Recall / F1 ระหว่าง Train (มีเฉพาะหลัง Train), PR curve, ONNX / TensorRT
 
 ## โครงสร้าง
 

@@ -68,6 +68,36 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     r['active'] === undefined ? {} : typeof r['active'] === 'boolean' ? { active: r['active'] } : null,
   ),
   'ai.status': none,
+  'hardware.info': only(['refresh'], (r) =>
+    r['refresh'] === undefined ? {} : typeof r['refresh'] === 'boolean' ? { refresh: r['refresh'] } : null,
+  ),
+  'hardware.benchmark': only(['device', 'architecture', 'image_size', 'batch_size'], (r) => {
+    const out: Clean = {};
+    const d = r['device'];
+    if (d !== undefined) {
+      if (d !== 'auto' && d !== 'cuda' && d !== 'cpu') return null;
+      out['device'] = d;
+    }
+    const a = r['architecture'];
+    if (a !== undefined) {
+      if (a !== 'mobilenet_v3_large' && a !== 'resnet18') return null;
+      out['architecture'] = a;
+    }
+    if (r['image_size'] !== undefined) {
+      if (!isInt(r['image_size'], 64, 640)) return null;
+      out['image_size'] = r['image_size'];
+    }
+    if (r['batch_size'] !== undefined) {
+      if (!isInt(r['batch_size'], 1, 512)) return null;
+      out['batch_size'] = r['batch_size'];
+    }
+    return out;
+  }),
+  'hardware.estimate': only(['images', 'epochs'], (r) =>
+    isInt(r['images'], 0, 10_000_000) && isInt(r['epochs'], 0, 300)
+      ? { images: r['images'], epochs: r['epochs'] }
+      : null,
+  ),
   'ai.install': only(['variant'], (r) =>
     r['variant'] === undefined
       ? {}

@@ -32,6 +32,7 @@ const IPC = {
   logsRecent: 'forge:logs:recent',
   logsOpenFolder: 'forge:logs:open-folder',
   logsExport: 'forge:logs:export',
+  hardwareSaveReport: 'forge:hardware:save-report',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
@@ -75,6 +76,8 @@ const bridge: ForgeBridge = {
     recentLogs: () => ipcRenderer.invoke(IPC.logsRecent) as Promise<string[]>,
     openLogsFolder: () => ipcRenderer.invoke(IPC.logsOpenFolder) as Promise<boolean>,
     exportLogs: () => ipcRenderer.invoke(IPC.logsExport) as Promise<boolean>,
+    saveHardwareReport: (text: string) =>
+      ipcRenderer.invoke(IPC.hardwareSaveReport, text) as Promise<boolean>,
   }),
   shell: Object.freeze({
     openExternal: (url: string) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<boolean>,

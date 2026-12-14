@@ -1,6 +1,8 @@
 import { vi } from 'vitest';
 import type {
   AppInfo,
+  BenchmarkResult,
+  HardwareInfo,
   CreateProjectRequest,
   ForgeBridge,
   ForgeResult,
@@ -174,6 +176,57 @@ export function projectBridge() {
   } satisfies ProjectBridge;
 }
 
+const GIB = 1024 ** 3;
+export const SAMPLE_BENCHMARK: BenchmarkResult = {
+  device: 'cuda',
+  gpu: 'Sample GPU',
+  architecture: 'resnet18',
+  image_size: 320,
+  batch_requested: 32,
+  batch_ok: 16,
+  train_images_per_second: 200,
+  inference_fps: 120,
+  inference_fps_by_size: { '224': 150, '320': 120, '640': 60 },
+  peak_vram_bytes: 2 * GIB,
+  synthetic: true,
+};
+
+/** Sample hardware (ตัวอย่าง): a laptop with an 8 GB NVIDIA GPU. */
+export function sampleHardware(overrides: Partial<HardwareInfo> = {}): HardwareInfo {
+  return {
+    cpu: { name: 'Sample CPU 10-core', logical_cores: 10 },
+    ram: { total_bytes: 16 * GIB, available_bytes: 8 * GIB },
+    disk: { path: 'C:\\Projects', total_bytes: 500 * GIB, free_bytes: 100 * GIB },
+    gpus: [
+      {
+        vendor: 'NVIDIA',
+        name: 'Sample GPU',
+        vram_bytes: 8 * GIB,
+        vram_free_bytes: 7 * GIB,
+        driver: '591.44',
+        compute_capability: 12,
+        driver_cuda: '13.1',
+      },
+    ],
+    video: [{ name: 'Sample GPU', driver: '32.0' }],
+    accelerators: [],
+    os: 'Windows 11',
+    engine: { available: true, device: 'cuda', torch: '2.14.0+cu130', cuda: '13.0' },
+    cuda: { state: 'ok', torch_cuda: '13.0', driver_cuda: '13.1' },
+    recommended: {
+      device: 'cuda',
+      cpu_fallback: false,
+      fallback_reason: null,
+      batch_size: 32,
+      image_size: 320,
+      architecture: 'resnet18',
+      warnings: [],
+    },
+    benchmark: null,
+    ...overrides,
+  };
+}
+
 /** In-memory stand-in for the engine host's dataset / training methods (sample data only). */
 export interface FakeWork {
   classes: ProjectClass[];
@@ -184,6 +237,7 @@ export interface FakeWork {
   calls: { method: WorkMethod; params: unknown }[];
   undoLabel?: string;
   ai?: AiStatus;
+  hardware?: HardwareInfo;
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -257,6 +311,37 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       }
       case 'job.cancel':
         return { cancelled: true };
+      case 'hardware.info':
+        return state.hardware ?? sampleHardware();
+      case 'hardware.benchmark': {
+        const id = '7a3c2f4e-0000-4000-8000-0000000000d1';
+        state.jobs.set(id, {
+          id,
+          kind: 'benchmark',
+          status: 'completed',
+          progress: 1,
+          detail: {},
+          result: SAMPLE_BENCHMARK,
+          error: null,
+        });
+        state.hardware = { ...(state.hardware ?? sampleHardware()), benchmark: SAMPLE_BENCHMARK };
+        return { job_id: id };
+      }
+      case 'hardware.estimate': {
+        const images = Number(params['images']);
+        const epochs = Number(params['epochs']);
+        return {
+          estimate: state.hardware?.benchmark
+            ? {
+                train_seconds: Math.round((images * epochs * 1.25) / 200),
+                images,
+                epochs,
+                inference_fps: 120,
+                approximate: true,
+              }
+            : null,
+        };
+      }
       case 'ai.status':
         return state.ai ?? { can_install: false, installed: false, installing: false, gpu: false };
       case 'ai.install':
@@ -353,6 +438,7 @@ export function installBridge(
       recentLogs: vi.fn(async () => ['{"level":"info","event":"app_started"}']),
       openLogsFolder: vi.fn(async () => true),
       exportLogs: vi.fn(async () => true),
+      saveHardwareReport: vi.fn(async () => true),
       chooseProjectsFolder: vi.fn(async () => {
         settingsState.view = {
           settings: { ...settingsState.view.settings, projectsFolder: 'D:\\Work\\Projects' },

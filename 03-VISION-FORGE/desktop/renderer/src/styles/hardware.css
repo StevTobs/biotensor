@@ -1,0 +1,42 @@
+/* BT-04.02 Hardware check */
+.hardware {
+  display: grid;
+  gap: var(--bt-space-4);
+}
+.hardware__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bt-space-2);
+}
+.hardware__facts {
+  display: grid;
+  gap: var(--bt-space-2);
+  margin: var(--bt-space-3) 0;
+}
+.hardware__row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) 1fr;
+  gap: var(--bt-space-3);
+}
+.hardware__row dd {
+  margin: 0;
+  word-break: break-word;
+}
+.hardware__warnings {
+  display: grid;
+  gap: var(--bt-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hardware__estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--bt-space-3);
+}
+.hardware__estimate p {
+  flex-basis: 100%;
+  margin: 0;
+}

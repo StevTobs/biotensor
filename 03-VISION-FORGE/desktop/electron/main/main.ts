@@ -400,6 +400,25 @@ if (!app.requestSingleInstanceLock()) {
         return false;
       }
     });
+    ipcMain.handle(IPC.hardwareSaveReport, async (event, text: unknown): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return false;
+      if (typeof text !== 'string' || text.length === 0 || text.length > 256 * 1024) return false;
+      const stamp = new Date().toISOString().slice(0, 10);
+      const picked = await dialog.showSaveDialog(mainWindow, {
+        title: 'บันทึก Hardware Compatibility Report',
+        defaultPath: path.join(app.getPath('documents'), `vision-forge-hardware-${stamp}.txt`),
+        filters: [{ name: 'Text', extensions: ['txt'] }],
+        properties: ['dontAddToRecent'],
+      });
+      if (picked.canceled || !picked.filePath) return false;
+      try {
+        await fs.writeFile(picked.filePath, text, { encoding: 'utf8' });
+        return true;
+      } catch {
+        log('warn', 'hardware_report_failed');
+        return false;
+      }
+    });
     ipcMain.handle(IPC.projectDefaultLocation, async (event): Promise<ForgeResult<string>> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url))
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };

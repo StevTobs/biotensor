@@ -4,6 +4,7 @@
     python -m biotensor_engine.cli train   --manifest <run>/manifest.json --weights-dir <dir>
     python -m biotensor_engine.cli export  --request <file.json>
     python -m biotensor_engine.cli predict --artifact <dir> --image <file> [--top 5]
+    python -m biotensor_engine.cli benchmark [--device auto] [--architecture X] [--image-size 224] [--batch 32]
 
 stdout carries only JSON lines (events and the final result); logs and library noise go to stderr.
 Exit code 0 = done, 1 = expected failure (last line is {"event": "error", "code": "BT-ENG-xxxx", ...}),
@@ -140,6 +141,13 @@ def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]
     )
 
 
+def cmd_benchmark(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    from biotensor_engine.benchmark import run_benchmark
+
+    result = run_benchmark(args.device, args.architecture, args.image_size, args.batch, args.seconds, emit)
+    emit({"event": "result", **result})
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
     parser = argparse.ArgumentParser(prog="biotensor-engine")
@@ -155,10 +163,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--artifact", required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--top", type=int, default=5)
+    p = sub.add_parser("benchmark")
+    p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    p.add_argument("--architecture", default="mobilenet_v3_large")
+    p.add_argument("--image-size", type=int, default=224)
+    p.add_argument("--batch", type=int, default=32)
+    p.add_argument("--seconds", type=float, default=4.0)
     args = parser.parse_args(argv)
 
     emit = _emitter(_protocol_stream())
-    commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict}
+    commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict,
+                "benchmark": cmd_benchmark}
     from biotensor_engine.errors import EngineError, TrainErrorCode
 
     try:

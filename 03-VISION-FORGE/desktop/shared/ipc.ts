@@ -13,6 +13,7 @@ export const IPC = {
   logsRecent: 'forge:logs:recent',
   logsOpenFolder: 'forge:logs:open-folder',
   logsExport: 'forge:logs:export',
+  hardwareSaveReport: 'forge:hardware:save-report',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
@@ -85,6 +86,8 @@ export interface ForgeBridge {
     openLogsFolder(): Promise<boolean>;
     /** Save dialog, then one text file with all kept logs; false when cancelled or failed. */
     exportLogs(): Promise<boolean>;
+    /** BT-04.02.17: save dialog, then the hardware report as one text file; false when cancelled or failed. */
+    saveHardwareReport(text: string): Promise<boolean>;
   };
   readonly shell: {
     /** Opens an allow-listed https URL in the system browser. Resolves false when refused. */
@@ -342,7 +345,7 @@ export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JobInfo<R = unknown> {
   id: string;
-  kind: 'import' | 'train' | 'export' | 'predict' | 'backup' | 'project_import' | 'ai_install';
+  kind: 'import' | 'train' | 'export' | 'predict' | 'backup' | 'project_import' | 'ai_install' | 'benchmark';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -360,6 +363,82 @@ export interface AiStatus {
   installing: boolean;
   /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
   gpu: boolean;
+}
+
+/** BT-04.02: what the hardware check found (all detected locally; nothing leaves the computer). */
+export interface GpuInfo {
+  vendor: string;
+  name: string;
+  vram_bytes: number | null;
+  vram_free_bytes: number | null;
+  driver: string;
+  compute_capability: number | null;
+  driver_cuda: string | null;
+}
+
+export type CudaState = 'ok' | 'no_gpu' | 'gpu_too_old' | 'engine_missing' | 'cpu_build' | 'driver_too_old';
+
+export interface HardwareWarning {
+  code: 'low_ram' | 'low_vram' | 'low_disk' | 'ram_busy' | 'gpu_unused';
+  have?: number;
+  need?: number;
+  reason?: string;
+}
+
+export interface BenchmarkResult {
+  device: 'cuda' | 'cpu';
+  gpu?: string;
+  architecture: string;
+  image_size: number;
+  batch_requested: number;
+  batch_ok: number;
+  train_images_per_second: number;
+  inference_fps: number;
+  inference_fps_by_size: Record<string, number>;
+  peak_vram_bytes: number | null;
+  synthetic: true;
+}
+
+export interface HardwareInfo {
+  cpu: { name: string; logical_cores: number; architecture?: string };
+  ram: { total_bytes: number; available_bytes: number };
+  disk: { path: string; total_bytes: number; free_bytes: number };
+  gpus: GpuInfo[];
+  video: { name: string; driver: string }[];
+  accelerators: { name: string }[];
+  os: string;
+  engine: {
+    available: boolean;
+    device?: string | null;
+    torch?: string | null;
+    cuda?: string | null;
+    reason?: string | null;
+  };
+  cuda: {
+    state: CudaState;
+    torch_cuda?: string | null;
+    driver_cuda?: string | null;
+    compute_capability?: number;
+    required?: number;
+  };
+  recommended: {
+    device: 'cuda' | 'cpu';
+    cpu_fallback: boolean;
+    fallback_reason: CudaState | null;
+    batch_size: number;
+    image_size: number;
+    architecture: string;
+    warnings: HardwareWarning[];
+  };
+  benchmark: BenchmarkResult | null;
+}
+
+export interface TrainEstimate {
+  train_seconds: number | null;
+  images: number;
+  epochs: number;
+  inference_fps: number | null;
+  approximate: true;
 }
 
 /** BT-04.01.13: what `job.list` returns per job (no result payload). */
@@ -481,6 +560,20 @@ export interface WorkMethods {
   'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
   'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
   'ai.status': { params: Record<string, never>; result: AiStatus };
+  'hardware.info': { params: { refresh?: boolean }; result: HardwareInfo };
+  'hardware.benchmark': {
+    params: {
+      device?: 'auto' | 'cuda' | 'cpu';
+      architecture?: string;
+      image_size?: number;
+      batch_size?: number;
+    };
+    result: { job_id: string };
+  };
+  'hardware.estimate': {
+    params: { images: number; epochs: number };
+    result: { estimate: TrainEstimate | null };
+  };
   'ai.install': {
     params: { variant?: 'auto' | 'cuda' | 'cpu' };
     result: { job_id: string; variant: 'cuda' | 'cpu' };

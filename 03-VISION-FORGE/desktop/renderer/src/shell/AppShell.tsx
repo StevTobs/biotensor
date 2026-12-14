@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo } from '../../../shared/ipc';
-import { findRoute } from '../routes';
+import { findRoute, routeLabel } from '../routes';
+import { useLang, useT } from '../i18n';
 import { useHashRoute } from '../useHashRoute';
 import { LicenseBanner } from '../license/LicenseGate';
 import { LicensePanel } from '../license/LicensePanel';
@@ -9,6 +10,7 @@ import { useOptionalProject } from '../project/ProjectContext';
 import { AnnotationView } from '../views/AnnotationView';
 import { DatasetView, NoProject } from '../views/DatasetView';
 import { EvaluationView } from '../views/EvaluationView';
+import { HardwareView } from '../views/HardwareView';
 import { ExportView } from '../views/ExportView';
 import { HomeView } from '../views/HomeView';
 import { PlaceholderView } from '../views/PlaceholderView';
@@ -30,6 +32,8 @@ export function AppShell() {
   const firstRender = useRef(true);
   const license = useOptionalLicense();
   const project = useOptionalProject()?.current ?? null;
+  const tr = useT();
+  const label = routeLabel(route, useLang());
 
   useEffect(() => {
     const bridge = window.forge;
@@ -50,8 +54,11 @@ export function AppShell() {
 
   useEffect(() => {
     document.title = project
-      ? `${route.label} · ${project.name} · BIOTENSOR Vision Forge`
-      : `${route.label} · BIOTENSOR Vision Forge`;
+      ? `${label} · ${project.name} · BIOTENSOR Vision Forge`
+      : `${label} · BIOTENSOR Vision Forge`;
+  }, [label, project]);
+
+  useEffect(() => {
     // Move focus to the content on navigation (screen readers announce the new page); not on first load.
     if (firstRender.current) firstRender.current = false;
     else mainRef.current?.focus();
@@ -63,16 +70,18 @@ export function AppShell() {
       <main ref={mainRef} className="shell__main" tabIndex={-1} aria-labelledby="page-title">
         <header className="shell__header">
           <h1 id="page-title" className="bt-h2">
-            {route.label}
+            {label}
           </h1>
           <span className="shell__project" data-testid="project-name" title={project?.path}>
             {project ? (
               <>
                 Project: <strong>{project.name}</strong>
-                {project.read_only && <span className="bt-badge bt-badge--warning">อ่านอย่างเดียว</span>}
+                {project.read_only && (
+                  <span className="bt-badge bt-badge--warning">{tr('อ่านอย่างเดียว', 'Read-only')}</span>
+                )}
               </>
             ) : (
-              'ยังไม่ได้เปิด Project'
+              tr('ยังไม่ได้เปิด Project', 'No Project open')
             )}
           </span>
         </header>
@@ -82,6 +91,8 @@ export function AppShell() {
         {route.id === 'settings' && <SystemLogs />}
         {route.id === 'home' ? (
           <HomeView license={license} info={info} />
+        ) : route.id === 'hardware' ? (
+          <HardwareView />
         ) : route.id === 'project' ? (
           <ProjectSettingsView license={license} />
         ) : WORK_ROUTES.has(route.id) && !project ? (

@@ -9,6 +9,7 @@ import './styles/work.css';
 import { App } from './App';
 import { loadSettings } from './settings/appSettings';
 import './styles/settings.css';
+import './styles/hardware.css';
 
 // BT-04.01.15: theme and other saved settings, as early as possible (the page starts in the dark theme).
 void loadSettings().catch(() => undefined);

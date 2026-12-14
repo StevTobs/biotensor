@@ -24,6 +24,7 @@ from .ai_setup import AiSetupService, venv_python
 from .backup import BackupService
 from .config import ConfigError, HostConfig, load_config
 from .dataset import DatasetService
+from .hardware import HardwareService
 from .jobs import Jobs
 from .license_service import PRODUCT, LicenseService
 from .project_service import ProjectService
@@ -57,6 +58,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     ai_setup = AiSetupService(jobs, ai_home, uv, engine_wheels, weights_manifest, data_dir / "weights",
                               on_ready=training.use_engine)
     backups = BackupService(projects, jobs, app_version)
+    hardware = HardwareService(jobs, training, data_dir)
     # Loading PyTorch takes seconds: find the device and models in the background at start-up.
     threading.Thread(target=training.options, args=({},), name="ai-probe", daemon=True).start()
     projects.before_close.append(lambda folder: jobs.stop_project(str(folder)))  # jobs end before their project
@@ -70,7 +72,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                 "licensing_configured": config.licensing_configured}
 
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
-            **dataset.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers()}
+            **dataset.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers(),
+            **hardware.handlers()}
 
 
 def main(argv: list[str] | None = None) -> int:

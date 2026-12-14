@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { AppSettings, AppSettingsPatch, SettingsView } from '../../../shared/ipc';
+import { setLanguage } from '../i18n';
 import { setDesktopNotices } from '../notify/notifications';
 
 let view: SettingsView | null = null;
@@ -14,6 +15,7 @@ function apply(next: SettingsView): void {
   view = next;
   applyTheme(next.settings.theme);
   setDesktopNotices(next.settings.desktopNotifications);
+  setLanguage(next.settings.language);
   for (const l of listeners) l();
 }
 

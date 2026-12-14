@@ -1,16 +1,18 @@
 import markUrl from '../../../../../07-SHARED/brand-assets/logo/biotensor-mark-dark.svg';
-import { ROUTES, hrefFor, type RouteDef, type RouteId } from '../routes';
-
-const GROUP_LABEL: Record<RouteDef['group'], string | null> = {
-  main: null,
-  pipeline: 'ขั้นตอนงาน',
-  system: 'ระบบ',
-};
+import { useLang, useT } from '../i18n';
+import { ROUTES, hrefFor, routeLabel, type RouteDef, type RouteId } from '../routes';
 
 export function Sidebar({ current }: { current: RouteId }) {
+  const lang = useLang();
+  const tr = useT();
+  const GROUP_LABEL: Record<RouteDef['group'], string | null> = {
+    main: null,
+    pipeline: tr('ขั้นตอนงาน', 'Workflow steps'),
+    system: tr('ระบบ', 'System'),
+  };
   const groups: RouteDef['group'][] = ['main', 'pipeline', 'system'];
   return (
-    <nav className="shell__nav" aria-label="เมนูหลัก">
+    <nav className="shell__nav" aria-label={tr('เมนูหลัก', 'Main menu')}>
       <div className="shell__brand">
         <img src={markUrl} alt="" />
         <span>
@@ -32,7 +34,7 @@ export function Sidebar({ current }: { current: RouteId }) {
               aria-current={r.id === current ? 'page' : undefined}
               data-route={r.id}
             >
-              <span>{r.label}</span>
+              <span>{routeLabel(r, lang)}</span>
             </a>
           ))}
         </div>

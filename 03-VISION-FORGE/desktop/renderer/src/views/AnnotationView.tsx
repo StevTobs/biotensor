@@ -52,7 +52,12 @@ export function AnnotationView({
             setRevision((r) => r + 1);
           }}
         />
-        <ShapeEditor key={revision} project={project} classes={classes} />
+        <ShapeEditor
+          key={revision}
+          project={project}
+          classes={classes}
+          assist={license?.features['forge.annotation.ai_assist'] === true}
+        />
       </>
     );
 

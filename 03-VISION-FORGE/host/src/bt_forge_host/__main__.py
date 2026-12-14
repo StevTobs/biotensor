@@ -32,6 +32,7 @@ from .license_service import PRODUCT, LicenseService
 from .project_service import ProjectService
 from .recent_projects import RecentProjects
 from .rpc import PROTOCOL_VERSION, Server, log
+from .segment_assist import SegmentAssistService
 from .shapes import ShapeService
 from .training import TrainingService
 from .workflow import WorkflowService
@@ -62,6 +63,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
         ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
     autolabel = AutoLabelService(projects, jobs, dataset, shapes, training)
+    segment_assist = SegmentAssistService(projects)
     workflow = WorkflowService(projects, jobs, training, service.check_workflow)
     training.tools = tools
     ai_setup = AiSetupService(jobs, ai_home, uv, engine_wheels, weights_manifest, data_dir / "weights",
@@ -83,7 +85,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
             **dataset.handlers(),
             **tools.handlers(), **shapes.handlers(), **training.handlers(), **autolabel.handlers(),
-            **workflow.handlers(),
+            **segment_assist.handlers(), **workflow.handlers(),
             **backups.handlers(), **ai_setup.handlers(),
             **hardware.handlers()}
 

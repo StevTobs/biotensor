@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Shape } from '../../shared/ipc';
+import type { LicenseStatus, Shape } from '../../shared/ipc';
 import {
   dragBox,
   hitTest,
@@ -14,7 +14,7 @@ import {
 } from '../../renderer/src/annotate/geometry';
 import { toolsFor } from '../../renderer/src/annotate/ShapeEditor';
 import { AnnotationView } from '../../renderer/src/views/AnnotationView';
-import { fakeWork, installBridge, openProject, removeBridge, workBridge } from '../helpers/bridge';
+import { fakeWork, installBridge, openProject, removeBridge, status, workBridge } from '../helpers/bridge';
 
 /** BT-04.04 annotation for Detection / Segmentation (sample data only). */
 afterEach(() => {
@@ -79,10 +79,18 @@ describe('shape geometry', () => {
   it('offers boxes for Detection and polygons / masks for Segmentation', () => {
     expect(toolsFor('detection')).toEqual(['select', 'box']);
     expect(toolsFor('instance-segmentation')).toContain('brush');
+    // BT-04.04.13 Smart Select only with the AI-assist licence feature, and never on Detection
+    expect(toolsFor('instance-segmentation')).not.toContain('smart');
+    expect(toolsFor('instance-segmentation', true)).toContain('smart');
+    expect(toolsFor('detection', true)).not.toContain('smart');
   });
 });
 
-function setup(task: 'detection' | 'instance-segmentation', shapes?: Map<number, Shape[]>) {
+function setup(
+  task: 'detection' | 'instance-segmentation',
+  shapes?: Map<number, Shape[]>,
+  license: LicenseStatus | null = null,
+) {
   const work = workBridge(
     fakeWork({
       classes: [
@@ -97,7 +105,7 @@ function setup(task: 'detection' | 'instance-segmentation', shapes?: Map<number,
     }),
   );
   installBridge(undefined, undefined, undefined, work);
-  render(<AnnotationView project={openProject({ task })} />);
+  render(<AnnotationView project={openProject({ task })} license={license} />);
   return work;
 }
 
@@ -119,6 +127,39 @@ async function surface(): Promise<Element> {
 }
 
 describe('Shape editor', () => {
+  it('Smart Select cuts an object out of a box and refines it with clicks (BT-04.04.13)', async () => {
+    const lic = status({ state: 'active', usable: true, features: { 'forge.annotation.ai_assist': true } });
+    const work = setup('instance-segmentation', undefined, lic);
+    await userEvent.click(await screen.findByTestId('tool-smart'));
+    expect(screen.getByTestId('smart-hint')).toHaveTextContent(/ลากกรอบ|Drag a box/);
+    const svg = await surface();
+    fireEvent.pointerDown(svg, { clientX: 20, clientY: 20, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 100, clientY: 80, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 100, clientY: 80, pointerId: 1 });
+    expect(await screen.findByTestId('smart-box')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)).toEqual([expect.objectContaining({ class_id: 1, kind: 'mask' })]);
+    });
+    const first = work.state.calls.find((c) => c.method === 'annotation.segmentAssist');
+    expect(first?.params).toMatchObject({ image_id: 1, box: [20, 20, 80, 60], include: [], exclude: [] });
+    // Alt + click inside the box marks background and replaces the same mask (not a second one)
+    fireEvent.pointerDown(svg, { clientX: 60, clientY: 50, button: 0, pointerId: 1, altKey: true });
+    await waitFor(() => {
+      expect(work.state.calls.filter((c) => c.method === 'annotation.segmentAssist')).toHaveLength(2);
+    });
+    const second = work.state.calls.filter((c) => c.method === 'annotation.segmentAssist')[1];
+    expect(second?.params).toMatchObject({ exclude: [[60, 50]], include: [] });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)).toHaveLength(1);
+    });
+  });
+
+  it('has no Smart Select without the AI-assist feature', async () => {
+    setup('instance-segmentation');
+    await screen.findByTestId('shape-surface');
+    expect(screen.queryByTestId('tool-smart')).toBeNull();
+  });
+
   it('draws a box with the active class and auto-saves it', async () => {
     const work = setup('detection');
     await screen.findByTestId('shape-surface');

@@ -180,6 +180,21 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'annotation.pending': only(['limit'], (r) =>
     r['limit'] === undefined ? {} : isInt(r['limit'], 1, 1000) ? { limit: r['limit'] } : null,
   ),
+  'annotation.segmentAssist': only(['image_id', 'box', 'include', 'exclude'], (r) => {
+    const box = r['box'];
+    if (!isId(r['image_id']) || !Array.isArray(box) || box.length !== 4 || !box.every(isNum)) return null;
+    const pts = (v: unknown): v is [number, number][] =>
+      Array.isArray(v) &&
+      v.length <= 50 &&
+      v.every((p) => Array.isArray(p) && p.length === 2 && (p as unknown[]).every(isNum));
+    const out: Record<string, unknown> = { image_id: r['image_id'], box };
+    for (const k of ['include', 'exclude'] as const) {
+      if (r[k] === undefined) continue;
+      if (!pts(r[k])) return null;
+      out[k] = r[k];
+    }
+    return out;
+  }),
   'annotation.autoLabel': only(['name', 'threshold', 'scope', 'image_ids'], (r) => {
     if (!isExportName(r['name'])) return null;
     const out: Record<string, unknown> = { name: r['name'] };

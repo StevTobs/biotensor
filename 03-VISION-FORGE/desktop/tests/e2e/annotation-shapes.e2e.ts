@@ -128,4 +128,47 @@ test('draw, auto-save, undo / redo and copy a box in the real app', async () => 
   await page.getByTestId('annotation-quality').click();
   await expect(page.getByTestId('annotation-quality-result')).toContainText('1');
   await page.screenshot({ path: path.join(SHOTS, 'annotation-shapes.png'), fullPage: true });
+
+  // BT-04.04.13 Smart Select on a Segmentation Project: drag a box around the orange block, the engine host
+  // cuts it out (GrabCut) and the mask is saved in the Project.
+  await page.evaluate(() => {
+    window.location.hash = '#/home';
+  });
+  await page.getByTestId('home-create-project').click();
+  await expect(page.getByTestId('project-location')).not.toHaveText('กำลังเตรียม…');
+  await page.getByTestId('project-name-input').fill('Mask ตัวอย่าง');
+  await page.getByTestId('project-task-instance-segmentation').click();
+  await page.getByTestId('project-create-submit').click();
+  await expect(page.getByTestId('project-name')).toContainText('Mask ตัวอย่าง', { timeout: 30_000 });
+  const segDir = await page.evaluate(async () => {
+    const res = await window.forge?.project.current();
+    return res?.ok && res.value ? res.value.path : '';
+  });
+  await page.evaluate(() => {
+    window.location.hash = '#/dataset';
+  });
+  await page.getByTestId('dataset-import-folder').click();
+  await expect(page.getByTestId('dataset-import-status')).toContainText('เสร็จ', { timeout: 60_000 });
+  await page.getByTestId('dataset-new-class').fill('ชิ้นงาน');
+  await page.getByTestId('dataset-add-class').click();
+  await page.evaluate(() => {
+    window.location.hash = '#/annotation';
+  });
+  await expect(svg).toBeVisible({ timeout: 30_000 });
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.shape__canvas img');
+    return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+  });
+  await page.getByTestId('tool-smart').click();
+  const sbox = await svg.boundingBox();
+  if (!sbox) throw new Error('no drawing surface');
+  // The block is at x 60–180, y 50–170 of 320×240: drag from (40, 30) to (200, 190).
+  await page.mouse.move(sbox.x + (sbox.width * 40) / 320, sbox.y + (sbox.height * 30) / 240);
+  await page.mouse.down();
+  await page.mouse.move(sbox.x + (sbox.width * 200) / 320, sbox.y + (sbox.height * 190) / 240, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId('smart-box')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('shape-save-status')).toHaveText('บันทึกแล้ว', { timeout: 10_000 });
+  await expect.poll(() => shapesIn(segDir), { timeout: 10_000 }).toContain('"mask"');
+  await page.screenshot({ path: path.join(SHOTS, 'annotation-smart-select.png'), fullPage: true });
 });

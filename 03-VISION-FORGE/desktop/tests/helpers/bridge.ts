@@ -1,3 +1,4 @@
+import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import type {
   FlowGraph,
@@ -374,6 +375,34 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
           error: null,
         });
         return { job_id: id, images: 2 };
+      }
+      case 'annotation.segmentAssist': {
+        // sample cut: the box itself, shrunk by a quarter on each side (a stand-in for GrabCut)
+        const img = state.images.find((i) => i.id === params['image_id']);
+        const w = img?.width ?? 4;
+        const h = img?.height ?? 4;
+        const [bx, by, bw, bh] = (params['box'] as number[]).map((v) => Math.round(v));
+        const x0 = (bx ?? 0) + Math.floor((bw ?? 0) / 4);
+        const y0 = (by ?? 0) + Math.floor((bh ?? 0) / 4);
+        const cw = Math.max(1, Math.floor((bw ?? 0) / 2));
+        const ch =
+          Math.max(1, Math.floor((bh ?? 0) / 2)) -
+          ((params['exclude'] as unknown[] | undefined)?.length ?? 0);
+        const counts: number[] = [];
+        let run = 0;
+        let value = 0;
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const bit = x >= x0 && x < x0 + cw && y >= y0 && y < y0 + ch ? 1 : 0;
+            if (bit !== value) {
+              counts.push(run);
+              run = 0;
+              value = bit;
+            }
+            run++;
+          }
+        counts.push(run);
+        return { mask: { size: [h, w], counts }, area: cw * Math.max(0, ch), box: [x0, y0, cw, ch] };
       }
       case 'annotation.clearSuggestions':
         return { removed: 3 };
@@ -775,5 +804,9 @@ export function installBridge(
 }
 
 export function removeBridge(): void {
+  // Unmount before the bridge goes: test files call this in afterEach, which runs before the setup file's
+  // cleanup(). An unmount that still saves through the bridge (auto save) threw without it and stopped the
+  // cleanup half-way, leaving earlier renders in the page ("Found multiple elements" in later tests).
+  cleanup();
   Object.defineProperty(window, 'forge', { value: undefined, configurable: true });
 }

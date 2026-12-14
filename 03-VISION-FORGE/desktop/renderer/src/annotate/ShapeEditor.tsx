@@ -42,20 +42,44 @@ const SAVE_DELAY_MS = 700;
 const HISTORY_MAX = 50;
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 
-export type Tool = 'select' | 'box' | 'polygon' | 'brush' | 'eraser';
+export type Tool = 'select' | 'box' | 'polygon' | 'smart' | 'brush' | 'eraser';
 type Quality = WorkMethods['annotation.quality']['result'];
 
-/** Tools a Project's task allows: Detection draws boxes only, Segmentation draws polygons and masks too. */
-export function toolsFor(task: OpenProjectInfo['task']): Tool[] {
-  return task === 'detection' ? ['select', 'box'] : ['select', 'box', 'polygon', 'brush', 'eraser'];
+/**
+ * Tools a Project's task allows: Detection draws boxes only, Segmentation draws polygons and masks too.
+ * `assist` (licence feature forge.annotation.ai_assist) adds BT-04.04.13 Smart Select on Segmentation.
+ */
+export function toolsFor(task: OpenProjectInfo['task'], assist = false): Tool[] {
+  if (task === 'detection') return ['select', 'box'];
+  return assist
+    ? ['select', 'box', 'polygon', 'smart', 'brush', 'eraser']
+    : ['select', 'box', 'polygon', 'brush', 'eraser'];
+}
+
+/** The last Smart Select cut, so clicks inside its box can refine it. */
+interface SmartCut {
+  box: [number, number, number, number];
+  include: [number, number][];
+  exclude: [number, number][];
+  index: number;
 }
 
 const hasPending = (ref: { current: unknown }): boolean => ref.current !== null;
+const inside = (b: [number, number, number, number], x: number, y: number): boolean =>
+  x >= b[0] && y >= b[1] && x <= b[0] + b[2] && y <= b[1] + b[3];
 
-export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; classes: ProjectClass[] }) {
+export function ShapeEditor({
+  project,
+  classes,
+  assist = false,
+}: {
+  project: OpenProjectInfo;
+  classes: ProjectClass[];
+  assist?: boolean;
+}) {
   const tr = useT();
   const readOnly = project.read_only;
-  const tools = toolsFor(project.task);
+  const tools = toolsFor(project.task, assist);
   const [filter, setFilter] = useState<ImageFilter>('all');
   const [index, setIndex] = useState(0);
   const listImages = useCallback(() => call('dataset.list', { offset: 0, limit: BATCH, filter }), [filter]);
@@ -78,6 +102,8 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving'>('saved');
   const [error, setError] = useState<ForgeError | null>(null);
   const [quality, setQuality] = useState<Quality | null>(null);
+  const [smart, setSmart] = useState<SmartCut | null>(null);
+  const [smartBusy, setSmartBusy] = useState(false);
   const past = useRef<Shape[][]>([]);
   const future = useRef<Shape[][]>([]);
   const masks = useRef(new Map<Shape, Uint8Array>());
@@ -127,6 +153,7 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
       if (!alive()) return;
       setSelected(null);
       setDraft({});
+      setSmart(null);
       past.current = [];
       future.current = [];
       if (imageId === null) {
@@ -223,8 +250,20 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
       return;
     }
     if (readOnly || !activeClass) return;
+    if (tool === 'smart' && smart && selected === smart.index && inside(smart.box, x, y)) {
+      // Refine the last cut: click = part of the object, Alt / Shift + click = background.
+      const p: [number, number] = [round(x), round(y)];
+      const away = e.altKey || e.shiftKey;
+      void runSmart(
+        smart.box,
+        away ? smart.include : [...smart.include, p],
+        away ? [...smart.exclude, p] : smart.exclude,
+        smart.index,
+      );
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (tool === 'box') {
+    if (tool === 'box' || tool === 'smart') {
       drag.current = { x, y };
       setDraft({ box: [x, y, 0, 0] });
     } else if (tool === 'polygon') {
@@ -279,7 +318,7 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
     const d = drag.current;
     if (!d || !size) return;
     const [x, y] = toImage(e);
-    if (tool === 'box') setDraft({ box: dragBox(d.x, d.y, x, y, size.w, size.h) });
+    if (tool === 'box' || tool === 'smart') setDraft({ box: dragBox(d.x, d.y, x, y, size.w, size.h) });
     else if (tool === 'brush' || tool === 'eraser') {
       stroke(d.x, d.y, x, y);
       drag.current = { ...d, x, y };
@@ -298,6 +337,11 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
         commit([...shapes, { class_id: activeClass.id, kind: 'box', box }]);
         setSelected(shapes.length);
       }
+    } else if (tool === 'smart') {
+      const [x, y] = toImage(e);
+      const box = dragBox(d.x, d.y, x, y, size.w, size.h);
+      setDraft({});
+      if (box[2] >= 4 && box[3] >= 4) void runSmart(box, [], [], null);
     } else if (tool === 'brush' || tool === 'eraser') {
       // Re-encode touched masks as new objects so history keeps the old ones.
       const touched = d.erase ? shapes.filter((s) => s.kind === 'mask') : d.mask ? [d.mask] : [];
@@ -323,6 +367,30 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
       for (const [old] of replaced) masks.current.delete(old);
       commit(next);
     }
+  };
+
+  /** BT-04.04.13: the engine host cuts the object out of the box (GrabCut) and returns a mask. */
+  const runSmart = async (
+    box: [number, number, number, number],
+    include: [number, number][],
+    exclude: [number, number][],
+    replace: number | null,
+  ) => {
+    if (imageId === null || !activeClass || smartBusy) return;
+    setSmartBusy(true);
+    const res = await call('annotation.segmentAssist', { image_id: imageId, box, include, exclude });
+    setSmartBusy(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setError(null);
+    const classId = replace !== null ? (shapes[replace]?.class_id ?? activeClass.id) : activeClass.id;
+    const shape: Shape = { class_id: classId, kind: 'mask', mask: res.value.mask };
+    const index = replace ?? shapes.length;
+    commit(replace !== null ? shapes.map((s, i) => (i === replace ? shape : s)) : [...shapes, shape]);
+    setSelected(index);
+    setSmart({ box, include, exclude, index });
   };
 
   const closePolygon = () => {
@@ -442,6 +510,7 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
     } else if (k === 'v') setTool('select');
     else if (k === 'b' && tools.includes('box')) setTool('box');
     else if (k === 'p' && tools.includes('polygon')) setTool('polygon');
+    else if (k === 'm' && tools.includes('smart')) setTool('smart');
     else if (k === 'r' && tools.includes('brush')) setTool('brush');
     else if (k === 'e' && tools.includes('eraser')) setTool('eraser');
     else if (e.key === '+' || e.key === '=') setZoom((z) => ZOOMS.find((v) => v > z) ?? z);
@@ -460,6 +529,7 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
     select: tr('เลือก (V)', 'Select (V)'),
     box: tr('กรอบ (B)', 'Box (B)'),
     polygon: tr('Polygon (P)', 'Polygon (P)'),
+    smart: tr('เลือกอัตโนมัติ (M)', 'Smart Select (M)'),
     brush: tr('แปรง (R)', 'Brush (R)'),
     eraser: tr('ยางลบ (E)', 'Eraser (E)'),
   };
@@ -563,6 +633,18 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
                 />
                 {brush}px
               </label>
+            )}
+            {tool === 'smart' && (
+              <span className="bt-caption" data-testid="smart-hint">
+                {smartBusy
+                  ? tr('กำลังตัดวัตถุ…', 'Cutting out…')
+                  : smart
+                    ? tr(
+                        'คลิกในกรอบเพื่อเพิ่มส่วนของวัตถุ · Alt/Shift + คลิก เพื่อบอกว่าเป็นพื้นหลัง',
+                        'Click inside the box to add to the object · Alt/Shift + click to mark background',
+                      )
+                    : tr('ลากกรอบรอบวัตถุหนึ่งชิ้น', 'Drag a box around one object')}
+              </span>
             )}
             <span className="shape__sep" />
             <button
@@ -695,6 +777,40 @@ export function ShapeEditor({ project, classes }: { project: OpenProjectInfo; cl
                       );
                     return null;
                   })}
+                  {tool === 'smart' && smart && selected === smart.index && (
+                    <g data-testid="smart-box">
+                      <rect
+                        x={smart.box[0]}
+                        y={smart.box[1]}
+                        width={smart.box[2]}
+                        height={smart.box[3]}
+                        fill="none"
+                        stroke="#fff"
+                        strokeDasharray="2 4"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      {smart.include.map((p, i) => (
+                        <circle
+                          key={`i${String(i)}`}
+                          cx={p[0]}
+                          cy={p[1]}
+                          r={4}
+                          fill="#2e7d32"
+                          stroke="#fff"
+                        />
+                      ))}
+                      {smart.exclude.map((p, i) => (
+                        <circle
+                          key={`e${String(i)}`}
+                          cx={p[0]}
+                          cy={p[1]}
+                          r={4}
+                          fill="#c62828"
+                          stroke="#fff"
+                        />
+                      ))}
+                    </g>
+                  )}
                   {draft.box && (
                     <rect
                       x={draft.box[0]}

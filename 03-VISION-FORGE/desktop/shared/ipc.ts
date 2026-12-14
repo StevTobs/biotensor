@@ -914,6 +914,16 @@ export interface WorkMethods {
     params: { name: string; threshold?: number; scope?: 'unlabeled' | 'selected'; image_ids?: number[] };
     result: { job_id: string; images: number };
   };
+  /** BT-04.04.13 Interactive Segmentation: cut one object out of a box (hints refine it). */
+  'annotation.segmentAssist': {
+    params: {
+      image_id: number;
+      box: [number, number, number, number];
+      include?: [number, number][];
+      exclude?: [number, number][];
+    };
+    result: { mask: Rle; area: number; box: [number, number, number, number] };
+  };
   'annotation.clearSuggestions': { params: Record<string, never>; result: { removed: number } };
   'annotation.quality': {
     params: Record<string, never>;

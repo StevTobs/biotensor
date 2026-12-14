@@ -17,6 +17,45 @@ const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9A-F
 const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const SHAPE_KEYS = ['id', 'class_id', 'kind', 'box', 'points', 'mask', 'origin', 'confidence', 'review'];
+
+/** Structure only; the engine host checks ranges, classes and the image size. */
+function cleanShape(v: unknown): Clean | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  if (!Object.keys(r).every((k) => SHAPE_KEYS.includes(k)) || !isId(r['class_id'])) return null;
+  const out: Clean = { class_id: r['class_id'], kind: r['kind'] };
+  for (const k of ['origin', 'review'] as const)
+    if (r[k] !== undefined) {
+      if (typeof r[k] !== 'string') return null;
+      out[k] = r[k];
+    }
+  if (r['confidence'] !== undefined && r['confidence'] !== null) {
+    if (!isNum(r['confidence'])) return null;
+    out['confidence'] = r['confidence'];
+  }
+  if (r['kind'] === 'box') {
+    const b = r['box'];
+    if (!Array.isArray(b) || b.length !== 4 || !b.every(isNum)) return null;
+    out['box'] = [...b];
+  } else if (r['kind'] === 'polygon') {
+    const p = r['points'];
+    if (!Array.isArray(p) || p.length < 3 || p.length > 2000) return null;
+    if (!p.every((pt) => Array.isArray(pt) && pt.length === 2 && pt.every(isNum))) return null;
+    out['points'] = p.map((pt) => [...(pt as number[])]);
+  } else if (r['kind'] === 'mask') {
+    const m = r['mask'] as Record<string, unknown> | null;
+    if (typeof m !== 'object' || m === null) return null;
+    const size = m['size'];
+    const counts = m['counts'];
+    if (!Array.isArray(size) || size.length !== 2 || !size.every((n) => isInt(n, 1, 20_000))) return null;
+    if (!Array.isArray(counts) || counts.length > 400_000 || !counts.every((n) => isInt(n))) return null;
+    out['mask'] = { size: [...size], counts: [...counts] };
+  } else return null;
+  return out;
+}
+
 const none: Sanitizer = (raw) => (Object.keys(raw).length === 0 ? {} : null);
 const only =
   (allowed: readonly string[], check: Sanitizer): Sanitizer =>
@@ -26,7 +65,7 @@ const only =
 const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'dataset.list': only(['offset', 'limit', 'filter'], (r) => {
     const f = r['filter'];
-    const filterOk = f === 'all' || f === 'unlabeled' || f === 'labeled' || isId(f);
+    const filterOk = f === 'all' || f === 'unlabeled' || f === 'labeled' || f === 'review' || isId(f);
     return isInt(r['offset']) && isInt(r['limit'], 1, 500) && filterOk
       ? { offset: r['offset'], limit: r['limit'], filter: f }
       : null;
@@ -68,6 +107,24 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     r['active'] === undefined ? {} : typeof r['active'] === 'boolean' ? { active: r['active'] } : null,
   ),
   'ai.status': none,
+  'annotation.shapes': only(['image_id'], (r) => (isId(r['image_id']) ? { image_id: r['image_id'] } : null)),
+  'annotation.saveShapes': only(['image_id', 'shapes'], (r) => {
+    const shapes = r['shapes'];
+    if (!isId(r['image_id']) || !Array.isArray(shapes) || shapes.length > 500) return null;
+    const clean = shapes.map(cleanShape);
+    return clean.every((c) => c !== null) ? { image_id: r['image_id'], shapes: clean } : null;
+  }),
+  'annotation.review': only(['annotation_ids', 'review'], (r) => {
+    const list = ids(r['annotation_ids']);
+    const review = r['review'];
+    return list && (review === 'none' || review === 'accepted' || review === 'rejected')
+      ? { annotation_ids: list, review }
+      : null;
+  }),
+  'annotation.pending': only(['limit'], (r) =>
+    r['limit'] === undefined ? {} : isInt(r['limit'], 1, 1000) ? { limit: r['limit'] } : null,
+  ),
+  'annotation.quality': none,
   'dataset.quality': none,
   'dataset.qualityReport': none,
   'dataset.analysis': only(['seed'], (r) =>

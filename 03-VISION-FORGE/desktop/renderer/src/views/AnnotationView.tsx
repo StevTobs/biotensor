@@ -1,7 +1,7 @@
 /**
- * Annotation Studio, Image Classification (BT-04.04): one picture at a time, a key per class.
- * 1–9 sets the class and moves to the next picture, 0 clears, ← / → move. Starts with pictures that have
- * no label yet. Detection boxes and segmentation masks are later Checklist steps.
+ * Annotation Studio (BT-04.04). Image Classification: one picture at a time, a key per class; 1–9 sets the
+ * class and moves to the next picture, 0 clears, ← / → move. Detection and Segmentation Projects use the
+ * shape editor (boxes, polygons, brush / eraser masks).
  */
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import { imageUrl, type ForgeError, type ImageItem, type OpenProjectInfo } from '../../../shared/ipc';
@@ -10,6 +10,7 @@ import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, useLoad, workErrorMessage } from '../work/work';
 import { useClasses } from './DatasetView';
+import { ShapeEditor } from '../annotate/ShapeEditor';
 
 const BATCH = 200;
 
@@ -27,15 +28,7 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
   const items: ImageItem[] = value?.items ?? [];
   const total = value?.total ?? 0;
 
-  if (project.task !== 'classification')
-    return (
-      <div className="bt-alert bt-alert--warning" role="status">
-        {tr(
-          'รุ่นนี้ติดป้ายได้เฉพาะ Project แบบ Classification ส่วนกรอบสี่เหลี่ยม (Detection) และ Mask (Segmentation) กำลังพัฒนา',
-          'This version labels Classification Projects only. Boxes (Detection) and Masks (Segmentation) are in development.',
-        )}
-      </div>
-    );
+  if (project.task !== 'classification') return <ShapeEditor project={project} classes={classes} />;
 
   const at = Math.max(0, Math.min(index, items.length - 1));
   const item = items[at] ?? null;

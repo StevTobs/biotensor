@@ -31,6 +31,7 @@ from .license_service import PRODUCT, LicenseService
 from .project_service import ProjectService
 from .recent_projects import RecentProjects
 from .rpc import PROTOCOL_VERSION, Server, log
+from .shapes import ShapeService
 from .training import TrainingService
 
 APP_VERSION_MAX = 40
@@ -54,6 +55,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     jobs = Jobs()
     dataset = DatasetService(projects, jobs)
     tools = DatasetTools(projects, jobs, dataset)
+    shapes = ShapeService(projects, dataset)
     if ai_home and not ai_python and (ai_home / ".venv" / "bt-ready").is_file():
         ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
@@ -76,7 +78,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
 
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
             **dataset.handlers(),
-            **tools.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers(),
+            **tools.handlers(), **shapes.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers(),
             **hardware.handlers()}
 
 

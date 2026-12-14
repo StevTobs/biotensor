@@ -225,13 +225,22 @@ class DatasetService:
         if not valid or limit > LIST_MAX:
             raise RpcError(INVALID_PARAMS, "offset / limit out of range")
         flt = params.get("filter", "all")
+        shapes_task = current.summary["task"] != "classification"
+        has_shapes = ("EXISTS (SELECT 1 FROM annotation s WHERE s.image_id = i.id AND s.kind != 'label' "
+                      "AND s.review != 'rejected')")
         where, args = "i.status = 'ok'", []
         if flt == "unlabeled":
-            where += " AND a.class_id IS NULL"
+            where += f" AND NOT {has_shapes}" if shapes_task else " AND a.class_id IS NULL"
         elif flt == "labeled":
-            where += " AND a.class_id IS NOT NULL"
+            where += f" AND {has_shapes}" if shapes_task else " AND a.class_id IS NOT NULL"
+        elif flt == "review":
+            where += (" AND EXISTS (SELECT 1 FROM annotation r WHERE r.image_id = i.id AND r.origin != 'manual' "
+                      "AND r.review = 'none')")
         elif isinstance(flt, int) and not isinstance(flt, bool):
-            where += " AND a.class_id = ?"
+            if shapes_task:
+                where += " AND EXISTS (SELECT 1 FROM annotation c WHERE c.image_id = i.id AND c.class_id = ?)"
+            else:
+                where += " AND a.class_id = ?"
             args.append(flt)
         elif flt != "all":
             raise RpcError(INVALID_PARAMS, "unknown filter")
@@ -239,17 +248,28 @@ class DatasetService:
                 f"WHERE {where}")
         conn = current.conn
         total = conn.execute("SELECT COUNT(*)" + base, args).fetchone()[0]
-        rows = conn.execute("SELECT i.id, i.width, i.height, a.class_id" + base + " ORDER BY i.id LIMIT ? OFFSET ?",
-                            [*args, limit, offset]).fetchall()
-        return {"total": total, "items": [{"id": r[0], "width": r[1], "height": r[2], "class_id": r[3]} for r in rows]}
+        cols = ("SELECT i.id, i.width, i.height, a.class_id, (SELECT COUNT(*) FROM annotation s "
+                "WHERE s.image_id = i.id AND s.kind != 'label' AND s.review != 'rejected')")
+        rows = conn.execute(cols + base + " ORDER BY i.id LIMIT ? OFFSET ?", [*args, limit, offset]).fetchall()
+        return {"total": total, "items": [{"id": r[0], "width": r[1], "height": r[2], "class_id": r[3],
+                                           "shapes": r[4]} for r in rows]}
 
     def stats(self, _params: dict[str, Any]) -> dict[str, Any]:
-        conn = self.projects.require_open().conn
+        current = self.projects.require_open()
+        conn = current.conn
         images = conn.execute("SELECT COUNT(*) FROM image WHERE status = 'ok'").fetchone()[0]
-        per_class = conn.execute(
-            "SELECT a.class_id, COUNT(*) FROM annotation a JOIN image i ON i.id = a.image_id "
-            "WHERE a.kind = 'label' AND i.status = 'ok' GROUP BY a.class_id").fetchall()
-        labeled = sum(c for _, c in per_class)
+        if current.summary["task"] == "classification":
+            per_class = conn.execute(
+                "SELECT a.class_id, COUNT(*) FROM annotation a JOIN image i ON i.id = a.image_id "
+                "WHERE a.kind = 'label' AND i.status = 'ok' GROUP BY a.class_id").fetchall()
+            labeled = sum(c for _, c in per_class)
+        else:  # objects per class; an image is labelled when it has at least one shape
+            per_class = conn.execute(
+                "SELECT a.class_id, COUNT(*) FROM annotation a JOIN image i ON i.id = a.image_id "
+                "WHERE a.kind != 'label' AND a.review != 'rejected' AND i.status = 'ok' GROUP BY a.class_id").fetchall()
+            labeled = conn.execute(
+                "SELECT COUNT(DISTINCT a.image_id) FROM annotation a JOIN image i ON i.id = a.image_id "
+                "WHERE a.kind != 'label' AND a.review != 'rejected' AND i.status = 'ok'").fetchone()[0]
         return {"images": images, "labeled": labeled, "unlabeled": images - labeled,
                 "per_class": [{"class_id": k, "count": c} for k, c in per_class]}
 

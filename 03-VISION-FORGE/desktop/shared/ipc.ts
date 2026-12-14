@@ -327,9 +327,11 @@ export interface ImageItem {
   height: number;
   /** Class of the image's label, null when not labelled yet. */
   class_id: number | null;
+  /** BT-04.04: number of boxes / polygons / masks (Detection and Segmentation Projects). */
+  shapes?: number;
 }
 
-export type ImageFilter = 'all' | 'unlabeled' | 'labeled' | number;
+export type ImageFilter = 'all' | 'unlabeled' | 'labeled' | 'review' | number;
 
 export interface ProjectClass {
   id: number;
@@ -376,6 +378,32 @@ export interface AiStatus {
   installing: boolean;
   /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
   gpu: boolean;
+}
+
+/** BT-04.04: mask as row-major run lengths (first run is background); size is [height, width]. */
+export interface Rle {
+  size: [number, number];
+  counts: number[];
+}
+
+/** BT-04.04: one box / polygon / mask on an image, in image pixels. */
+export interface Shape {
+  id?: number;
+  class_id: number;
+  kind: 'box' | 'polygon' | 'mask';
+  box?: [number, number, number, number];
+  points?: [number, number][];
+  mask?: Rle;
+  origin?: 'manual' | 'model' | 'imported';
+  confidence?: number | null;
+  review?: 'none' | 'accepted' | 'rejected';
+}
+
+export interface AnnotationIssue {
+  code: 'unlabeled' | 'tiny' | 'outside' | 'duplicate' | 'no_shapes';
+  count?: number;
+  annotation_id?: number;
+  image_id?: number;
 }
 
 /** BT-04.03.13 quality check summary. */
@@ -613,6 +641,36 @@ export interface WorkMethods {
   'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
   'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
   'ai.status': { params: Record<string, never>; result: AiStatus };
+  'annotation.shapes': {
+    params: { image_id: number };
+    result: { image: { id: number; width: number; height: number }; shapes: Shape[] };
+  };
+  'annotation.saveShapes': {
+    params: { image_id: number; shapes: Shape[] };
+    result: { saved: number; shapes: Shape[] };
+  };
+  'annotation.review': {
+    params: { annotation_ids: number[]; review: 'none' | 'accepted' | 'rejected' };
+    result: { updated: number };
+  };
+  'annotation.pending': {
+    params: { limit?: number };
+    result: {
+      total: number;
+      items: {
+        id: number;
+        image_id: number;
+        class_id: number;
+        kind: string;
+        confidence: number | null;
+        origin: string;
+      }[];
+    };
+  };
+  'annotation.quality': {
+    params: Record<string, never>;
+    result: { counts: Partial<Record<AnnotationIssue['code'], number>>; issues: AnnotationIssue[] };
+  };
   'dataset.quality': { params: Record<string, never>; result: { job_id: string } };
   'dataset.qualityReport': { params: Record<string, never>; result: QualityReport };
   'dataset.analysis': { params: { seed?: number }; result: DatasetAnalysis };

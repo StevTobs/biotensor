@@ -4,6 +4,7 @@ import type {
   BenchmarkResult,
   DatasetVersion,
   QualityReport,
+  Shape,
   HardwareInfo,
   CreateProjectRequest,
   ForgeBridge,
@@ -242,6 +243,8 @@ export interface FakeWork {
   hardware?: HardwareInfo;
   quality?: QualityReport;
   versions?: DatasetVersion[];
+  /** BT-04.04 shapes per image id (sample data). */
+  shapes?: Map<number, Shape[]>;
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -315,6 +318,34 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       }
       case 'job.cancel':
         return { cancelled: true };
+      case 'annotation.shapes': {
+        const img = state.images.find((i) => i.id === params['image_id']);
+        return {
+          image: { id: img?.id ?? 0, width: img?.width ?? 0, height: img?.height ?? 0 },
+          shapes: state.shapes?.get(params['image_id'] as number) ?? [],
+        };
+      }
+      case 'annotation.saveShapes': {
+        state.shapes ??= new Map();
+        let next = 1000;
+        const saved = (params['shapes'] as Shape[]).map((x) => ({ ...x, id: (next += 1) }));
+        state.shapes.set(params['image_id'] as number, saved);
+        const img = state.images.find((i) => i.id === params['image_id']);
+        if (img) img.shapes = saved.length;
+        return { saved: saved.length, shapes: saved };
+      }
+      case 'annotation.review': {
+        const idList = params['annotation_ids'] as number[];
+        for (const list of state.shapes?.values() ?? [])
+          for (const x of list)
+            if (x.id !== undefined && idList.includes(x.id))
+              x.review = params['review'] as NonNullable<Shape['review']>;
+        return { updated: idList.length };
+      }
+      case 'annotation.pending':
+        return { total: 0, items: [] };
+      case 'annotation.quality':
+        return { counts: { tiny: 1, no_shapes: 2 }, issues: [] };
       case 'dataset.quality':
         state.quality = {
           assessed_at: '2026-12-15T01:00:00Z',

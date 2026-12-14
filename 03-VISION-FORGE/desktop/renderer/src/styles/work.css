@@ -478,3 +478,107 @@
   flex: 1 1 12rem;
   width: auto;
 }
+
+/* ---------------------------------------------------------------- shape editor (BT-04.04) */
+
+.shape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-3);
+  outline: none;
+}
+
+.shape:focus-visible {
+  box-shadow: 0 0 0 2px var(--bt-focus);
+  border-radius: var(--bt-radius-md);
+}
+
+.shape__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+
+.shape__sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--bt-border);
+}
+
+.shape__brush {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+
+.shape__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: var(--bt-space-3);
+}
+
+.shape__viewport {
+  overflow: auto;
+  max-height: 68vh;
+  background: var(--bt-surface);
+  border-radius: var(--bt-radius-md);
+  padding: var(--bt-space-2);
+}
+
+.shape__canvas {
+  position: relative;
+  min-width: 10%;
+}
+
+.shape__canvas img,
+.shape__mask,
+.shape__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.shape__mask,
+.shape__svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.shape__mask {
+  pointer-events: none;
+}
+
+.shape__svg {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.shape__svg--select {
+  cursor: default;
+}
+
+.shape__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-2);
+}
+
+.shape__selected,
+.shape__quality {
+  background: var(--bt-surface);
+  border-radius: var(--bt-radius-md);
+  padding: var(--bt-space-2);
+}
+
+.shape__quality ul {
+  margin: 0;
+  padding-left: var(--bt-space-4);
+}
+
+.work__hint {
+  color: var(--bt-text-muted);
+  font-size: var(--bt-text-sm);
+}

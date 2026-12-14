@@ -161,6 +161,10 @@ export function projectBridge() {
       Object.assign(saved, changes);
       return ok<OpenProjectInfo>(openProject({ ...saved }));
     }),
+    importProject: vi.fn(async (): Promise<ForgeResult<{ job_id: string; name: string }> | null> =>
+      ok({ job_id: '7a3c2f4e-0000-4000-8000-0000000000c1', name: 'Sample' }),
+    ),
+    importedPath: vi.fn(async (): Promise<ForgeResult<string>> => ok(SAMPLE_PROJECT_PATH)),
     backup: vi.fn(async (): Promise<ForgeResult<{ job_id: string; file: string }> | null> =>
       ok({ job_id: '7a3c2f4e-0000-4000-8000-0000000000b1', file: 'Sample-backup-20261214-120000.zip' }),
     ),

@@ -418,6 +418,40 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
       return engine.call('project.update', { ...changes }, PROJECT_CREATE_TIMEOUT_MS);
     });
+    // BT-04.01.09: the project file and the target folder come from system dialogs
+    ipcMain.handle(IPC.projectImport, async (event): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      const file = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกไฟล์ Project (.zip) ที่จะนำเข้า',
+        defaultPath: app.getPath('documents'),
+        properties: ['openFile', 'dontAddToRecent'],
+        filters: [{ name: 'Vision Forge Project', extensions: ['zip'] }],
+      });
+      const archive = file.filePaths[0];
+      if (file.canceled || !archive) return null;
+      const where = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์ที่จะวาง Project ที่นำเข้า',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const location = where.filePaths[0];
+      if (where.canceled || !location) return null;
+      return engine.call('project.import', { archive, location }, PROJECT_OPEN_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectImported, async (event, jobId: unknown): Promise<ForgeResult<unknown>> => {
+      const refused = { ok: false as const, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine) return refused;
+      const clean = sanitizeWorkParams('job.get', { id: jobId });
+      if (!clean) return refused;
+      const res = await engine.call('job.get', clean, 10_000);
+      if (!res.ok) return res;
+      const job = res.value as { kind?: unknown; status?: unknown; result?: unknown };
+      const folder =
+        job.kind === 'project_import' && job.status === 'completed' ? projectPathOf(job.result) : null;
+      if (!folder) return refused;
+      openableProjects.allow(folder);
+      return { ok: true, value: folder };
+    });
     // BT-04.01.08: the backup folder comes from the system dialog, never from the page
     ipcMain.handle(IPC.projectBackup, async (event): Promise<ForgeResult<unknown> | null> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;

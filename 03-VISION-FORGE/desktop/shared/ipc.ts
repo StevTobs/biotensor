@@ -22,6 +22,8 @@ export const IPC = {
   projectSettings: 'forge:project:settings',
   projectUpdate: 'forge:project:update',
   projectBackup: 'forge:project:backup',
+  projectImport: 'forge:project:import',
+  projectImported: 'forge:project:imported',
   workCall: 'forge:work:call',
   workImport: 'forge:work:import',
   workPredict: 'forge:work:predict',
@@ -208,6 +210,13 @@ export interface ProjectBridge {
    * Resolves null when the dialog is cancelled; otherwise a job to follow with `work.call('job.get')`.
    */
   backup(): Promise<ForgeResult<{ job_id: string; file: string }> | null>;
+  /**
+   * Imports a project file (.zip from Backup / Export) as a new Project (BT-04.01.09): the file and the target
+   * folder are picked in system dialogs. Resolves null when a dialog is cancelled.
+   */
+  importProject(): Promise<ForgeResult<{ job_id: string; name: string }> | null>;
+  /** After the import job completed: the new Project's folder, allowed for `open`. */
+  importedPath(jobId: string): Promise<ForgeResult<string>>;
 }
 
 export interface RecentProject {
@@ -292,7 +301,7 @@ export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JobInfo<R = unknown> {
   id: string;
-  kind: 'import' | 'train' | 'export' | 'predict' | 'backup';
+  kind: 'import' | 'train' | 'export' | 'predict' | 'backup' | 'project_import';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;

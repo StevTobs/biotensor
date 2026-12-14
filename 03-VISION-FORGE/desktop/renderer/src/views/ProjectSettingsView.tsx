@@ -348,7 +348,7 @@ function BackupCard({ onDone }: { onDone: () => void }) {
   return (
     <section className="project-settings__card bt-card" aria-labelledby="project-backup-title">
       <h2 id="project-backup-title" className="bt-h3">
-        สำรองข้อมูล Project
+        สำรองข้อมูล / Export Project
       </h2>
       <p className="bt-caption">
         สร้างไฟล์ .zip หนึ่งไฟล์ที่มีฐานข้อมูล รูปภาพ ผลการ Train และโมเดลที่ Export ไว้ ตรวจไฟล์ซ้ำหลังเขียนเสร็จ ทำได้ขณะเปิด
@@ -380,7 +380,9 @@ function BackupCard({ onDone }: { onDone: () => void }) {
           {workErrorMessage((error ?? job?.error) as ForgeError)}
         </div>
       )}
-      <p className="bt-caption">การกู้คืนจากไฟล์สำรองจะเปิดใช้ในขั้นตอน BT-04.01.09 (Import / Export Project)</p>
+      <p className="bt-caption">
+        ใช้ไฟล์นี้ย้าย Project ไปเครื่องอื่น หรือกู้คืนได้ที่หน้าหลัก ปุ่ม &quot;นำเข้า Project (.zip)&quot;
+      </p>
     </section>
   );
 }

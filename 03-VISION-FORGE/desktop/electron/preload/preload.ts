@@ -39,6 +39,8 @@ const IPC = {
   projectSettings: 'forge:project:settings',
   projectUpdate: 'forge:project:update',
   projectBackup: 'forge:project:backup',
+  projectImport: 'forge:project:import',
+  projectImported: 'forge:project:imported',
   workCall: 'forge:work:call',
   workImport: 'forge:work:import',
   workPredict: 'forge:work:predict',
@@ -96,6 +98,10 @@ const bridge: ForgeBridge = {
     settings: () => ipcRenderer.invoke(IPC.projectSettings) as Promise<ForgeResult<ProjectSettings>>,
     update: (changes: ProjectUpdate) =>
       ipcRenderer.invoke(IPC.projectUpdate, { ...changes }) as Promise<ForgeResult<OpenProjectInfo>>,
+    importProject: () =>
+      ipcRenderer.invoke(IPC.projectImport) as Promise<ForgeResult<{ job_id: string; name: string }> | null>,
+    importedPath: (jobId: string) =>
+      ipcRenderer.invoke(IPC.projectImported, jobId) as Promise<ForgeResult<string>>,
     backup: () =>
       ipcRenderer.invoke(IPC.projectBackup) as Promise<ForgeResult<{ job_id: string; file: string }> | null>,
   }),

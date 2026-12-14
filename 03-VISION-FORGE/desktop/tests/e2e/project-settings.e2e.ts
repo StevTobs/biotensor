@@ -3,7 +3,7 @@
  * Project folder in a temporary location. Checks the database itself, not only the screen.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
@@ -191,4 +191,43 @@ test('BT-04.01.08 back up the open project into a checked zip in the picked fold
     'ยังไม่เคย',
   );
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.08-backup.png'), fullPage: true });
+
+  // BT-04.01.09: import the file as a new Project in another folder; it opens with the same data
+  const restoreTo = path.join(work, 'restored');
+  mkdirSync(restoreTo, { recursive: true });
+  await app.evaluate(
+    ({ dialog }, picks) => {
+      let n = 0;
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picks[n++] ?? ''] });
+    },
+    [path.join(dest, zips[0]!), restoreTo],
+  );
+  await page.getByRole('link', { name: 'หน้าหลัก', exact: true }).click();
+  await page.getByTestId('home-import-project').click();
+  await expect(page.getByTestId('home-project-path')).toHaveText(path.join(restoreTo, 'Backup ตัวอย่าง'), {
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId('project-name')).toContainText('Backup ตัวอย่าง');
+  expect(dbRow(path.join(restoreTo, 'Backup ตัวอย่าง'))).toEqual({ name: 'Backup ตัวอย่าง', task: 'detection' });
+  await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.09-import.png'), fullPage: true });
+});
+
+test('BT-04.01.09 a file that is not a project is explained and nothing is created', async () => {
+  const folder = makeProject('Import Check ตัวอย่าง');
+  const { app, page } = await startWith(folder, 'Import Check ตัวอย่าง');
+  const fake = path.join(work, 'not-a-project.zip');
+  writeFileSync(fake, 'not a zip');
+  const into = path.join(work, 'into');
+  mkdirSync(into, { recursive: true });
+  await app.evaluate(
+    ({ dialog }, picks) => {
+      let n = 0;
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picks[n++] ?? ''] });
+    },
+    [fake, into],
+  );
+  await page.getByRole('link', { name: 'หน้าหลัก', exact: true }).click();
+  await page.getByTestId('home-import-project').click();
+  await expect(page.getByTestId('home-import-error')).toContainText('ไม่ใช่ไฟล์ Project');
+  expect(readdirSync(into)).toEqual([]);
 });

@@ -128,6 +128,8 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
       'current',
       'defaultLocation',
       'forgetRecent',
+      'importProject',
+      'importedPath',
       'open',
       'recent',
       'settings',

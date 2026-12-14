@@ -6,7 +6,7 @@
  * data.
  */
 import { useState } from 'react';
-import type { AppInfo, OpenProjectInfo, ProjectSummary } from '../../../shared/ipc';
+import type { AppInfo, ForgeError, OpenProjectInfo, ProjectSummary } from '../../../shared/ipc';
 import { CAPABILITY_GROUPS, hasLockedCapabilities, workflowNodesText } from '../license/capabilities';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import {
@@ -21,6 +21,7 @@ import { CreateProjectDialog } from '../project/CreateProjectDialog';
 import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
 import { useOptionalProject, type ProjectContextValue } from '../project/ProjectContext';
 import { ROUTES, hrefFor, type RouteId } from '../routes';
+import { percent, useJob, workErrorMessage } from '../work/work';
 
 const PIPELINE: readonly RouteId[] = [
   'dataset',
@@ -82,6 +83,7 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           >
             {project?.busy ? 'กำลังเปิด…' : 'เปิด Project'}
           </button>
+          <ImportProjectButton disabled={!canCreate} onImported={(p) => void project?.open(p)} />
         </div>
 
         {project?.error && (
@@ -348,5 +350,54 @@ function RecentList({ project, canOpen }: { project: ProjectContextValue | null;
         </li>
       ))}
     </ul>
+  );
+}
+
+/** BT-04.01.09: a project file (.zip from Backup / Export) becomes a new Project, then opens. */
+function ImportProjectButton({
+  disabled,
+  onImported,
+}: {
+  disabled: boolean;
+  onImported: (path: string) => void;
+}) {
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [error, setError] = useState<ForgeError | null>(null);
+  const [starting, setStarting] = useState(false);
+  const job = useJob<{ path: string; name: string }>(jobId, (j) => {
+    if (j.status !== 'completed') return;
+    void window.forge?.project.importedPath(j.id).then((res) => {
+      if (res.ok) onImported(res.value);
+      else setError(res.error);
+    });
+  });
+  const running = starting || job?.status === 'running';
+  const start = async () => {
+    setStarting(true);
+    setError(null);
+    const res = await window.forge?.project.importProject();
+    setStarting(false);
+    if (!res) return;
+    if (res.ok) setJobId(res.value.job_id);
+    else setError(res.error);
+  };
+  const failure = error ?? (job?.status === 'failed' ? job.error : null);
+  return (
+    <>
+      <button
+        type="button"
+        className="bt-btn bt-btn--ghost"
+        disabled={disabled || running}
+        data-testid="home-import-project"
+        onClick={() => void start()}
+      >
+        {running ? `กำลังนำเข้า… ${job ? percent(job.progress, 0) : ''}` : 'นำเข้า Project (.zip)'}
+      </button>
+      {failure && (
+        <div className="bt-alert bt-alert--danger" role="alert" data-testid="home-import-error">
+          {workErrorMessage(failure)}
+        </div>
+      )}
+    </>
   );
 }

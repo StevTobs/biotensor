@@ -120,6 +120,7 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
     shellKeys: ['openExternal', 'rendererReady'],
     // BT-04.01.04–07
     projectKeys: [
+      'backup',
       'chooseLocation',
       'chooseProject',
       'close',

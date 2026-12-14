@@ -129,6 +129,7 @@ export function projectSettings(overrides: Partial<ProjectSettings> = {}): Proje
     size_files: 3,
     size_complete: true,
     task_locked: false,
+    last_backup_at: null,
     ...overrides,
   };
 }
@@ -160,6 +161,9 @@ export function projectBridge() {
       Object.assign(saved, changes);
       return ok<OpenProjectInfo>(openProject({ ...saved }));
     }),
+    backup: vi.fn(async (): Promise<ForgeResult<{ job_id: string; file: string }> | null> =>
+      ok({ job_id: '7a3c2f4e-0000-4000-8000-0000000000b1', file: 'Sample-backup-20261214-120000.zip' }),
+    ),
   } satisfies ProjectBridge;
 }
 

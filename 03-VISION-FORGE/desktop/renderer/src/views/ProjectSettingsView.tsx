@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useId, useState, type SyntheticEvent } from 'react';
 import type {
+  BackupResult,
   ForgeError,
   OpenProjectInfo,
   ProjectSettings,
@@ -28,6 +29,7 @@ import {
   taskLabel,
 } from '../project/project';
 import { hrefFor } from '../routes';
+import { percent, useJob, workErrorMessage } from '../work/work';
 
 export function ProjectSettingsView({ license }: { license: LicenseContextValue | null }) {
   const project = useOptionalProject();
@@ -90,6 +92,11 @@ export function ProjectSettingsView({ license }: { license: LicenseContextValue 
             license={license}
             onSaved={(info) => {
               setSettings((prev) => (prev ? { ...prev, ...info } : prev));
+            }}
+          />
+          <BackupCard
+            onDone={() => {
+              void load();
             }}
           />
           <Details settings={settings} />
@@ -292,6 +299,11 @@ function Details({ settings }: { settings: ProjectSettings }) {
     ['แก้ไขล่าสุด', formatDateTime(settings.updated_at), 'updated'],
     ['สร้างด้วย Vision Forge', settings.created_with_app_version ?? '-', 'app-version'],
     ['รุ่นรูปแบบไฟล์ (schema)', String(settings.schema_version), 'schema'],
+    [
+      'สำรองข้อมูลล่าสุด',
+      settings.last_backup_at ? formatDateTime(settings.last_backup_at) : 'ยังไม่เคย',
+      'backup',
+    ],
     ['Project ID', settings.id, 'id'],
   ];
   return (
@@ -308,6 +320,67 @@ function Details({ settings }: { settings: ProjectSettings }) {
         ))}
       </dl>
       <p className="bt-caption">ข้อมูลทั้งหมดอยู่ในโฟลเดอร์ Project บนเครื่องนี้ ไม่มีการส่งขึ้น Cloud</p>
+    </section>
+  );
+}
+
+/** BT-04.01.08: one zip file with the database, images, runs and exports, checked after writing. */
+function BackupCard({ onDone }: { onDone: () => void }) {
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [error, setError] = useState<ForgeError | null>(null);
+  const [starting, setStarting] = useState(false);
+  const job = useJob<BackupResult>(jobId, (j) => {
+    if (j.status === 'completed') onDone();
+  });
+  const running = starting || job?.status === 'running';
+
+  const start = async () => {
+    setStarting(true);
+    setError(null);
+    const res = await window.forge?.project.backup();
+    setStarting(false);
+    if (!res) return; // dialog cancelled
+    if (res.ok) setJobId(res.value.job_id);
+    else setError(res.error);
+  };
+  const verifying = (job?.detail as { phase?: string } | undefined)?.phase === 'verifying';
+
+  return (
+    <section className="project-settings__card bt-card" aria-labelledby="project-backup-title">
+      <h2 id="project-backup-title" className="bt-h3">
+        สำรองข้อมูล Project
+      </h2>
+      <p className="bt-caption">
+        สร้างไฟล์ .zip หนึ่งไฟล์ที่มีฐานข้อมูล รูปภาพ ผลการ Train และโมเดลที่ Export ไว้ ตรวจไฟล์ซ้ำหลังเขียนเสร็จ ทำได้ขณะเปิด
+        Project อยู่ ไฟล์อยู่บนเครื่องหรือไดรฟ์ที่คุณเลือกเท่านั้น
+      </p>
+      <button
+        type="button"
+        className="bt-btn bt-btn--secondary"
+        disabled={running}
+        onClick={() => void start()}
+        data-testid="project-backup-start"
+      >
+        {running ? 'กำลังสำรองข้อมูล…' : 'สำรองข้อมูลตอนนี้'}
+      </button>
+      {job?.status === 'running' && (
+        <p aria-live="polite" data-testid="project-backup-progress">
+          {verifying ? 'กำลังตรวจไฟล์สำรอง…' : `กำลังเขียนไฟล์ ${percent(job.progress)}`}
+        </p>
+      )}
+      {job?.status === 'completed' && job.result && (
+        <div className="bt-alert bt-alert--success" role="status" data-testid="project-backup-done">
+          สำรองข้อมูลเสร็จและตรวจแล้ว: <strong>{job.result.file}</strong> ({formatBytes(job.result.bytes)},{' '}
+          {job.result.files.toLocaleString('th-TH')} ไฟล์)
+          <div className="bt-caption bt-mono">{job.result.folder}</div>
+        </div>
+      )}
+      {(error ?? (job?.status === 'failed' ? job.error : null)) && (
+        <div className="bt-alert bt-alert--danger" role="alert" data-testid="project-backup-error">
+          {workErrorMessage((error ?? job?.error) as ForgeError)}
+        </div>
+      )}
+      <p className="bt-caption">การกู้คืนจากไฟล์สำรองจะเปิดใช้ในขั้นตอน BT-04.01.09 (Import / Export Project)</p>
     </section>
   );
 }

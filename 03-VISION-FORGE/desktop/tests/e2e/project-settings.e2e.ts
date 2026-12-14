@@ -3,7 +3,7 @@
  * Project folder in a temporary location. Checks the database itself, not only the screen.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
@@ -155,4 +155,40 @@ test('the renderer cannot send other fields or change a closed project', async (
   expect(results.badTask).toMatchObject({ ok: false, error: { code: 'BT-ENG-0400' } });
   expect(results.closed).toMatchObject({ ok: false, error: { code: 'BT-ENG-2013' } });
   expect(dbRow(folder).name).toBe('Guard ตัวอย่าง');
+});
+
+test('BT-04.01.08 back up the open project into a checked zip in the picked folder', async () => {
+  const folder = makeProject('Backup ตัวอย่าง', true);
+  const { app, page } = await startWith(folder, 'Backup ตัวอย่าง');
+  await expect(page.getByTestId('project-settings-details').locator('[data-key="backup"] dd')).toHaveText(
+    'ยังไม่เคย',
+  );
+  const dest = path.join(work, 'backups');
+  mkdirSync(dest, { recursive: true });
+  await app.evaluate(({ dialog }, f) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] });
+  }, dest);
+  await page.getByTestId('project-backup-start').click();
+  await expect(page.getByTestId('project-backup-done')).toBeVisible({ timeout: 60_000 });
+  const zips = readdirSync(dest).filter((n) => n.endsWith('.zip'));
+  expect(zips).toHaveLength(1);
+  expect(zips[0]).toMatch(/^Backup-ตัวอย่าง-backup-\d{8}-\d{6}\.zip$/);
+  expect(readdirSync(dest).filter((n) => n.endsWith('.part'))).toEqual([]);
+  // The zip holds a readable copy of the database with the same project
+  const listed = py(
+    [
+      'import json, sqlite3, sys, tempfile, zipfile, os',
+      'z = zipfile.ZipFile(sys.argv[1])',
+      'm = json.loads(z.read("backup.json"))',
+      'd = tempfile.mkdtemp(); p = os.path.join(d, "p.db"); open(p, "wb").write(z.read("project.db"))',
+      'c = sqlite3.connect(p); n = c.execute("SELECT name FROM project").fetchone()[0]; c.close()',
+      'print(json.dumps({"name": n, "files": len(m["files"]), "format": m["format"]}))',
+    ].join('\n'),
+    path.join(dest, zips[0]!),
+  );
+  expect(JSON.parse(listed)).toEqual({ name: 'Backup ตัวอย่าง', files: 1, format: 'biotensor-forge-backup' });
+  await expect(page.getByTestId('project-settings-details').locator('[data-key="backup"] dd')).not.toHaveText(
+    'ยังไม่เคย',
+  );
+  await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.08-backup.png'), fullPage: true });
 });

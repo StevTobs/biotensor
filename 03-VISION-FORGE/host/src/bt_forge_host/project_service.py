@@ -357,13 +357,15 @@ class ProjectService:
             counts = {table: current.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608
                       for table in ("image", "annotation", "training_run", "model_version")}
             classes = current.conn.execute("SELECT COUNT(*) FROM class WHERE deleted = 0").fetchone()[0]
+            last = current.conn.execute("SELECT value FROM meta WHERE key = 'last_backup_at'").fetchone()
         except sqlite3.Error:
             raise app_error(DAMAGED, "the project database cannot be read") from None
         size, files, complete = _folder_size(current.path)
         return {**current.summary, "images": counts["image"], "annotations": counts["annotation"],
                 "classes": classes, "training_runs": counts["training_run"], "models": counts["model_version"],
                 "size_bytes": size, "size_files": files, "size_complete": complete,
-                "task_locked": bool(counts["annotation"] or counts["training_run"])}
+                "task_locked": bool(counts["annotation"] or counts["training_run"]),
+                "last_backup_at": last[0] if last else None}
 
     def update(self, params: dict[str, Any]) -> dict[str, Any]:
         """Rename the project and / or change its task. The folder keeps its name (it is open and locked)."""

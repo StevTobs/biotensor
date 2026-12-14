@@ -38,6 +38,7 @@ const IPC = {
   projectForgetRecent: 'forge:project:forget-recent',
   projectSettings: 'forge:project:settings',
   projectUpdate: 'forge:project:update',
+  projectBackup: 'forge:project:backup',
   workCall: 'forge:work:call',
   workImport: 'forge:work:import',
   workPredict: 'forge:work:predict',
@@ -95,6 +96,8 @@ const bridge: ForgeBridge = {
     settings: () => ipcRenderer.invoke(IPC.projectSettings) as Promise<ForgeResult<ProjectSettings>>,
     update: (changes: ProjectUpdate) =>
       ipcRenderer.invoke(IPC.projectUpdate, { ...changes }) as Promise<ForgeResult<OpenProjectInfo>>,
+    backup: () =>
+      ipcRenderer.invoke(IPC.projectBackup) as Promise<ForgeResult<{ job_id: string; file: string }> | null>,
   }),
   work: Object.freeze({
     call: <M extends WorkMethod>(method: M, params: WorkMethods[M]['params']) =>

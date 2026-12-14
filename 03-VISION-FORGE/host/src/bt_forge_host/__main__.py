@@ -18,6 +18,7 @@ from typing import Any
 from bt_license_client import LicenseClient, SecureStore
 
 from . import __version__
+from .backup import BackupService
 from .config import ConfigError, HostConfig, load_config
 from .dataset import DatasetService
 from .jobs import Jobs
@@ -46,6 +47,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     jobs = Jobs()
     dataset = DatasetService(projects, jobs)
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
+    backups = BackupService(projects, jobs, app_version)
     # Loading PyTorch takes seconds: find the device and models in the background at start-up.
     threading.Thread(target=training.options, args=({},), name="ai-probe", daemon=True).start()
     projects.before_close.append(lambda folder: jobs.stop_project(str(folder)))  # jobs end before their project
@@ -59,7 +61,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                 "licensing_configured": config.licensing_configured}
 
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
-            **dataset.handlers(), **training.handlers()}
+            **dataset.handlers(), **training.handlers(), **backups.handlers()}
 
 
 def main(argv: list[str] | None = None) -> int:

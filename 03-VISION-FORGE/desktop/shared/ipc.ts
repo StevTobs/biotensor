@@ -21,6 +21,7 @@ export const IPC = {
   projectForgetRecent: 'forge:project:forget-recent',
   projectSettings: 'forge:project:settings',
   projectUpdate: 'forge:project:update',
+  projectBackup: 'forge:project:backup',
   workCall: 'forge:work:call',
   workImport: 'forge:work:import',
   workPredict: 'forge:work:predict',
@@ -202,6 +203,11 @@ export interface ProjectBridge {
   settings(): Promise<ForgeResult<ProjectSettings>>;
   /** Renames the open Project and / or changes its task; the folder keeps its name. */
   update(changes: ProjectUpdate): Promise<ForgeResult<OpenProjectInfo>>;
+  /**
+   * Backs up the open Project into one zip file in a folder picked in the system dialog (BT-04.01.08).
+   * Resolves null when the dialog is cancelled; otherwise a job to follow with `work.call('job.get')`.
+   */
+  backup(): Promise<ForgeResult<{ job_id: string; file: string }> | null>;
 }
 
 export interface RecentProject {
@@ -234,6 +240,17 @@ export interface ProjectSettings extends OpenProjectInfo {
   size_complete: boolean;
   /** The task cannot change once there are annotations or training runs. */
   task_locked: boolean;
+  /** When the last backup of this Project was made (BT-04.01.08), or null. */
+  last_backup_at: string | null;
+}
+
+/** Result of a finished backup job (BT-04.01.08). */
+export interface BackupResult {
+  file: string;
+  folder: string;
+  bytes: number;
+  files: number;
+  created_at: string;
 }
 
 export interface OpenProjectInfo extends ProjectSummary {
@@ -275,7 +292,7 @@ export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JobInfo<R = unknown> {
   id: string;
-  kind: 'import' | 'train' | 'export' | 'predict';
+  kind: 'import' | 'train' | 'export' | 'predict' | 'backup';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;

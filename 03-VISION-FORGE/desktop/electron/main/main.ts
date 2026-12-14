@@ -418,6 +418,18 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
       return engine.call('project.update', { ...changes }, PROJECT_CREATE_TIMEOUT_MS);
     });
+    // BT-04.01.08: the backup folder comes from the system dialog, never from the page
+    ipcMain.handle(IPC.projectBackup, async (event): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์สำหรับเก็บไฟล์สำรอง Project',
+        defaultPath: app.getPath('documents'),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return engine.call('project.backup', { destination: folder }, PROJECT_CREATE_TIMEOUT_MS);
+    });
     ipcMain.handle(
       IPC.workCall,
       async (event, method: unknown, params: unknown): Promise<ForgeResult<unknown>> => {

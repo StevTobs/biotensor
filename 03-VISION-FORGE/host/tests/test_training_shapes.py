@@ -23,11 +23,12 @@ from .test_project_service import err, status
 from .test_project_settings import Licence
 from .test_training import ENGINE_DIR, ENGINE_PY, FULL, WEIGHTS
 
+PRO = {**FULL, "forge.training.queue": True, "forge.annotation.ai_assist": True}
 needs_engine = pytest.mark.skipif(not ENGINE_PY.is_file(), reason="AI engine venv not installed")
 
 
 def shape_project(tmp_path: Path, task: str, n: int = 12, engine: bool = True):
-    ds, projects, jobs, folder = setup(tmp_path, task=task, licence=Licence(status(entitlements=FULL)))
+    ds, projects, jobs, folder = setup(tmp_path, task=task, licence=Licence(status(entitlements=PRO)))
     files = make_images(tmp_path / "src", n, seed=3, size=(96, 72))
     assert run_import(ds, jobs, files)["status"] == "completed"
     cid = ds.create_class({"name": "ชิ้นงาน"})["id"]
@@ -156,3 +157,23 @@ def test_instance_segmentation_trains_from_polygons(tmp_path):
     assert run["architecture"] == "maskrcnn_mobilenet_v3_large_fpn"
     assert tr.run_detail({"run_id": run["id"]})["evaluation"]["iou_kind"] == "mask"
     projects.close({})
+
+
+def test_queue_needs_the_training_queue_feature(tmp_path):
+    import threading
+
+    from bt_forge_host.training import QUEUE_FEATURE, TrainingService
+
+    ds, projects, jobs, _folder = setup(tmp_path, task="detection", licence=Licence(status(entitlements=FULL)))
+    tr = TrainingService(projects, jobs, None, None, WEIGHTS)
+    release = threading.Event()
+    busy = jobs.start("train", str(_folder), lambda _j: release.wait(10))
+    try:
+        with pytest.raises(RpcError) as e:
+            tr.start({"queue": True})
+        assert (e.value.data or {}).get("feature") == QUEUE_FEATURE
+    finally:
+        release.set()
+        wait(jobs, busy.id)
+    projects.close({})
+    assert ds

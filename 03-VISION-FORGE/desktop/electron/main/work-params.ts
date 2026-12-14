@@ -126,6 +126,28 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'annotation.pending': only(['limit'], (r) =>
     r['limit'] === undefined ? {} : isInt(r['limit'], 1, 1000) ? { limit: r['limit'] } : null,
   ),
+  'annotation.autoLabel': only(['name', 'threshold', 'scope', 'image_ids'], (r) => {
+    if (!isExportName(r['name'])) return null;
+    const out: Record<string, unknown> = { name: r['name'] };
+    const th = r['threshold'];
+    if (th !== undefined) {
+      if (!isNum(th) || th < 0.05 || th > 0.99) return null;
+      out['threshold'] = th;
+    }
+    const scope = r['scope'];
+    if (scope !== undefined) {
+      if (scope !== 'unlabeled' && scope !== 'selected') return null;
+      out['scope'] = scope;
+    }
+    if (r['image_ids'] !== undefined) {
+      const list = ids(r['image_ids']);
+      if (!list) return null;
+      out['image_ids'] = list;
+    }
+    if (out['scope'] === 'selected' && !out['image_ids']) return null;
+    return out;
+  }),
+  'annotation.clearSuggestions': none,
   'annotation.quality': none,
   'dataset.quality': none,
   'dataset.qualityReport': none,

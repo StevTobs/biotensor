@@ -360,7 +360,8 @@ export interface JobInfo<R = unknown> {
     | 'ai_install'
     | 'benchmark'
     | 'quality'
-    | 'dataset_export';
+    | 'dataset_export'
+    | 'autolabel';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -524,6 +525,15 @@ export interface TrainEstimate {
 
 /** BT-04.01.13: what `job.list` returns per job (no result payload). */
 export type JobSummary = Omit<JobInfo, 'result'>;
+
+/** Result of an Auto Label job (BT-04.04.12). */
+export interface AutoLabelResult {
+  images: number;
+  labelled: number;
+  suggestions: number;
+  unreadable: number;
+  unknown_classes: string[];
+}
 
 export interface ImportCounts {
   total: number;
@@ -746,6 +756,12 @@ export interface WorkMethods {
       }[];
     };
   };
+  /** BT-04.04.12 / .14 / .15 suggestions from an exported model of this project (stored for review) */
+  'annotation.autoLabel': {
+    params: { name: string; threshold?: number; scope?: 'unlabeled' | 'selected'; image_ids?: number[] };
+    result: { job_id: string; images: number };
+  };
+  'annotation.clearSuggestions': { params: Record<string, never>; result: { removed: number } };
   'annotation.quality': {
     params: Record<string, never>;
     result: { counts: Partial<Record<AnnotationIssue['code'], number>>; issues: AnnotationIssue[] };

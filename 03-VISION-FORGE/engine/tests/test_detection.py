@@ -157,3 +157,16 @@ def test_classification_config_accepts_optimizer_and_augment() -> None:
         classification.TrainConfig.parse({**base, "optimizer": "lion"})
     with pytest.raises(EngineError):
         classification.TrainConfig.parse({**base, "augment": {"cutmix": True}})
+
+
+def test_label_rle_matches_the_annotation_format() -> None:
+    import numpy as np
+
+    from biotensor_engine.cli import _rle
+
+    m = np.zeros((3, 4), dtype=bool)
+    m[1, 1:3] = True
+    assert _rle(m) == {"size": [3, 4], "counts": [5, 2, 5]}
+    full = np.ones((2, 2), dtype=bool)
+    assert _rle(full) == {"size": [2, 2], "counts": [0, 4]}
+    assert sum(_rle(m)["counts"]) == 12

@@ -158,6 +158,92 @@ def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]
     )
 
 
+def _rle(mask: Any) -> dict[str, Any]:
+    """Row-major run lengths of a bool [h, w] array, first run is background (the Forge annotation format)."""
+    import numpy as np
+
+    flat = np.asarray(mask, dtype=np.uint8).reshape(-1)
+    change = np.flatnonzero(np.diff(flat)) + 1
+    edges = np.concatenate(([0], change, [flat.size]))
+    counts = np.diff(edges).tolist()
+    if flat.size and flat[0] == 1:
+        counts = [0, *counts]
+    return {"size": [int(mask.shape[0]), int(mask.shape[1])], "counts": [int(c) for c in counts]}
+
+
+def cmd_label(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """BT-04.04.12 / .14 / .15: suggest annotations for many pictures with an exported model.
+
+    Reads ``--list`` (JSON ``[{"id": int, "path": str}]``) and writes ``--out`` (JSON, one entry per picture);
+    progress events go to stdout. Pictures that cannot be read are reported, not fatal.
+    """
+    import torch
+    import torch.nn.functional as F  # noqa: N812
+    from torchvision.transforms import v2
+
+    from biotensor_engine.export.native import load_native
+    from biotensor_engine.models.catalog import production_registry
+    from biotensor_engine.train.classification import open_rgb
+
+    items = json.loads(Path(args.list).read_text(encoding="utf-8"))
+    device = "cuda" if args.device != "cpu" and torch.cuda.is_available() else "cpu"
+    native = load_native(Path(args.artifact), production_registry(), device=device)
+    d = native.descriptor
+    inp = d["input"]
+    norm = inp["normalize"]
+    prep = v2.Compose([v2.PILToTensor(), v2.Resize((inp["height"], inp["width"]), antialias=True),
+                       v2.ToDtype(torch.float32), v2.Lambda(lambda t: t * norm["scale"]),
+                       v2.Normalize(norm["mean"], norm["std"])])
+    names = {c["id"]: c["name"] for c in d["classes"]}
+    shapes_task = d.get("task") in ("detection", "instance-segmentation")
+    results: list[dict[str, Any]] = []
+    for n, item in enumerate(items):
+        entry: dict[str, Any] = {"id": item["id"]}
+        try:
+            image = open_rgb(Path(item["path"]))
+        except Exception:  # noqa: BLE001 (any unreadable picture is skipped and reported)
+            entry["error"] = "unreadable"
+            results.append(entry)
+            continue
+        x = prep(image).unsqueeze(0).to(device)
+        with torch.inference_mode():
+            out = native.model(x)
+        if shapes_task:
+            from biotensor_engine.models.detection import unpack
+
+            sx, sy = image.width / inp["width"], image.height / inp["height"]
+            objs = []
+            dets = unpack(out, 0, inp["height"], inp["width"], args.threshold)[: args.max_objects]
+            for q, det in zip(_kept(out, args.threshold), dets, strict=False):
+                x0, y0, bw, bh = det["box"]
+                obj: dict[str, Any] = {"class": names.get(det["class_index"]), "score": round(det["score"], 4),
+                                       "box": [round(x0 * sx, 1), round(y0 * sy, 1), round(bw * sx, 1),
+                                               round(bh * sy, 1)]}
+                if "pred_masks" in out:
+                    m = F.interpolate(out["pred_masks"][0, q][None, None].float(), size=(image.height, image.width),
+                                      mode="bilinear", align_corners=False)[0, 0] > 0.5
+                    if bool(m.any()):
+                        obj["mask"] = _rle(m.cpu().numpy())
+                objs.append(obj)
+            entry["objects"] = objs
+        else:
+            probs = out["logits"].softmax(1)[0]
+            score, idx = probs.max(0)
+            entry["label"] = {"class": names.get(int(idx)), "score": round(float(score), 4)}
+        results.append(entry)
+        emit({"event": "progress", "done": n + 1, "total": len(items)})
+    Path(args.out).write_text(json.dumps({"task": d.get("task"), "results": results}), encoding="utf-8")
+    emit({"event": "result", "images": len(results)})
+
+
+def _kept(out: Any, threshold: float) -> list[int]:
+    """Query indices in the same order as ``unpack`` (best first), to find each detection's mask."""
+    probs = out["pred_logits"][0].softmax(-1)
+    scores, _ = probs[:, :-1].max(-1)
+    keep = (scores >= threshold).nonzero().flatten().tolist()
+    return sorted(keep, key=lambda k: -float(scores[k]))
+
+
 def cmd_benchmark(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
     from biotensor_engine.benchmark import run_benchmark
 
@@ -182,6 +268,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--top", type=int, default=5)
     p.add_argument("--threshold", type=float, default=0.5)
     p.add_argument("--max-objects", type=int, default=100)
+    p = sub.add_parser("label")
+    p.add_argument("--artifact", required=True)
+    p.add_argument("--list", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--max-objects", type=int, default=100)
+    p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     p = sub.add_parser("benchmark")
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     p.add_argument("--architecture", default="mobilenet_v3_large")
@@ -192,7 +285,7 @@ def main(argv: list[str] | None = None) -> int:
 
     emit = _emitter(_protocol_stream())
     commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict,
-                "benchmark": cmd_benchmark}
+                "label": cmd_label, "benchmark": cmd_benchmark}
     from biotensor_engine.errors import EngineError, TrainErrorCode
 
     try:

@@ -4,18 +4,32 @@
  * shape editor (boxes, polygons, brush / eraser masks).
  */
 import { useCallback, useState, type KeyboardEvent } from 'react';
-import { imageUrl, type ForgeError, type ImageItem, type OpenProjectInfo } from '../../../shared/ipc';
+import {
+  imageUrl,
+  type ForgeError,
+  type ImageItem,
+  type LicenseStatus,
+  type OpenProjectInfo,
+} from '../../../shared/ipc';
 import { readOnlyMessage } from '../project/project';
 import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, useLoad, workErrorMessage } from '../work/work';
 import { useClasses } from './DatasetView';
 import { ShapeEditor } from '../annotate/ShapeEditor';
+import { AutoLabelPanel } from '../annotate/AutoLabelPanel';
 
 const BATCH = 200;
 
-export function AnnotationView({ project }: { project: OpenProjectInfo }) {
+export function AnnotationView({
+  project,
+  license = null,
+}: {
+  project: OpenProjectInfo;
+  license?: LicenseStatus | null;
+}) {
   const tr = useT();
+  const [revision, setRevision] = useState(0);
   const { classes } = useClasses();
   const [onlyUnlabeled, setOnlyUnlabeled] = useState(true);
   const [index, setIndex] = useState(0);
@@ -28,7 +42,19 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
   const items: ImageItem[] = value?.items ?? [];
   const total = value?.total ?? 0;
 
-  if (project.task !== 'classification') return <ShapeEditor project={project} classes={classes} />;
+  if (project.task !== 'classification')
+    return (
+      <>
+        <AutoLabelPanel
+          project={project}
+          license={license}
+          onChanged={() => {
+            setRevision((r) => r + 1);
+          }}
+        />
+        <ShapeEditor key={revision} project={project} classes={classes} />
+      </>
+    );
 
   const at = Math.max(0, Math.min(index, items.length - 1));
   const item = items[at] ?? null;
@@ -76,6 +102,7 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
 
   return (
     <div className="work annotate" data-testid="annotation-view">
+      <AutoLabelPanel project={project} license={license} onChanged={reload} />
       {readOnly && (
         <div className="bt-alert bt-alert--warning" role="status">
           {readOnlyMessage(project.read_only_reason)}

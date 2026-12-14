@@ -21,6 +21,7 @@ from bt_license_client import LicenseClient, SecureStore
 
 from . import __version__
 from .ai_setup import AiSetupService, venv_python
+from .autolabel import AutoLabelService
 from .backup import BackupService
 from .config import ConfigError, HostConfig, load_config
 from .dataset import DatasetService
@@ -59,6 +60,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     if ai_home and not ai_python and (ai_home / ".venv" / "bt-ready").is_file():
         ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
+    autolabel = AutoLabelService(projects, jobs, dataset, shapes, training)
     training.tools = tools
     ai_setup = AiSetupService(jobs, ai_home, uv, engine_wheels, weights_manifest, data_dir / "weights",
                               on_ready=training.use_engine)
@@ -78,7 +80,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
 
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
             **dataset.handlers(),
-            **tools.handlers(), **shapes.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers(),
+            **tools.handlers(), **shapes.handlers(), **training.handlers(), **autolabel.handlers(),
+            **backups.handlers(), **ai_setup.handlers(),
             **hardware.handlers()}
 
 

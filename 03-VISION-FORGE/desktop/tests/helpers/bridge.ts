@@ -5,6 +5,7 @@ import type {
   DatasetVersion,
   QualityReport,
   RunDetail,
+  ExportInfo,
   Shape,
   HardwareInfo,
   CreateProjectRequest,
@@ -248,6 +249,15 @@ export interface FakeWork {
   shapes?: Map<number, Shape[]>;
   /** BT-04.05 / 04.06 sample run detail and queue */
   runDetail?: RunDetail;
+  exports?: ExportInfo[];
+  pending?: {
+    id: number;
+    image_id: number;
+    class_id: number;
+    kind: string;
+    confidence: number | null;
+    origin: string;
+  }[];
   queue?: { id: number; position: number; queued_at: string; architecture?: string; epochs?: number }[];
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
@@ -347,7 +357,22 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return { updated: idList.length };
       }
       case 'annotation.pending':
-        return { total: 0, items: [] };
+        return { total: state.pending?.length ?? 0, items: state.pending ?? [] };
+      case 'annotation.autoLabel': {
+        const id = 'autolabel-job';
+        state.jobs.set(id, {
+          id,
+          kind: 'autolabel',
+          status: 'completed',
+          progress: 1,
+          detail: {},
+          result: { images: 2, labelled: 2, suggestions: 3, unreadable: 0, unknown_classes: [] },
+          error: null,
+        });
+        return { job_id: id, images: 2 };
+      }
+      case 'annotation.clearSuggestions':
+        return { removed: 3 };
       case 'annotation.quality':
         return { counts: { tiny: 1, no_shapes: 2 }, issues: [] };
       case 'dataset.quality':
@@ -481,7 +506,7 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       case 'export.run':
         return { job_id: 'export-job', name: 'sample-model1' };
       case 'export.list':
-        return { exports: [] };
+        return { exports: state.exports ?? [] };
       case 'history.state':
         return { undo: state.undoLabel ?? null, redo: null };
       case 'history.undo':

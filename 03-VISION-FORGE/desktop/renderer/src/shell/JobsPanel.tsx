@@ -10,6 +10,9 @@ import { locale, t, useT } from '../i18n';
  */
 /** Getters, so the label follows the current language each time it is read. */
 export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
+  get autolabel() {
+    return t('Auto Label', 'Auto Label');
+  },
   get import() {
     return t('นำเข้ารูปภาพ', 'Image import');
   },

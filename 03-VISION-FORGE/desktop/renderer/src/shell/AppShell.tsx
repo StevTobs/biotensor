@@ -100,7 +100,7 @@ export function AppShell() {
         ) : route.id === 'dataset' && project ? (
           <DatasetView key={project.path} project={project} />
         ) : route.id === 'annotation' && project ? (
-          <AnnotationView key={project.path} project={project} />
+          <AnnotationView key={project.path} project={project} license={license?.status ?? null} />
         ) : route.id === 'training' && project ? (
           <TrainingView key={project.path} project={project} license={license} />
         ) : route.id === 'evaluation' && project ? (

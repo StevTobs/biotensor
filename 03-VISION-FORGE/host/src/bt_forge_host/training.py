@@ -35,6 +35,7 @@ DATASET_NOT_READY = "BT-ENG-2202"
 TRAINING_RUNNING = "BT-ENG-2203"
 MODEL_NOT_FOUND = "BT-ENG-2204"
 ENGINE_FAILED = "BT-ENG-2205"
+QUEUE_FEATURE = "forge.training.queue"
 
 EXPORT_FEATURE = "forge.export.native"
 MIN_PER_CLASS = 3
@@ -248,6 +249,7 @@ class TrainingService:
         self.projects.require_writable(TASK_FEATURES[task])
         if self.jobs.running("train"):
             if params.get("queue") is True:  # BT-04.05.20: run after the current training
+                self.projects.require_writable(QUEUE_FEATURE)
                 return self._enqueue(current.path, params)
             raise app_error(TRAINING_RUNNING, "a training run is already in progress")
         if self.jobs.running("import"):
@@ -287,7 +289,8 @@ class TrainingService:
         else:
             rows = conn.execute(
                 "SELECT i.id, i.path, i.sha256, a.class_id FROM image i JOIN annotation a ON a.image_id = i.id "
-                "JOIN class c ON c.id = a.class_id WHERE i.status = 'ok' AND a.kind = 'label' AND c.deleted = 0 "
+                "JOIN class c ON c.id = a.class_id WHERE i.status = 'ok' AND a.kind = 'label' "
+                "AND a.review != 'rejected' AND c.deleted = 0 "
                 "ORDER BY i.id").fetchall()
         by_class: dict[int, list[int]] = {}
         for image_id, _p, _s, class_id in rows:

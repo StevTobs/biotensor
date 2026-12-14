@@ -14,6 +14,7 @@ images or licence information is sent anywhere.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -39,10 +40,12 @@ TORCH_INDEX = {"cuda": "https://download.pytorch.org/whl/cu130", "cpu": "https:/
 PYPI = "https://pypi.org/simple"
 WEIGHTS_HOST = "https://download.pytorch.org/"
 NEED_BYTES = {"cuda": 7 * 1024**3, "cpu": 2 * 1024**3}  # download + unpacked, with margin
+DOWNLOAD_BYTES = {"cuda": int(2.7 * 1024**3), "cpu": 350 * 1024**2}  # about what the PyTorch step downloads
+WATCH_SECONDS = 2.0
 CHUNK = 1024 * 1024
 WEIGHT_MAX_BYTES = 512 * 1024**2
 
-Runner = Callable[[Sequence[str], Job], None]
+Runner = Callable[..., None]  # (cmd, job, env=...) -> None
 Fetcher = Callable[[str, Path, Callable[[int], None]], None]
 
 
@@ -58,11 +61,11 @@ def venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
-def _run(cmd: Sequence[str], job: Job) -> None:
+def _run(cmd: Sequence[str], job: Job, env: dict[str, str] | None = None) -> None:
     """Runs one setup command; cancel kills it. Output goes to the log only (no user data in it)."""
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
     proc = subprocess.Popen(  # noqa: S603 (bundled uv / python with arguments we built)
-        list(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        list(cmd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         encoding="utf-8", errors="replace", creationflags=flags)
     job.on_cancel = proc.kill
     tail: list[str] = []
@@ -103,6 +106,39 @@ def _fetch(url: str, dest: Path, progress: Callable[[int], None]) -> None:
 
 class _Cancelled(Exception):
     pass
+
+
+def _dir_bytes(folder: Path) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            with contextlib.suppress(OSError):
+                total += os.lstat(os.path.join(root, name)).st_size
+    return total
+
+
+class _Watch:
+    """While a long step runs, moves the job's progress with the bytes landing in uv's cache."""
+
+    def __init__(self, job: Job, folder: Path, expected: int, start: float, end: float) -> None:
+        self.job, self.folder, self.expected, self.start, self.end = job, folder, expected, start, end
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="ai-setup-watch", daemon=True)
+
+    def _loop(self) -> None:
+        base = _dir_bytes(self.folder)
+        while not self._stop.wait(WATCH_SECONDS):
+            got = max(0, _dir_bytes(self.folder) - base)
+            self.job.detail = {**self.job.detail, "downloaded_bytes": got}
+            self.job.progress = self.start + (self.end - self.start) * min(0.99, got / self.expected)
+
+    def __enter__(self) -> _Watch:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._stop.set()
+        self._thread.join(5)
 
 
 class AiSetupService:
@@ -174,21 +210,31 @@ class AiSetupService:
         staging = self.home / ".venv-new"
         shutil.rmtree(staging, ignore_errors=True)
         uv = str(self.uv)
+        # uv's download cache lives next to the engine: its growth shows download progress, and it is removed
+        # after a successful install (it would otherwise keep ~2.5 GB). A failed install keeps it for a retry.
+        cache = self.home / ".cache"
+        env = {**os.environ, "UV_CACHE_DIR": str(cache), "UV_NO_CONFIG": "1", "UV_PYTHON_DOWNLOADS": "never"}
         env_py = venv_python(staging)
         try:
             self._step(job, "venv", 0.02)
-            self.runner([uv, "venv", "--no-config", "--python", str(self.base_python), str(staging)], job)
+            self.runner([uv, "venv", "--no-config", "--python", str(self.base_python), str(staging)], job, env=env)
             self._step(job, "torch", 0.05)
-            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
-                         "--index-url", TORCH_INDEX[kind], "--extra-index-url", PYPI, *TORCH], job)
+            # Only the PyTorch index here: uv would prefer an extra index (PyPI), whose Windows torch is CPU-only.
+            # The PyTorch index also carries torch's own dependencies.
+            with _Watch(job, cache, DOWNLOAD_BYTES[kind], 0.05, 0.75):
+                self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
+                             "--index-url", TORCH_INDEX[kind], *TORCH], job, env=env)
             self._step(job, "engine", 0.75)
             wheels = sorted(self.wheels.glob("biotensor_engine-*.whl"))
             if not wheels:
                 raise JobFailed(AI_SETUP_FAILED, "the engine package is missing", reason="engine")
             self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py), "--index-url", PYPI,
-                         str(wheels[-1])], job)
+                         str(wheels[-1])], job, env=env)
             self._step(job, "verify", 0.8)
-            self.runner([str(env_py), "-I", "-c", "import torch, torchvision, biotensor_engine.cli"], job)
+            check = "import torch, torchvision, biotensor_engine.cli"
+            if kind == "cuda":  # the CUDA build really was installed (it still falls back to CPU without a GPU)
+                check += "; assert torch.version.cuda, 'not a CUDA build'"
+            self.runner([str(env_py), "-I", "-c", check], job, env=env)
             self._step(job, "weights", 0.82)
             self._weights(job)
             self._step(job, "switch", 0.99)
@@ -200,6 +246,7 @@ class AiSetupService:
                 self.venv.rename(old)
             staging.rename(self.venv)
             shutil.rmtree(old, ignore_errors=True)
+            shutil.rmtree(cache, ignore_errors=True)
         except _Cancelled:
             shutil.rmtree(staging, ignore_errors=True)
             return None

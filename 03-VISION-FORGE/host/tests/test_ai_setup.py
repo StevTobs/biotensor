@@ -50,8 +50,12 @@ class Fake:
             "sha256": sha or hashlib.sha256(WEIGHT).hexdigest()}}}), encoding="utf-8")
         self.fetched: list[str] = []
 
-    def runner(self, cmd: list[str], job: Any) -> None:
+    def runner(self, cmd: list[str], job: Any, env: dict[str, str] | None = None) -> None:
         self.calls.append(list(cmd))
+        assert env and env["UV_CACHE_DIR"].endswith(".cache")
+        if "torch==2.14.0" in cmd:  # pretend download into uv's cache
+            Path(env["UV_CACHE_DIR"]).mkdir(parents=True, exist_ok=True)
+            (Path(env["UV_CACHE_DIR"]) / "torch.whl").write_bytes(b"x" * 10)
         step = job.detail.get("step")
         if step == self.fail_at:
             raise JobFailed(AI_SETUP_FAILED, "boom", reason="network")
@@ -88,8 +92,12 @@ def test_install_builds_engine_then_switches_in(tmp_path: Path) -> None:
     assert fake.ready == [(venv_python(venv), tmp_path / "home")]
     torch_cmd = next(c for c in fake.calls if "torch==2.14.0" in c)
     assert TORCH_INDEX["cuda"] in torch_cmd
+    assert "--extra-index-url" not in torch_cmd  # uv would prefer PyPI's CPU-only torch
+    verify = next(c for c in fake.calls if c[1:3] == ["-I", "-c"])
+    assert "torch.version.cuda" in verify[-1]
     assert any(c[-1].endswith(".whl") for c in fake.calls)
     assert (tmp_path / "weights" / "m-1234.pth").read_bytes() == WEIGHT
+    assert not (tmp_path / "home" / ".cache").exists()  # download cache freed after success
 
 
 def test_cpu_when_no_nvidia_driver(tmp_path: Path) -> None:
@@ -173,3 +181,31 @@ def test_one_install_at_a_time_and_bad_params(tmp_path: Path) -> None:
     for bad in ({"variant": "rocm"}, {"path": "C:/x"}):
         with pytest.raises(RpcError):
             svc.install(bad)
+
+
+def test_failed_install_keeps_download_cache_for_retry(tmp_path: Path) -> None:
+    fake, jobs = Fake(tmp_path, fail_at="engine"), Jobs()
+    wait(jobs, fake.service(jobs).install({})["job_id"])
+    assert (tmp_path / "home" / ".cache" / "torch.whl").is_file()
+
+
+def test_watch_moves_progress_with_downloaded_bytes(tmp_path: Path) -> None:
+    import bt_forge_host.ai_setup as mod
+    from bt_forge_host.jobs import Job
+
+    job = Job("ai_install", "")
+    job.detail = {"step": "torch"}
+    cache = tmp_path / "c"
+    cache.mkdir()
+    old = mod.WATCH_SECONDS
+    mod.WATCH_SECONDS = 0.01
+    try:
+        with mod._Watch(job, cache, expected=100, start=0.05, end=0.75):
+            (cache / "a").write_bytes(b"x" * 50)
+            end = time.time() + 2
+            while job.progress < 0.3 and time.time() < end:
+                time.sleep(0.01)
+    finally:
+        mod.WATCH_SECONDS = old
+    assert job.progress == pytest.approx(0.05 + 0.7 * 0.5)
+    assert job.detail == {"step": "torch", "downloaded_bytes": 50}

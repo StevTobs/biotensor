@@ -27,7 +27,7 @@ const aiJob = (over: Partial<JobInfo>): JobInfo => ({
   kind: 'ai_install',
   status: 'running',
   progress: 0.3,
-  detail: { step: 'torch' },
+  detail: { step: 'torch', downloaded_bytes: 300 * 1024 ** 2 },
   result: null,
   error: null,
   ...over,
@@ -51,6 +51,7 @@ describe('BT-06.03.03 AI engine install from Home', () => {
     await userEvent.click(screen.getByTestId('ai-install'));
     expect(await screen.findByTestId('ai-installing')).toHaveTextContent('ดาวน์โหลด PyTorch');
     expect(screen.getByTestId('ai-installing')).toHaveTextContent('30%');
+    expect(screen.getByTestId('ai-installing')).toHaveTextContent('ดาวน์โหลดแล้ว 300 MB');
     await userEvent.click(screen.getByTestId('ai-cancel'));
     expect(work.state.calls).toContainEqual({ method: 'job.cancel', params: { id: 'ai-job' } });
   });

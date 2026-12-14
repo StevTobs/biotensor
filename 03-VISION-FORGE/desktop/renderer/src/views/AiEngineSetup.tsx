@@ -75,10 +75,16 @@ function AiEngineState({
 }) {
   if (job?.status === 'running') {
     const step = typeof job.detail['step'] === 'string' ? job.detail['step'] : '';
+    const got = job.detail['downloaded_bytes'];
+    const mb = typeof got === 'number' && got > 0 ? ` · ดาวน์โหลดแล้ว ${(got / 1024 ** 2).toFixed(0)} MB` : '';
     return (
       <div className="home__ai" data-testid="ai-installing">
         <span>
-          กำลังติดตั้ง: {STEP_LABEL[step] ?? 'เริ่มต้น'} <span className="bt-num">{percent(job.progress, 0)}</span>
+          กำลังติดตั้ง: {STEP_LABEL[step] ?? 'เริ่มต้น'}{' '}
+          <span className="bt-num">
+            {percent(job.progress, 0)}
+            {mb}
+          </span>
         </span>
         <progress value={job.progress} max={1} aria-label="ความคืบหน้าการติดตั้ง AI Engine" />
         <button

@@ -24,6 +24,14 @@ import { useOptionalProject, type ProjectContextValue } from '../project/Project
 import { ROUTES, hrefFor, type RouteId } from '../routes';
 import { percent, useJob, workErrorMessage } from '../work/work';
 
+/** Pages that work end to end today (image classification); the others still show their step code. */
+const READY_STEPS: ReadonlySet<RouteId> = new Set<RouteId>([
+  'dataset',
+  'annotation',
+  'training',
+  'evaluation',
+  'export',
+]);
 const PIPELINE: readonly RouteId[] = [
   'dataset',
   'annotation',
@@ -147,7 +155,11 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
                     <strong>{route.label}</strong>
                     <span className="bt-caption">{route.description}</span>
                   </span>
-                  <span className="bt-badge bt-badge--neutral">ยังไม่พร้อม · {route.step}</span>
+                  {READY_STEPS.has(id) ? (
+                    <span className="bt-badge bt-badge--success">พร้อมใช้ · Classification</span>
+                  ) : (
+                    <span className="bt-badge bt-badge--neutral">ยังไม่พร้อม · {route.step}</span>
+                  )}
                 </a>
               </li>
             );

@@ -616,6 +616,41 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
             files: ['output-1.csv'],
             outputs: { 'output-1': 2 },
             counts: { ตัวอย่าง: 2 },
+            measures: {
+              'output-1': {
+                images: 2,
+                images_with_results: 2,
+                classes: [
+                  {
+                    class: 'ตัวอย่าง',
+                    count: 3,
+                    images: 2,
+                    area_min: 100,
+                    area_mean: 150,
+                    area_max: 200,
+                    mean_score: 0.85,
+                  },
+                ],
+                rows: [
+                  {
+                    image: 'a.png',
+                    objects: 2,
+                    counts: { ตัวอย่าง: 2 },
+                    area_px: 300,
+                    area_percent: 3,
+                    mean_score: 0.8,
+                  },
+                  {
+                    image: 'b.png',
+                    objects: 1,
+                    counts: { ตัวอย่าง: 1 },
+                    area_px: 150,
+                    area_percent: 1.5,
+                    mean_score: 0.9,
+                  },
+                ],
+              },
+            },
             trace: [{ node: 'model-1', kind: 'model', in: 2, out: 2, ms: 12, errors: 0 }],
           },
           error: null,

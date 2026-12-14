@@ -782,12 +782,37 @@ export interface FlowTrace {
   samples?: FlowRecord[];
 }
 
+/** BT-04.06.18 numbers from one Output: per picture, and per class over all pictures. */
+export interface FlowMeasure {
+  images: number;
+  images_with_results: number;
+  classes: {
+    class: string;
+    count: number;
+    images: number;
+    area_min: number | null;
+    area_mean: number | null;
+    area_max: number | null;
+    mean_score: number | null;
+  }[];
+  rows: {
+    image: string;
+    objects: number;
+    counts: Record<string, number>;
+    area_px: number | null;
+    area_percent: number | null;
+    mean_score: number | null;
+  }[];
+}
+
 export interface FlowRunResult {
   images: number;
   folder: string;
   files: string[];
   outputs: Record<string, number>;
   counts: Record<string, number>;
+  /** Per Output node; rows are capped at 200 here (the summary CSV has every picture). */
+  measures?: Record<string, FlowMeasure>;
   trace: FlowTrace[];
 }
 
@@ -797,6 +822,7 @@ export interface FlowPreviewResult {
   outputs: Record<string, FlowRecord[]>;
   trace: FlowTrace[];
   debug: boolean;
+  measures?: Record<string, FlowMeasure>;
 }
 
 export interface SpeedResult {

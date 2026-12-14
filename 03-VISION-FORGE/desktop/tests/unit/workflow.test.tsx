@@ -138,6 +138,10 @@ describe('Workflow Designer', () => {
     await userEvent.click(screen.getByTestId('workflow-run'));
     expect(await screen.findByTestId('workflow-result')).toHaveTextContent('workflows/runs/20261215-000000');
     expect(screen.getByTestId('workflow-trace')).toBeInTheDocument();
+    // BT-04.06.18 numbers per class (sample data)
+    const measure = screen.getByTestId('workflow-measure');
+    expect(measure).toHaveTextContent('ตัวอย่าง');
+    expect(measure).toHaveTextContent('85%');
     const run = work.state.calls.find((c) => c.method === 'workflow.run');
     expect(run?.params).toMatchObject({ debug: true });
   });

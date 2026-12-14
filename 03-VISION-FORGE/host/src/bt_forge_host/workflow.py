@@ -222,6 +222,8 @@ def execute(graph: dict[str, Any], roots: list[dict[str, Any]], predict: Predict
             return None
         start = time.perf_counter()
         if node["kind"] == "input":
+            for r in roots:
+                _image_size(r)
             items = [{"id": new_id(), "path": r["path"], "root": r, "offset": [0.0, 0.0], "results": []}
                      for r in roots]
             produced[node["id"]] = items
@@ -261,7 +263,8 @@ def execute(graph: dict[str, Any], roots: list[dict[str, Any]], predict: Predict
                 for k, o in enumerate(objs[:MAX_CROPS_PER_IMAGE]):
                     x, y, w, h = (float(v) for v in o["box"])
                     box_root = [round(x + ox, 1), round(y + oy, 1), round(w, 1), round(h, 1)]
-                    rec = {"node": node["id"], "class": o.get("class"), "score": o.get("score"), "box": box_root}
+                    rec = {"node": node["id"], "class": o.get("class"), "score": o.get("score"), "box": box_root,
+                           **_area(o)}
                     crop = crop_dir / f"{it['id']}-{k}.png"
                     try:
                         with Image.open(it["path"]) as im:
@@ -274,7 +277,8 @@ def execute(graph: dict[str, Any], roots: list[dict[str, Any]], predict: Predict
             elif objs:
                 recs = [{"node": node["id"], "class": o.get("class"), "score": o.get("score"),
                          "box": [round(float(o["box"][0]) + ox, 1), round(float(o["box"][1]) + oy, 1),
-                                 round(float(o["box"][2]), 1), round(float(o["box"][3]), 1)]} for o in objs]
+                                 round(float(o["box"][2]), 1), round(float(o["box"][3]), 1)], **_area(o)}
+                        for o in objs]
                 out_items.append({**it, "results": [*it["results"], *recs]})
         produced[node["id"]] = out_items
         done_models += 1
@@ -290,7 +294,131 @@ def _public(item: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {"image": root.get("name"), "results": item["results"]}
     if root.get("image_id") is not None:
         out["image_id"] = root["image_id"]
+    if root.get("width"):
+        out["size"] = [root["width"], root["height"]]
     return out
+
+
+# ------------------------------------------------------------------------- BT-04.06.18 quantitative analysis
+
+
+def _image_size(root: dict[str, Any]) -> None:
+    """Width / height of a root picture (header only), for area percentages."""
+    if "width" in root:
+        return
+    try:
+        with Image.open(root["path"]) as im:
+            root["width"], root["height"] = int(im.width), int(im.height)
+    except OSError:
+        root["width"] = root["height"] = 0
+
+
+def _area(obj: dict[str, Any]) -> dict[str, Any]:
+    """Object area in pixels: the mask's when the model gives one (segmentation), else the box's."""
+    mask = obj.get("mask")
+    if isinstance(mask, dict) and isinstance(mask.get("counts"), list):
+        return {"area": int(sum(int(c) for c in mask["counts"][1::2])), "area_from": "mask"}
+    try:
+        w, h = float(obj["box"][2]), float(obj["box"][3])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return {}
+    return {"area": round(max(0.0, w) * max(0.0, h), 1), "area_from": "box"}
+
+
+def measure_image(rec: dict[str, Any]) -> dict[str, Any]:
+    """Numbers for one picture: objects (or the picture's label) per class, total area and its share."""
+    results = rec["results"]
+    last = results[-1].get("node") if results else None
+    final = [r for r in results if r.get("node") == last]
+    counts: dict[str, int] = {}
+    area = 0.0
+    scores = []
+    for r in final:
+        cls = str(r.get("class"))
+        counts[cls] = counts.get(cls, 0) + 1
+        if isinstance(r.get("area"), int | float):
+            area += float(r["area"])
+        if isinstance(r.get("score"), int | float):
+            scores.append(float(r["score"]))
+    size = rec.get("size") or [0, 0]
+    pixels = float(size[0]) * float(size[1])
+    objects = sum(1 for r in final if "box" in r)
+    return {
+        "image": rec["image"],
+        "objects": objects,
+        "counts": counts,
+        "area_px": round(area, 1) if objects else None,
+        "area_percent": round(100.0 * area / pixels, 3) if objects and pixels else None,
+        "mean_score": round(sum(scores) / len(scores), 4) if scores else None,
+    }
+
+
+def group_by_image(records: list[dict[str, Any]], roots: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """One record per root picture: crops of the same picture are merged, and pictures where nothing passed
+    (no record reached the output) are kept with no results, so they count as 0."""
+    merged: dict[str, dict[str, Any]] = {}
+    for root in roots or []:
+        key = f"{root.get('image_id')}|{root.get('name')}"
+        merged.setdefault(key, {"image": root.get("name"), "results": [],
+                                "size": [root.get("width", 0), root.get("height", 0)]})
+    for rec in records:
+        key = f"{rec.get('image_id')}|{rec.get('image')}"
+        m = merged.setdefault(key, {"image": rec["image"], "results": [], "size": rec.get("size")})
+        if rec.get("size"):
+            m["size"] = rec["size"]
+        seen = {id(r) for r in m["results"]}
+        m["results"].extend(r for r in rec["results"] if id(r) not in seen)
+    return list(merged.values())
+
+
+def measure(records: list[dict[str, Any]], roots: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Per-picture numbers plus per-class totals (count, pictures, area min / mean / max, mean confidence)."""
+    records = group_by_image(records, roots)
+    rows = [measure_image(r) for r in records]
+    by_class: dict[str, dict[str, Any]] = {}
+    for rec in records:
+        results = rec["results"]
+        if not results:
+            continue
+        last = results[-1].get("node")
+        seen: set[str] = set()
+        for r in results:
+            if r.get("node") != last:
+                continue
+            cls = str(r.get("class"))
+            c = by_class.setdefault(cls, {"class": cls, "count": 0, "images": 0, "areas": [], "scores": []})
+            c["count"] += 1
+            if cls not in seen:
+                c["images"] += 1
+                seen.add(cls)
+            if isinstance(r.get("area"), int | float):
+                c["areas"].append(float(r["area"]))
+            if isinstance(r.get("score"), int | float):
+                c["scores"].append(float(r["score"]))
+    classes = []
+    for c in by_class.values():
+        areas, scores = c.pop("areas"), c.pop("scores")
+        c["area_min"] = round(min(areas), 1) if areas else None
+        c["area_mean"] = round(sum(areas) / len(areas), 1) if areas else None
+        c["area_max"] = round(max(areas), 1) if areas else None
+        c["mean_score"] = round(sum(scores) / len(scores), 4) if scores else None
+        classes.append(c)
+    classes.sort(key=lambda c: (-c["count"], c["class"]))
+    with_any = sum(1 for r in rows if r["counts"])
+    return {"images": len(rows), "images_with_results": with_any, "classes": classes, "rows": rows}
+
+
+def _write_measure(path: Path, m: dict[str, Any]) -> None:
+    classes = [c["class"] for c in m["classes"]]
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["image", "objects", *[f"count:{_safe_cell(c)}" for c in classes], "area_px", "area_percent",
+                    "mean_score"])
+        for r in m["rows"]:
+            w.writerow([_safe_cell(r["image"]), r["objects"], *[r["counts"].get(c, 0) for c in classes],
+                        "" if r["area_px"] is None else r["area_px"],
+                        "" if r["area_percent"] is None else r["area_percent"],
+                        "" if r["mean_score"] is None else r["mean_score"]])
 
 
 # ---------------------------------------------------------------------------------------------- service
@@ -450,6 +578,7 @@ class WorkflowService:
                     return None
                 out_dir.mkdir(parents=True, exist_ok=True)
                 files = []
+                measures: dict[str, Any] = {}
                 for node in graph["nodes"]:
                     if node["kind"] != "output":
                         continue
@@ -457,11 +586,16 @@ class WorkflowService:
                     fname = f"{node['id']}.{node['config']['format']}"
                     _write_output(out_dir / fname, node["config"]["format"], records)
                     files.append(fname)
+                    m = measure(records, roots)
+                    measures[node["id"]] = {k: v for k, v in m.items() if k != "rows"} | {"rows": m["rows"][:200]}
+                    sname = f"{node['id']}-summary.csv"
+                    _write_measure(out_dir / sname, m)
+                    files.append(sname)
                 (out_dir / "workflow.json").write_text(json.dumps({"name": name, "graph": graph, "run_at": _now(),
                                                                    "images": len(roots)}), encoding="utf-8")
                 summary = {"images": len(roots), "folder": out_dir.relative_to(folder).as_posix(), "files": files,
                            "outputs": {k: len(v) for k, v in res["outputs"].items()},
-                           "counts": _class_counts(res["outputs"])}
+                           "counts": _class_counts(res["outputs"]), "measures": measures}
                 if debug:
                     summary["trace"] = res["trace"]
                 else:
@@ -499,7 +633,8 @@ class WorkflowService:
                 if res is None:
                     return None
                 out = {"image": roots[0]["name"], "image_id": roots[0].get("image_id"), "outputs": res["outputs"],
-                       "debug": debug}
+                       "debug": debug,
+                       "measures": {k: measure(v, roots) for k, v in res["outputs"].items()}}
                 out["trace"] = res["trace"] if debug else \
                     [{k: v for k, v in t.items() if k not in ("samples",)} for t in res["trace"]]
                 return out
@@ -559,4 +694,4 @@ def _safe_cell(v: Any) -> str:
     return f"'{s}" if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s
 
 
-__all__ = ["JobFailed", "WorkflowService", "clean_graph", "execute", "order", "problems"]
+__all__ = ["JobFailed", "WorkflowService", "clean_graph", "execute", "measure", "order", "problems"]

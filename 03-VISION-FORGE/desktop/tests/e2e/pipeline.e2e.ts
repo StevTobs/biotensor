@@ -188,4 +188,7 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   const files = readdirSync(path.join(projects, project!, 'workflows', 'runs', runs[0]!));
   expect(files.some((f) => f.endsWith('.csv'))).toBe(true);
   expect(files).toContain('workflow.json');
+  // BT-04.06.18 numbers per picture are written next to the results
+  expect(files.some((f) => f.endsWith('-summary.csv'))).toBe(true);
+  await expect(page.getByTestId('workflow-measure')).toBeVisible();
 });

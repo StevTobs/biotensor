@@ -17,6 +17,7 @@ from bt_forge_host.workflow import (
     _safe_cell,
     clean_graph,
     execute,
+    measure,
     order,
     problems,
 )
@@ -117,6 +118,31 @@ def test_execute_chains_models_with_crops(tmp_path):
     assert execute(g, [{"id": 1, "path": str(pic), "name": "a"}], lambda n, i: None, tmp_path / "c2") is None
 
 
+def test_quantitative_measures_per_picture_and_class():
+    roots = [{"id": 1, "name": "a.png", "image_id": 1, "width": 100, "height": 50},
+             {"id": 2, "name": "b.png", "image_id": 2, "width": 100, "height": 50}]
+    rec = {"image": "a.png", "image_id": 1, "size": [100, 50], "results": [
+        {"node": "m", "class": "กุ้ง", "score": 0.9, "box": [0, 0, 10, 10], "area": 100.0, "area_from": "box"},
+        {"node": "m", "class": "กุ้ง", "score": 0.7, "box": [20, 0, 10, 20], "area": 150, "area_from": "mask"},
+        {"node": "m", "class": "ตับ", "score": 0.8, "box": [40, 0, 5, 5], "area": 25.0, "area_from": "box"}]}
+    m = measure([rec], roots)
+    assert m["images"] == 2 and m["images_with_results"] == 1
+    a, b = m["rows"]
+    assert a["objects"] == 3 and a["counts"] == {"กุ้ง": 2, "ตับ": 1}
+    assert a["area_px"] == 275.0 and a["area_percent"] == pytest.approx(5.5)
+    assert a["mean_score"] == pytest.approx(0.8)
+    assert b == {"image": "b.png", "objects": 0, "counts": {}, "area_px": None, "area_percent": None,
+                 "mean_score": None}
+    shrimp = m["classes"][0]
+    assert shrimp == {"class": "กุ้ง", "count": 2, "images": 1, "area_min": 100.0, "area_mean": 125.0,
+                      "area_max": 150.0, "mean_score": 0.8}
+    # mask area = foreground runs of the RLE (first run is background)
+    from bt_forge_host.workflow import _area
+    assert _area({"box": [0, 0, 4, 4], "mask": {"size": [4, 4], "counts": [3, 5, 2, 6]}}) == \
+        {"area": 11, "area_from": "mask"}
+    assert _area({"box": [0, 0, 4, 2]}) == {"area": 8.0, "area_from": "box"}
+
+
 def test_csv_cells_cannot_start_formulas():
     assert _safe_cell("=cmd()") == "'=cmd()"
     assert _safe_cell("ok") == "ok"
@@ -194,16 +220,26 @@ def test_run_and_preview_with_a_real_model(tmp_path):
     done = wait(jobs, started["job_id"], timeout=600)
     assert done["status"] == "completed", done
     r = done["result"]
-    assert r["files"] == ["out.csv"] and [t["kind"] for t in r["trace"]] == ["input", "model", "model", "output"]
+    assert r["files"] == ["out.csv", "out-summary.csv"]
+    assert [t["kind"] for t in r["trace"]] == ["input", "model", "model", "output"]
     assert "samples" in r["trace"][1]
     with (folder / r["folder"] / "out.csv").open(encoding="utf-8-sig") as f:
         assert next(csv.reader(f))[:3] == ["image", "step", "node"]
     assert not list((folder / "cache").glob("workflow-*"))
+    # BT-04.06.18: every processed picture has a row in the summary, even with nothing found
+    m = r["measures"]["out"]
+    assert m["images"] == 3 and len(m["rows"]) == 3
+    with (folder / r["folder"] / "out-summary.csv").open(encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))
+    assert rows[0][:2] == ["image", "objects"]
+    assert rows[0][-3:] == ["area_px", "area_percent", "mean_score"]
+    assert len(rows) == 4
 
     first = ds.list_images({"limit": 1})["items"][0]["id"]
     prev = wait(jobs, wf.preview({"graph": g, "image_id": first})["job_id"], timeout=300)
     assert prev["status"] == "completed", prev
     assert prev["result"]["image_id"] == first and prev["result"]["debug"] is True
+    assert prev["result"]["measures"]["out"]["images"] == 1
     folder_in = tmp_path / "pics"
     make_images(folder_in, 2, seed=4, size=(96, 72))
     by_folder = wait(jobs, wf.run({"graph": graph(1, export=name), "folder": str(folder_in)})["job_id"],

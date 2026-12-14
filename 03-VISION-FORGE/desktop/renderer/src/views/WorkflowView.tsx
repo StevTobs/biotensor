@@ -13,6 +13,7 @@ import type {
   FlowCheck,
   FlowGraph,
   FlowKind,
+  FlowMeasure,
   FlowNode,
   FlowPreviewResult,
   FlowRunResult,
@@ -985,6 +986,9 @@ function RunStatus({
         )}
       </p>
       <TraceTable trace={result.trace} />
+      {Object.entries(result.measures ?? {}).map(([node, m]) => (
+        <MeasureTable key={node} measure={m} />
+      ))}
       {Object.keys(result.counts).length > 0 && (
         <p className="bt-caption">
           {Object.entries(result.counts)
@@ -1021,6 +1025,83 @@ function TraceTable({ trace }: { trace: FlowRunResult['trace'] }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** BT-04.06.18 Quantitative Image Analysis: counts, area and confidence per class (from the host). */
+export function MeasureTable({ measure }: { measure: FlowMeasure }) {
+  const tr = useT();
+  const num = (v: number | null, digits = 1) =>
+    v === null ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits });
+  return (
+    <div className="workflow__measure" data-testid="workflow-measure">
+      <h3 className="bt-h4">{tr('ผลเชิงตัวเลข', 'Quantitative results')}</h3>
+      <p className="bt-caption">
+        {tr(
+          `${String(measure.images)} รูป · พบผล ${String(measure.images_with_results)} รูป · พื้นที่เป็นพิกเซลของรูปต้นฉบับ (จาก Mask เมื่อเป็นโมเดล Segmentation ไม่เช่นนั้นจากกรอบ)`,
+          `${String(measure.images)} images · ${String(measure.images_with_results)} with results · area in pixels of the original picture (from the mask for Segmentation models, else from the box)`,
+        )}
+      </p>
+      {measure.classes.length > 0 && (
+        <table className="bt-table">
+          <thead>
+            <tr>
+              <th>Class</th>
+              <th>{tr('จำนวน', 'Count')}</th>
+              <th>{tr('จำนวนรูป', 'Images')}</th>
+              <th>{tr('พื้นที่ต่ำสุด', 'Area min')}</th>
+              <th>{tr('พื้นที่เฉลี่ย', 'Area mean')}</th>
+              <th>{tr('พื้นที่สูงสุด', 'Area max')}</th>
+              <th>{tr('ความมั่นใจเฉลี่ย', 'Mean confidence')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {measure.classes.map((c) => (
+              <tr key={c.class}>
+                <td>{c.class}</td>
+                <td>{c.count}</td>
+                <td>{c.images}</td>
+                <td>{num(c.area_min)}</td>
+                <td>{num(c.area_mean)}</td>
+                <td>{num(c.area_max)}</td>
+                <td>{c.mean_score === null ? '—' : `${String(Math.round(c.mean_score * 100))}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {measure.rows.length > 0 && (
+        <details>
+          <summary>{tr('รายรูป', 'Per image')}</summary>
+          <table className="bt-table">
+            <thead>
+              <tr>
+                <th>{tr('รูป', 'Image')}</th>
+                <th>{tr('วัตถุ', 'Objects')}</th>
+                <th>Class</th>
+                <th>{tr('พื้นที่ (px)', 'Area (px)')}</th>
+                <th>{tr('พื้นที่ (%)', 'Area (%)')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {measure.rows.map((r, i) => (
+                <tr key={`${r.image}-${String(i)}`}>
+                  <td>{r.image}</td>
+                  <td>{r.objects}</td>
+                  <td>
+                    {Object.entries(r.counts)
+                      .map(([k, v]) => `${k} ${String(v)}`)
+                      .join(', ') || '—'}
+                  </td>
+                  <td>{num(r.area_px)}</td>
+                  <td>{num(r.area_percent, 3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+    </div>
   );
 }
 
@@ -1092,6 +1173,9 @@ function PreviewResult({
         {records.length === 0 && (
           <p className="bt-caption">{tr('ไม่มีผลผ่านเกณฑ์', 'No result passed the threshold')}</p>
         )}
+        {Object.entries(result.measures ?? {}).map(([node, m]) => (
+          <MeasureTable key={node} measure={m} />
+        ))}
         <TraceTable trace={result.trace} />
       </div>
     </div>

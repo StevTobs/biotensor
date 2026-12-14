@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AiStatus, ForgeError } from '../../../shared/ipc';
 import { call, percent, useJob, useLoad, workErrorMessage } from '../work/work';
+import { t, useT } from '../i18n';
 
 /**
  * BT-06.03.03 AI Runtime Installation / BT-06.03.04 GPU Compatibility Check, on the Home page.
  * The installer is small; PyTorch and the AI engine are installed here on demand from the official PyTorch
  * servers (CUDA build when an NVIDIA driver is found). Nothing from the user's projects is uploaded.
  */
-const STEP_LABEL: Record<string, string> = {
-  venv: 'เตรียมพื้นที่',
-  torch: 'ดาวน์โหลด PyTorch',
-  engine: 'ติดตั้ง BIOTENSOR AI Engine',
-  verify: 'ตรวจสอบการติดตั้ง',
-  weights: 'ดาวน์โหลดน้ำหนักโมเดลตั้งต้น',
-  switch: 'กำลังเปิดใช้งาน',
-};
+const stepLabel = (step: string): string | undefined =>
+  ({
+    venv: t('เตรียมพื้นที่', 'Preparing'),
+    torch: t('ดาวน์โหลด PyTorch', 'Downloading PyTorch'),
+    engine: t('ติดตั้ง BIOTENSOR AI Engine', 'Installing BIOTENSOR AI Engine'),
+    verify: t('ตรวจสอบการติดตั้ง', 'Verifying installation'),
+    weights: t('ดาวน์โหลดน้ำหนักโมเดลตั้งต้น', 'Downloading pretrained weights'),
+    switch: t('กำลังเปิดใช้งาน', 'Activating'),
+  })[step];
 
 const aiStatus = () => call('ai.status', {});
 
@@ -23,6 +25,7 @@ export function AiEngineSetup({ onInstalled }: { onInstalled?: () => void }) {
   const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const installing = st?.installing ?? false;
+  const tr = useT();
 
   // A running install (started before a page change) is picked up again.
   useEffect(() => {
@@ -58,7 +61,7 @@ export function AiEngineSetup({ onInstalled }: { onInstalled?: () => void }) {
     else setError(res.error);
   };
 
-  if (!st) return <span className="bt-caption">กำลังตรวจ…</span>;
+  if (!st) return <span className="bt-caption">{tr('กำลังตรวจ…', 'Checking…')}</span>;
   return <AiEngineState st={st} job={job} error={error} onStart={start} />;
 }
 
@@ -73,27 +76,38 @@ function AiEngineState({
   error: ForgeError | null;
   onStart: () => Promise<void>;
 }) {
+  const tr = useT();
   if (job?.status === 'running') {
     const step = typeof job.detail['step'] === 'string' ? job.detail['step'] : '';
     const got = job.detail['downloaded_bytes'];
-    const mb = typeof got === 'number' && got > 0 ? ` · ดาวน์โหลดแล้ว ${(got / 1024 ** 2).toFixed(0)} MB` : '';
+    const mb =
+      typeof got === 'number' && got > 0
+        ? tr(
+            ` · ดาวน์โหลดแล้ว ${(got / 1024 ** 2).toFixed(0)} MB`,
+            ` · ${(got / 1024 ** 2).toFixed(0)} MB downloaded`,
+          )
+        : '';
     return (
       <div className="home__ai" data-testid="ai-installing">
         <span>
-          กำลังติดตั้ง: {STEP_LABEL[step] ?? 'เริ่มต้น'}{' '}
+          {tr('กำลังติดตั้ง:', 'Installing:')} {stepLabel(step) ?? tr('เริ่มต้น', 'Starting')}{' '}
           <span className="bt-num">
             {percent(job.progress, 0)}
             {mb}
           </span>
         </span>
-        <progress value={job.progress} max={1} aria-label="ความคืบหน้าการติดตั้ง AI Engine" />
+        <progress
+          value={job.progress}
+          max={1}
+          aria-label={tr('ความคืบหน้าการติดตั้ง AI Engine', 'AI Engine installation progress')}
+        />
         <button
           type="button"
           className="bt-btn bt-btn--ghost bt-btn--sm"
           data-testid="ai-cancel"
           onClick={() => void call('job.cancel', { id: job.id })}
         >
-          ยกเลิก
+          {tr('ยกเลิก', 'Cancel')}
         </button>
       </div>
     );
@@ -101,25 +115,40 @@ function AiEngineState({
   if (st.installed) {
     return (
       <span data-testid="ai-installed">
-        ติดตั้งแล้ว <span className="bt-badge bt-badge--success">{st.gpu ? 'รองรับ GPU NVIDIA' : 'CPU'}</span>
+        {tr('ติดตั้งแล้ว', 'Installed')}{' '}
+        <span className="bt-badge bt-badge--success">
+          {st.gpu ? tr('รองรับ GPU NVIDIA', 'NVIDIA GPU supported') : 'CPU'}
+        </span>
       </span>
     );
   }
   if (!st.can_install) {
     return (
       <span className="bt-caption" data-testid="ai-dev">
-        รุ่นนักพัฒนา: ใช้ AI Engine จากโฟลเดอร์ 03-VISION-FORGE/engine
+        {tr(
+          'รุ่นนักพัฒนา: ใช้ AI Engine จากโฟลเดอร์ 03-VISION-FORGE/engine',
+          'Developer build: uses the AI Engine from the 03-VISION-FORGE/engine folder',
+        )}
       </span>
     );
   }
   return (
     <div className="home__ai">
       <span data-testid="ai-missing">
-        ยังไม่ได้ติดตั้ง (จำเป็นสำหรับ Train, Export และทดสอบโมเดล){' '}
+        {tr(
+          'ยังไม่ได้ติดตั้ง (จำเป็นสำหรับ Train, Export และทดสอบโมเดล)',
+          'Not installed (required for Training, Export and model testing)',
+        )}{' '}
         <span className="bt-caption">
           {st.gpu
-            ? 'พบ GPU NVIDIA: ดาวน์โหลดประมาณ 2.5 GB ใช้พื้นที่ประมาณ 6 GB'
-            : 'ไม่พบ GPU NVIDIA: ติดตั้งแบบ CPU ดาวน์โหลดประมาณ 300 MB'}
+            ? tr(
+                'พบ GPU NVIDIA: ดาวน์โหลดประมาณ 2.5 GB ใช้พื้นที่ประมาณ 6 GB',
+                'NVIDIA GPU found: about 2.5 GB download, about 6 GB disk space',
+              )
+            : tr(
+                'ไม่พบ GPU NVIDIA: ติดตั้งแบบ CPU ดาวน์โหลดประมาณ 300 MB',
+                'No NVIDIA GPU found: CPU install, about 300 MB download',
+              )}
         </span>
       </span>
       <button
@@ -128,7 +157,7 @@ function AiEngineState({
         data-testid="ai-install"
         onClick={() => void onStart()}
       >
-        ติดตั้ง AI Engine
+        {tr('ติดตั้ง AI Engine', 'Install AI Engine')}
       </button>
       {error && (
         <p className="bt-alert bt-alert--danger" role="alert" data-testid="ai-error">

@@ -6,6 +6,7 @@
 import { useCallback, useState, type KeyboardEvent } from 'react';
 import { imageUrl, type ForgeError, type ImageItem, type OpenProjectInfo } from '../../../shared/ipc';
 import { readOnlyMessage } from '../project/project';
+import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, useLoad, workErrorMessage } from '../work/work';
 import { useClasses } from './DatasetView';
@@ -13,6 +14,7 @@ import { useClasses } from './DatasetView';
 const BATCH = 200;
 
 export function AnnotationView({ project }: { project: OpenProjectInfo }) {
+  const tr = useT();
   const { classes } = useClasses();
   const [onlyUnlabeled, setOnlyUnlabeled] = useState(true);
   const [index, setIndex] = useState(0);
@@ -28,7 +30,10 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
   if (project.task !== 'classification')
     return (
       <div className="bt-alert bt-alert--warning" role="status">
-        รุ่นนี้ติดป้ายได้เฉพาะ Project แบบ Classification ส่วนกรอบสี่เหลี่ยม (Detection) และ Mask (Segmentation) กำลังพัฒนา
+        {tr(
+          'รุ่นนี้ติดป้ายได้เฉพาะ Project แบบ Classification ส่วนกรอบสี่เหลี่ยม (Detection) และ Mask (Segmentation) กำลังพัฒนา',
+          'This version labels Classification Projects only. Boxes (Detection) and Masks (Segmentation) are in development.',
+        )}
       </div>
     );
 
@@ -98,34 +103,46 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
               setIndex(0);
             }}
           />
-          แสดงเฉพาะรูปที่ยังไม่ติดป้าย
+          {tr('แสดงเฉพาะรูปที่ยังไม่ติดป้าย', 'Show unlabeled images only')}
         </label>
         <span className="work__summary">
-          {total === 0 ? 'ไม่มีรูป' : `รูปที่ ${String(at + 1)} จาก ${String(total)}`}
+          {total === 0
+            ? tr('ไม่มีรูป', 'No images')
+            : tr(`รูปที่ ${String(at + 1)} จาก ${String(total)}`, `Image ${String(at + 1)} of ${String(total)}`)}
         </span>
       </div>
 
       {classes.length === 0 ? (
         <div className="bt-empty">
-          ยังไม่มี Class เพิ่ม Class ที่หน้า <a href={hrefFor('dataset')}>Dataset</a> ก่อน
+          {tr('ยังไม่มี Class เพิ่ม Class ที่หน้า', 'No Classes yet. Add Classes on the')}{' '}
+          <a href={hrefFor('dataset')}>Dataset</a> {tr('ก่อน', 'page first.')}
         </div>
       ) : !item ? (
         <div className="bt-empty" data-testid="annotation-done">
-          {onlyUnlabeled ? 'ติดป้ายครบทุกรูปแล้ว' : 'ยังไม่มีรูปภาพ นำเข้าที่หน้า Dataset'}
+          {onlyUnlabeled
+            ? tr('ติดป้ายครบทุกรูปแล้ว', 'All images are labeled')
+            : tr('ยังไม่มีรูปภาพ นำเข้าที่หน้า Dataset', 'No images yet. Import them on the Dataset page.')}
         </div>
       ) : (
         <div
           className="annotate__stage"
           tabIndex={0}
           onKeyDown={onKey}
-          aria-label="กด 1–9 เพื่อเลือก Class"
+          aria-label={tr('กด 1–9 เพื่อเลือก Class', 'Press 1–9 to choose a Class')}
           data-testid="annotation-stage"
         >
           <figure className="annotate__figure">
-            <img src={imageUrl(project.id, item.id, 'full')} alt={`รูปที่ ${String(at + 1)}`} />
+            <img
+              src={imageUrl(project.id, item.id, 'full')}
+              alt={tr(`รูปที่ ${String(at + 1)}`, `Image ${String(at + 1)}`)}
+            />
             <figcaption>
               {item.width} × {item.height} px ·{' '}
-              {current ? <strong style={{ color: current.color }}>{current.name}</strong> : 'ยังไม่ติดป้าย'}
+              {current ? (
+                <strong style={{ color: current.color }}>{current.name}</strong>
+              ) : (
+                tr('ยังไม่ติดป้าย', 'Unlabeled')
+              )}
             </figcaption>
           </figure>
           <div className="annotate__classes" role="group" aria-label="Class">
@@ -148,7 +165,7 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
               disabled={readOnly}
               onClick={() => void setLabel(null)}
             >
-              <kbd className="dataset__key">0</kbd> ล้างป้าย
+              <kbd className="dataset__key">0</kbd> {tr('ล้างป้าย', 'Clear label')}
             </button>
           </div>
           <div className="annotate__nav">
@@ -160,7 +177,7 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
                 setIndex(at - 1);
               }}
             >
-              ← ก่อนหน้า
+              ← {tr('ก่อนหน้า', 'Previous')}
             </button>
             <button
               type="button"
@@ -170,7 +187,7 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
                 setIndex(at + 1);
               }}
             >
-              ถัดไป →
+              {tr('ถัดไป', 'Next')} →
             </button>
           </div>
         </div>

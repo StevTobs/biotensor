@@ -18,6 +18,7 @@ import {
   type ProjectClass,
 } from '../../../shared/ipc';
 import { readOnlyMessage } from '../project/project';
+import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, useJob, useLoad, workErrorMessage } from '../work/work';
 
@@ -25,12 +26,18 @@ const PAGE = 120;
 const datasetStats = () => call('dataset.stats', {});
 
 export function NoProject({ what }: { what: string }) {
+  const tr = useT();
   return (
     <section className="bt-empty work__empty" data-testid="work-no-project">
-      <h2 className="bt-h3">ยังไม่ได้เปิด Project</h2>
-      <p>เปิดหรือสร้าง Project ที่หน้าหลักก่อน แล้วกลับมาที่{what}</p>
+      <h2 className="bt-h3">{tr('ยังไม่ได้เปิด Project', 'No Project open')}</h2>
+      <p>
+        {tr(
+          `เปิดหรือสร้าง Project ที่หน้าหลักก่อน แล้วกลับมาที่${what}`,
+          'Open or create a Project on the Home page first, then come back here.',
+        )}
+      </p>
       <a className="bt-btn bt-btn--primary" href={hrefFor('home')}>
-        ไปหน้าหลัก
+        {tr('ไปหน้าหลัก', 'Go to Home')}
       </a>
     </section>
   );
@@ -46,6 +53,7 @@ export function useClasses() {
 const historyState = () => call('history.state', {});
 
 export function DatasetView({ project }: { project: OpenProjectInfo }) {
+  const tr = useT();
   const readOnly = project.read_only;
   const canLabel = project.task === 'classification';
   const { classes, reload: reloadClasses } = useClasses();
@@ -109,7 +117,15 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
   const removeSelected = async () => {
     const ids = [...selected];
     if (ids.length === 0) return;
-    if (!window.confirm(`นำรูป ${String(ids.length)} รูปออกจาก Dataset? (ไฟล์ต้นฉบับของคุณไม่ถูกลบ)`)) return;
+    if (
+      !window.confirm(
+        tr(
+          `นำรูป ${String(ids.length)} รูปออกจาก Dataset? (ไฟล์ต้นฉบับของคุณไม่ถูกลบ)`,
+          `Remove ${String(ids.length)} image(s) from the Dataset? (Your original files are not deleted.)`,
+        ),
+      )
+    )
+      return;
     const res = await call('dataset.remove', { image_ids: ids });
     if (!res.ok) setError(res.error);
     setSelected(new Set());
@@ -145,8 +161,11 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
   const deleteClass = async (c: ProjectClass) => {
     const n = counts.get(c.id) ?? 0;
     const msg = n
-      ? `ลบ Class "${c.name}"? ป้ายกำกับของรูป ${String(n)} รูปจะถูกลบด้วย (รูปยังอยู่)`
-      : `ลบ Class "${c.name}"?`;
+      ? tr(
+          `ลบ Class "${c.name}"? ป้ายกำกับของรูป ${String(n)} รูปจะถูกลบด้วย (รูปยังอยู่)`,
+          `Delete Class "${c.name}"? Labels on ${String(n)} image(s) will also be removed (the images stay).`,
+        )
+      : tr(`ลบ Class "${c.name}"?`, `Delete Class "${c.name}"?`);
     if (!window.confirm(msg)) return;
     const res = await call('class.delete', { id: c.id });
     if (!res.ok) setError(res.error);
@@ -225,8 +244,10 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
       )}
       {!canLabel && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="dataset-task-note">
-          รุ่นนี้ติดป้ายกำกับและ Train ได้เฉพาะ Project แบบ Classification ส่วน Detection / Segmentation กำลังพัฒนา
-          (นำเข้ารูปไว้ก่อนได้)
+          {tr(
+            'รุ่นนี้ติดป้ายกำกับและ Train ได้เฉพาะ Project แบบ Classification ส่วน Detection / Segmentation กำลังพัฒนา (นำเข้ารูปไว้ก่อนได้)',
+            'This version can label and Train Classification Projects only. Detection / Segmentation are in development (you can import images now).',
+          )}
         </div>
       )}
       {(error ?? listError) && (
@@ -243,7 +264,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           onClick={() => void startImport('files')}
           data-testid="dataset-import-files"
         >
-          นำเข้ารูปภาพ
+          {tr('นำเข้ารูปภาพ', 'Import images')}
         </button>
         <button
           type="button"
@@ -252,33 +273,41 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           onClick={() => void startImport('folder')}
           data-testid="dataset-import-folder"
         >
-          นำเข้าทั้งโฟลเดอร์
+          {tr('นำเข้าทั้งโฟลเดอร์', 'Import folder')}
         </button>
         <button
           type="button"
           className="bt-btn bt-btn--ghost bt-btn--sm"
           disabled={readOnly || !history?.undo}
-          title={history?.undo ? `ย้อนกลับ: ${history.undo} (Ctrl+Z)` : 'ไม่มีอะไรให้ย้อนกลับ'}
+          title={
+            history?.undo
+              ? tr(`ย้อนกลับ: ${history.undo} (Ctrl+Z)`, `Undo: ${history.undo} (Ctrl+Z)`)
+              : tr('ไม่มีอะไรให้ย้อนกลับ', 'Nothing to undo')
+          }
           onClick={() => void step('history.undo')}
           data-testid="dataset-undo"
         >
-          ↶ ย้อนกลับ
+          ↶ {tr('ย้อนกลับ', 'Undo')}
         </button>
         <button
           type="button"
           className="bt-btn bt-btn--ghost bt-btn--sm"
           disabled={readOnly || !history?.redo}
-          title={history?.redo ? `ทำซ้ำ: ${history.redo} (Ctrl+Y)` : 'ไม่มีอะไรให้ทำซ้ำ'}
+          title={
+            history?.redo
+              ? tr(`ทำซ้ำ: ${history.redo} (Ctrl+Y)`, `Redo: ${history.redo} (Ctrl+Y)`)
+              : tr('ไม่มีอะไรให้ทำซ้ำ', 'Nothing to redo')
+          }
           onClick={() => void step('history.redo')}
           data-testid="dataset-redo"
         >
-          ↷ ทำซ้ำ
+          ↷ {tr('ทำซ้ำ', 'Redo')}
         </button>
         {stats && (
           <span className="work__summary" data-testid="dataset-summary">
-            รูปทั้งหมด <strong className="bt-num">{stats.images}</strong> · ติดป้ายแล้ว{' '}
-            <strong className="bt-num">{stats.labeled}</strong> · ยังไม่ติดป้าย{' '}
-            <strong className="bt-num">{stats.unlabeled}</strong>
+            {tr('รูปทั้งหมด', 'Images')} <strong className="bt-num">{stats.images}</strong> ·{' '}
+            {tr('ติดป้ายแล้ว', 'Labeled')} <strong className="bt-num">{stats.labeled}</strong> ·{' '}
+            {tr('ยังไม่ติดป้าย', 'Unlabeled')} <strong className="bt-num">{stats.unlabeled}</strong>
           </span>
         )}
       </div>
@@ -288,7 +317,10 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           {job.status === 'running' ? (
             <>
               <span>
-                กำลังนำเข้า {String(progress?.done ?? 0)} / {String(progress?.total ?? '…')} รูป
+                {tr(
+                  `กำลังนำเข้า ${String(progress?.done ?? 0)} / ${String(progress?.total ?? '…')} รูป`,
+                  `Importing ${String(progress?.done ?? 0)} / ${String(progress?.total ?? '…')} images`,
+                )}
               </span>
               <div className="bt-progress" role="progressbar" aria-valuenow={Math.round(job.progress * 100)}>
                 <div className="bt-progress__bar" style={{ width: `${String(job.progress * 100)}%` }} />
@@ -298,18 +330,34 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                 className="bt-btn bt-btn--ghost bt-btn--sm"
                 onClick={() => void call('job.cancel', { id: job.id })}
               >
-                หยุด
+                {tr('หยุด', 'Stop')}
               </button>
             </>
           ) : job.status === 'failed' && job.error ? (
             <span className="work__job-error">{workErrorMessage(job.error)}</span>
           ) : (
             <span>
-              นำเข้าเสร็จ: เพิ่ม <strong>{String(progress?.imported ?? 0)}</strong> รูป
-              {progress?.duplicates ? ` · ข้ามรูปซ้ำ ${String(progress.duplicates)}` : ''}
-              {progress?.corrupted ? ` · ข้ามไฟล์เสีย ${String(progress.corrupted)}` : ''}
-              {progress?.unsupported ? ` · ข้ามไฟล์ที่ไม่ใช่รูป ${String(progress.unsupported)}` : ''}
-              {job.status === 'cancelled' ? ' (หยุดก่อนครบ)' : ''}
+              {tr('นำเข้าเสร็จ: เพิ่ม', 'Import finished: added')}{' '}
+              <strong>{String(progress?.imported ?? 0)}</strong> {tr('รูป', 'images')}
+              {progress?.duplicates
+                ? tr(
+                    ` · ข้ามรูปซ้ำ ${String(progress.duplicates)}`,
+                    ` · skipped duplicates ${String(progress.duplicates)}`,
+                  )
+                : ''}
+              {progress?.corrupted
+                ? tr(
+                    ` · ข้ามไฟล์เสีย ${String(progress.corrupted)}`,
+                    ` · skipped damaged files ${String(progress.corrupted)}`,
+                  )
+                : ''}
+              {progress?.unsupported
+                ? tr(
+                    ` · ข้ามไฟล์ที่ไม่ใช่รูป ${String(progress.unsupported)}`,
+                    ` · skipped non-image files ${String(progress.unsupported)}`,
+                  )
+                : ''}
+              {job.status === 'cancelled' ? tr(' (หยุดก่อนครบ)', ' (stopped early)') : ''}
             </span>
           )}
         </div>
@@ -321,9 +369,9 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           <ul className="dataset__filters">
             {(
               [
-                ['all', 'ทั้งหมด', stats?.images],
-                ['unlabeled', 'ยังไม่ติดป้าย', stats?.unlabeled],
-                ['labeled', 'ติดป้ายแล้ว', stats?.labeled],
+                ['all', tr('ทั้งหมด', 'All'), stats?.images],
+                ['unlabeled', tr('ยังไม่ติดป้าย', 'Unlabeled'), stats?.unlabeled],
+                ['labeled', tr('ติดป้ายแล้ว', 'Labeled'), stats?.labeled],
               ] as const
             ).map(([f, text, n]) => (
               <li key={f}>
@@ -348,7 +396,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                     <input
                       className="bt-input"
                       value={editing.name}
-                      aria-label="ชื่อ Class ใหม่"
+                      aria-label={tr('ชื่อ Class ใหม่', 'New Class name')}
                       autoFocus
                       maxLength={100}
                       onChange={(e) => {
@@ -356,7 +404,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                       }}
                     />
                     <button type="submit" className="bt-btn bt-btn--sm bt-btn--primary">
-                      บันทึก
+                      {tr('บันทึก', 'Save')}
                     </button>
                   </form>
                 ) : (
@@ -379,20 +427,20 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                         <button
                           type="button"
                           className="bt-btn bt-btn--ghost bt-btn--sm"
-                          aria-label={`เปลี่ยนชื่อ ${c.name}`}
+                          aria-label={tr(`เปลี่ยนชื่อ ${c.name}`, `Rename ${c.name}`)}
                           onClick={() => {
                             setEditing({ id: c.id, name: c.name });
                           }}
                         >
-                          แก้
+                          {tr('แก้', 'Edit')}
                         </button>
                         <button
                           type="button"
                           className="bt-btn bt-btn--ghost bt-btn--sm"
-                          aria-label={`ลบ ${c.name}`}
+                          aria-label={tr(`ลบ ${c.name}`, `Delete ${c.name}`)}
                           onClick={() => void deleteClass(c)}
                         >
-                          ลบ
+                          {tr('ลบ', 'Delete')}
                         </button>
                       </span>
                     )}
@@ -405,8 +453,8 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
             <form className="dataset__add" onSubmit={(e) => void addClass(e)}>
               <input
                 className="bt-input"
-                placeholder="ชื่อ Class ใหม่ เช่น ปกติ"
-                aria-label="ชื่อ Class ใหม่"
+                placeholder={tr('ชื่อ Class ใหม่ เช่น ปกติ', 'New Class name, e.g. Normal')}
+                aria-label={tr('ชื่อ Class ใหม่', 'New Class name')}
                 maxLength={100}
                 value={newClass}
                 onChange={(e) => {
@@ -419,7 +467,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                 className="bt-btn bt-btn--secondary bt-btn--sm"
                 data-testid="dataset-add-class"
               >
-                เพิ่ม Class
+                {tr('เพิ่ม Class', 'Add Class')}
               </button>
             </form>
           )}
@@ -429,7 +477,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           {selected.size > 0 && (
             <div className="bt-card dataset__selection" data-testid="dataset-selection">
               <span>
-                เลือก <strong>{selected.size}</strong> รูป
+                {tr('เลือก', 'Selected')} <strong>{selected.size}</strong> {tr('รูป', 'images')}
               </span>
               {canLabel &&
                 !readOnly &&
@@ -450,7 +498,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                   className="bt-btn bt-btn--sm bt-btn--ghost"
                   onClick={() => void label(null)}
                 >
-                  ล้างป้าย
+                  {tr('ล้างป้าย', 'Clear label')}
                 </button>
               )}
               {!readOnly && (
@@ -459,7 +507,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                   className="bt-btn bt-btn--sm bt-btn--danger"
                   onClick={() => void removeSelected()}
                 >
-                  นำออกจาก Dataset
+                  {tr('นำออกจาก Dataset', 'Remove from Dataset')}
                 </button>
               )}
               <button
@@ -469,21 +517,26 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                   setSelected(new Set());
                 }}
               >
-                ยกเลิกการเลือก
+                {tr('ยกเลิกการเลือก', 'Clear selection')}
               </button>
             </div>
           )}
 
           {items.length === 0 ? (
             <div className="bt-empty" data-testid="dataset-empty">
-              {stats?.images ? 'ไม่มีรูปในมุมมองนี้' : 'ยังไม่มีรูปภาพ กด "นำเข้ารูปภาพ" เพื่อเริ่ม'}
+              {stats?.images
+                ? tr('ไม่มีรูปในมุมมองนี้', 'No images in this view')
+                : tr('ยังไม่มีรูปภาพ กด "นำเข้ารูปภาพ" เพื่อเริ่ม', 'No images yet. Click "Import images" to start.')}
             </div>
           ) : (
             <div
               className="dataset__grid"
               role="listbox"
               aria-multiselectable="true"
-              aria-label="รูปภาพใน Dataset (กด 1–9 เพื่อติดป้าย, 0 เพื่อล้างป้าย)"
+              aria-label={tr(
+                'รูปภาพใน Dataset (กด 1–9 เพื่อติดป้าย, 0 เพื่อล้างป้าย)',
+                'Images in the Dataset (press 1–9 to label, 0 to clear the label)',
+              )}
               tabIndex={0}
               onKeyDown={onKey}
               data-testid="dataset-grid"
@@ -507,7 +560,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                       className={`dataset__tag${c ? '' : ' is-empty'}`}
                       style={c ? { background: c.color } : undefined}
                     >
-                      {c ? c.name : 'ยังไม่ติดป้าย'}
+                      {c ? c.name : tr('ยังไม่ติดป้าย', 'Unlabeled')}
                     </span>
                   </div>
                 );
@@ -515,7 +568,7 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
             </div>
           )}
           {pages > 1 && (
-            <nav className="dataset__pages" aria-label="หน้า">
+            <nav className="dataset__pages" aria-label={tr('หน้า', 'Pages')}>
               <button
                 type="button"
                 className="bt-btn bt-btn--ghost bt-btn--sm"
@@ -524,10 +577,10 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                   setPage(page - 1);
                 }}
               >
-                ก่อนหน้า
+                {tr('ก่อนหน้า', 'Previous')}
               </button>
               <span>
-                หน้า {page + 1} / {pages}
+                {tr('หน้า', 'Page')} {page + 1} / {pages}
               </span>
               <button
                 type="button"
@@ -537,13 +590,15 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                   setPage(page + 1);
                 }}
               >
-                ถัดไป
+                {tr('ถัดไป', 'Next')}
               </button>
             </nav>
           )}
           <p className="bt-caption">
-            คลิกเพื่อเลือกรูป · Shift+คลิก เลือกเป็นช่วง · Ctrl+A เลือกทั้งหน้า · กด 1–9 ติดป้ายตาม Class · 0 ล้างป้าย · Delete
-            นำออก
+            {tr(
+              'คลิกเพื่อเลือกรูป · Shift+คลิก เลือกเป็นช่วง · Ctrl+A เลือกทั้งหน้า · กด 1–9 ติดป้ายตาม Class · 0 ล้างป้าย · Delete นำออก',
+              'Click to select · Shift+click to select a range · Ctrl+A to select the page · 1–9 to label by Class · 0 to clear the label · Delete to remove',
+            )}
           </p>
         </section>
       </div>

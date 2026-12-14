@@ -9,6 +9,7 @@ import { useState } from 'react';
 import type { ExportInfo, ForgeError, OpenProjectInfo, Prediction } from '../../../shared/ipc';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { formatDateTime } from '../license/messages';
+import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, percent, useJob, useLoad, workErrorMessage } from '../work/work';
 import { useRuns } from './EvaluationView';
@@ -27,6 +28,7 @@ export function ExportView({
   project: OpenProjectInfo;
   license: LicenseContextValue | null;
 }) {
+  const tr = useT();
   const allowed = can(license?.status ?? null, 'forge.export.native');
   const { runs } = useRuns();
   const { value: listed, reload: reloadExports } = useLoad(exportList);
@@ -61,7 +63,7 @@ export function ExportView({
     <div className="work export" data-testid="export-view">
       {!allowed && (
         <div className="bt-alert bt-alert--warning" role="status">
-          สิทธิ์ใช้งานของคุณไม่รวมการ Export โมเดล
+          {tr('สิทธิ์ใช้งานของคุณไม่รวมการ Export โมเดล', 'Your License does not include model Export')}
         </div>
       )}
       {error && (
@@ -72,21 +74,22 @@ export function ExportView({
 
       <section className="bt-card" aria-labelledby="export-models">
         <h2 id="export-models" className="bt-h3">
-          โมเดลที่ Train แล้ว
+          {tr('โมเดลที่ Train แล้ว', 'Trained models')}
         </h2>
         {models.length === 0 ? (
           <p>
-            ยังไม่มีโมเดล <a href={hrefFor('training')}>ไปหน้า Training</a>
+            {tr('ยังไม่มีโมเดล', 'No models yet.')}{' '}
+            <a href={hrefFor('training')}>{tr('ไปหน้า Training', 'Go to Training')}</a>
           </p>
         ) : (
           <table className="bt-table" data-testid="export-models">
             <thead>
               <tr>
-                <th scope="col">โมเดล</th>
-                <th scope="col">สถาปัตยกรรม</th>
+                <th scope="col">{tr('โมเดล', 'Model')}</th>
+                <th scope="col">{tr('สถาปัตยกรรม', 'Architecture')}</th>
                 <th scope="col">Accuracy (Test)</th>
                 <th scope="col">
-                  <span className="visually-hidden">คำสั่ง</span>
+                  <span className="visually-hidden">{tr('คำสั่ง', 'Actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -115,22 +118,25 @@ export function ExportView({
         {job && (
           <p aria-live="polite" data-testid="export-status">
             {job.status === 'running'
-              ? 'กำลัง Export และตรวจผลหลัง Export…'
+              ? tr('กำลัง Export และตรวจผลหลัง Export…', 'Exporting and checking the exported model…')
               : job.status === 'completed'
-                ? `Export เสร็จ: ${job.result?.name ?? ''} (ตรวจผลก่อน / หลัง Export: ${job.result?.status === 'passed' ? 'ผ่าน' : 'ไม่ผ่าน'})`
+                ? tr(
+                    `Export เสร็จ: ${job.result?.name ?? ''} (ตรวจผลก่อน / หลัง Export: ${job.result?.status === 'passed' ? 'ผ่าน' : 'ไม่ผ่าน'})`,
+                    `Export finished: ${job.result?.name ?? ''} (before / after Export check: ${job.result?.status === 'passed' ? 'passed' : 'failed'})`,
+                  )
                 : job.error
                   ? workErrorMessage(job.error)
-                  : 'Export ไม่สำเร็จ'}
+                  : tr('Export ไม่สำเร็จ', 'Export failed')}
           </p>
         )}
       </section>
 
       <section className="bt-card" aria-labelledby="export-files">
         <h2 id="export-files" className="bt-h3">
-          ไฟล์ที่ Export แล้ว
+          {tr('ไฟล์ที่ Export แล้ว', 'Exported files')}
         </h2>
         {exports.length === 0 ? (
-          <p className="bt-caption">ยังไม่มี</p>
+          <p className="bt-caption">{tr('ยังไม่มี', 'None yet')}</p>
         ) : (
           <ul className="export__list" data-testid="export-list">
             {exports.map((e) => (
@@ -148,20 +154,20 @@ export function ExportView({
                     className="bt-btn bt-btn--secondary bt-btn--sm"
                     onClick={() => void test(e.name)}
                   >
-                    ทดสอบกับรูปภาพ
+                    {tr('ทดสอบกับรูปภาพ', 'Test with an image')}
                   </button>
                   <button
                     type="button"
                     className="bt-btn bt-btn--ghost bt-btn--sm"
                     onClick={() => void window.forge?.work.reveal(e.name)}
                   >
-                    เปิดโฟลเดอร์
+                    {tr('เปิดโฟลเดอร์', 'Open folder')}
                   </button>
                 </div>
                 {predictJob?.name === e.name && pjob && (
                   <div className="export__predict" aria-live="polite" data-testid="export-predict">
                     {pjob.status === 'running' ? (
-                      'กำลังทดสอบ…'
+                      tr('กำลังทดสอบ…', 'Testing…')
                     ) : pjob.status === 'completed' && pjob.result ? (
                       <ol>
                         {pjob.result.predictions.slice(0, 3).map((p) => (
@@ -180,8 +186,10 @@ export function ExportView({
           </ul>
         )}
         <p className="bt-caption">
-          รูปแบบ Native (PyTorch safetensors + native.json) เตรียมไว้สำหรับ Vision Runtime (BT-05) · ONNX /
-          TensorRT / OpenVINO / TFLite อยู่ในขั้นตอนถัดไป
+          {tr(
+            'รูปแบบ Native (PyTorch safetensors + native.json) เตรียมไว้สำหรับ Vision Runtime (BT-05) · ONNX / TensorRT / OpenVINO / TFLite อยู่ในขั้นตอนถัดไป',
+            'The Native format (PyTorch safetensors + native.json) is prepared for Vision Runtime (BT-05) · ONNX / TensorRT / OpenVINO / TFLite come in later steps',
+          )}
         </p>
       </section>
     </div>

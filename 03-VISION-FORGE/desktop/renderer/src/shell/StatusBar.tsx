@@ -4,6 +4,7 @@ import { editionLabel, stateMessage } from '../license/messages';
 import { useLastSaved } from '../work/work';
 import { NotificationCenter } from '../notify/NotificationCenter';
 import { JobsButton } from './JobsPanel';
+import { locale, useT } from '../i18n';
 
 type Dot = 'ok' | 'warn' | 'error' | 'off';
 
@@ -14,17 +15,18 @@ type Dot = 'ok' | 'warn' | 'error' | 'off';
 export function StatusBar({ info, license }: { info: AppInfo | null; license: LicenseContextValue | null }) {
   const status = license?.status ?? null;
   const saved = useLastSaved();
-  let engineText = 'ยังไม่เชื่อมต่อ';
+  const tr = useT();
+  let engineText = tr('ยังไม่เชื่อมต่อ', 'Not connected');
   let engineDot: Dot = 'off';
   if (license?.engineError) {
-    engineText = 'ไม่ตอบสนอง';
+    engineText = tr('ไม่ตอบสนอง', 'Not responding');
     engineDot = 'error';
   } else if (status) {
-    engineText = 'เชื่อมต่อแล้ว';
+    engineText = tr('เชื่อมต่อแล้ว', 'Connected');
     engineDot = 'ok';
   }
 
-  let licenseText = 'ยังไม่ได้ตรวจสอบ';
+  let licenseText = tr('ยังไม่ได้ตรวจสอบ', 'Not checked');
   let licenseDot: Dot = 'off';
   if (status) {
     const msg = stateMessage(status);
@@ -34,23 +36,23 @@ export function StatusBar({ info, license }: { info: AppInfo | null; license: Li
   }
 
   return (
-    <footer className="shell__status" aria-label="สถานะระบบ">
+    <footer className="shell__status" aria-label={tr('สถานะระบบ', 'System status')}>
       <span className="shell__status-item" data-testid="status-engine">
         <span className="shell__dot" data-state={engineDot} aria-hidden="true" />
         AI Engine: {engineText}
       </span>
       <span className="shell__status-item" data-testid="status-license">
         <span className="shell__dot" data-state={licenseDot} aria-hidden="true" />
-        สิทธิ์ใช้งาน: {licenseText}
+        {tr('สิทธิ์ใช้งาน', 'License')}: {licenseText}
       </span>
       <span
         className="shell__status-item"
         data-testid="status-saved"
-        title="ทุกการเปลี่ยนแปลงบันทึกลง Project ทันที"
+        title={tr('ทุกการเปลี่ยนแปลงบันทึกลง Project ทันที', 'Every change is saved to the Project immediately')}
       >
-        บันทึกอัตโนมัติ
+        {tr('บันทึกอัตโนมัติ', 'Auto Save')}
         {saved
-          ? ` · ล่าสุด ${saved.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+          ? ` · ${tr('ล่าสุด', 'last')} ${saved.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
           : ''}
       </span>
       <JobsButton />

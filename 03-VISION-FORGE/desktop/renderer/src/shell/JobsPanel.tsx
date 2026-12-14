@@ -1,27 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
 import type { JobSummary } from '../../../shared/ipc';
 import { call, percent, workErrorMessage } from '../work/work';
+import { locale, t, useT } from '../i18n';
 
 /**
  * BT-04.01.13 Background Job Manager: every job the engine host is running or has just finished (import,
  * training, export, test, backup, project import), with progress and a cancel button. The list lives in the
  * host (it outlives page changes); this only polls it. Nothing here leaves the machine.
  */
-export const JOB_KIND_LABEL: Record<JobSummary['kind'], string> = {
-  import: 'นำเข้ารูปภาพ',
-  train: 'Train โมเดล',
-  export: 'Export โมเดล',
-  predict: 'ทดสอบโมเดล',
-  backup: 'สำรองข้อมูล',
-  project_import: 'นำเข้า Project',
-  ai_install: 'ติดตั้ง AI Engine',
+/** Getters, so the label follows the current language each time it is read. */
+export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
+  get import() {
+    return t('นำเข้ารูปภาพ', 'Image import');
+  },
+  get train() {
+    return t('Train โมเดล', 'Training');
+  },
+  get export() {
+    return t('Export โมเดล', 'Model Export');
+  },
+  get predict() {
+    return t('ทดสอบโมเดล', 'Model test');
+  },
+  get backup() {
+    return t('สำรองข้อมูล', 'Backup');
+  },
+  get project_import() {
+    return t('นำเข้า Project', 'Project import');
+  },
+  get ai_install() {
+    return t('ติดตั้ง AI Engine', 'AI Engine installation');
+  },
 };
 
-export const JOB_STATUS_LABEL: Record<JobSummary['status'], string> = {
-  running: 'กำลังทำ',
-  completed: 'เสร็จแล้ว',
-  failed: 'ไม่สำเร็จ',
-  cancelled: 'ยกเลิกแล้ว',
+export const JOB_STATUS_LABEL: Readonly<Record<JobSummary['status'], string>> = {
+  get running() {
+    return t('กำลังทำ', 'Running');
+  },
+  get completed() {
+    return t('เสร็จแล้ว', 'Completed');
+  },
+  get failed() {
+    return t('ไม่สำเร็จ', 'Failed');
+  },
+  get cancelled() {
+    return t('ยกเลิกแล้ว', 'Canceled');
+  },
 };
 
 const BUSY_POLL_MS = 1000;
@@ -66,10 +90,11 @@ export function onJobList(listener: Listener): () => void {
 }
 
 const time = (s: number | null | undefined): string =>
-  s ? new Date(s * 1000).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '';
+  s ? new Date(s * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
 
 export function JobsButton() {
   const jobs = useJobList();
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -102,7 +127,10 @@ export function JobsButton() {
         }}
       >
         <span className="shell__dot" data-state={running ? 'warn' : 'off'} aria-hidden="true" />
-        งานเบื้องหลัง: {running ? `${String(running)} งานกำลังทำ` : 'ไม่มีงานที่กำลังทำ'}
+        {tr('งานเบื้องหลัง', 'Background jobs')}:{' '}
+        {running
+          ? tr(`${String(running)} งานกำลังทำ`, `${String(running)} running`)
+          : tr('ไม่มีงานที่กำลังทำ', 'none running')}
       </button>
       {open && <JobsPanel jobs={jobs} />}
     </div>
@@ -110,17 +138,23 @@ export function JobsButton() {
 }
 
 export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
+  const tr = useT();
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const cancel = async (id: string) => {
     setCancelling((s) => new Set(s).add(id));
     await call('job.cancel', { id });
   };
   return (
-    <section id="jobs-panel" className="jobs__panel" data-testid="jobs-panel" aria-label="งานเบื้องหลัง">
-      <h2 className="jobs__title">งานเบื้องหลัง</h2>
+    <section
+      id="jobs-panel"
+      className="jobs__panel"
+      data-testid="jobs-panel"
+      aria-label={tr('งานเบื้องหลัง', 'Background jobs')}
+    >
+      <h2 className="jobs__title">{tr('งานเบื้องหลัง', 'Background jobs')}</h2>
       {jobs.length === 0 ? (
         <p className="jobs__empty" data-testid="jobs-empty">
-          ยังไม่มีงานในรอบการใช้งานนี้
+          {tr('ยังไม่มีงานในรอบการใช้งานนี้', 'No jobs in this session yet')}
         </p>
       ) : (
         <ul className="jobs__list">
@@ -133,7 +167,14 @@ export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
               </div>
               {j.status === 'running' && (
                 <div className="jobs__row">
-                  <progress value={j.progress} max={1} aria-label={`ความคืบหน้า ${JOB_KIND_LABEL[j.kind]}`} />
+                  <progress
+                    value={j.progress}
+                    max={1}
+                    aria-label={tr(
+                      `ความคืบหน้า ${JOB_KIND_LABEL[j.kind]}`,
+                      `${JOB_KIND_LABEL[j.kind]} progress`,
+                    )}
+                  />
                   <span className="bt-num">{percent(j.progress, 0)}</span>
                   <button
                     type="button"
@@ -142,7 +183,7 @@ export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
                     disabled={cancelling.has(j.id)}
                     onClick={() => void cancel(j.id)}
                   >
-                    {cancelling.has(j.id) ? 'กำลังยกเลิก…' : 'ยกเลิก'}
+                    {cancelling.has(j.id) ? tr('กำลังยกเลิก…', 'Canceling…') : tr('ยกเลิก', 'Cancel')}
                   </button>
                 </div>
               )}

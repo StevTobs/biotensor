@@ -6,17 +6,18 @@
 import { useCallback, useState } from 'react';
 import type { ForgeResult, RunDetail, TrainingRun } from '../../../shared/ipc';
 import { formatDateTime } from '../license/messages';
+import { t, useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, percent, useLoad, workErrorMessage } from '../work/work';
 import { EpochCharts } from './TrainingView';
 
-const STATUS: Record<TrainingRun['status'], string> = {
-  queued: 'รอคิว',
-  running: 'กำลัง Train',
-  paused: 'พัก',
-  completed: 'เสร็จ',
-  failed: 'ไม่สำเร็จ',
-  cancelled: 'หยุดก่อนมีโมเดล',
+const STATUS: Record<TrainingRun['status'], () => string> = {
+  queued: () => t('รอคิว', 'Queued'),
+  running: () => t('กำลัง Train', 'Training'),
+  paused: () => t('พัก', 'Paused'),
+  completed: () => t('เสร็จ', 'Completed'),
+  failed: () => t('ไม่สำเร็จ', 'Failed'),
+  cancelled: () => t('หยุดก่อนมีโมเดล', 'Stopped before a model was saved'),
 };
 
 const trainRuns = () => call('train.runs', {});
@@ -27,6 +28,7 @@ export function useRuns() {
 }
 
 export function EvaluationView() {
+  const tr = useT();
   const { runs, error } = useRuns();
   const [picked, setPicked] = useState<number | null>(null);
   const runId = picked ?? (runs?.find((r) => r.status === 'completed') ?? runs?.[0])?.id ?? null;
@@ -49,9 +51,9 @@ export function EvaluationView() {
   if (runs && runs.length === 0)
     return (
       <section className="bt-empty" data-testid="evaluation-empty">
-        <p>ยังไม่มีผลการ Train</p>
+        <p>{tr('ยังไม่มีผลการ Train', 'No Training results yet')}</p>
         <a className="bt-btn bt-btn--primary" href={hrefFor('training')}>
-          ไปหน้า Training
+          {tr('ไปหน้า Training', 'Go to Training')}
         </a>
       </section>
     );
@@ -64,7 +66,7 @@ export function EvaluationView() {
     <div className="work evaluation" data-testid="evaluation-view">
       <div className="work__toolbar">
         <label className="bt-field evaluation__run">
-          <span className="bt-label">ผลการ Train</span>
+          <span className="bt-label">{tr('ผลการ Train', 'Training run')}</span>
           <select
             className="bt-select"
             value={runId ?? ''}
@@ -75,7 +77,7 @@ export function EvaluationView() {
           >
             {runs?.map((r) => (
               <option key={r.id} value={r.id}>
-                รอบที่ {r.id} · {r.architecture} · {STATUS[r.status]}
+                {tr('รอบที่', 'Run')} {r.id} · {r.architecture} · {STATUS[r.status]()}
                 {r.test_accuracy !== null ? ` · Accuracy ${percent(r.test_accuracy)}` : ''}
               </option>
             ))}
@@ -83,25 +85,31 @@ export function EvaluationView() {
         </label>
         {run && (
           <span className="work__summary">
-            เริ่ม {formatDateTime(run.started_at)} ·{' '}
+            {tr('เริ่ม', 'Started')} {formatDateTime(run.started_at)} ·{' '}
             {run.hardware?.device === 'cuda' ? `GPU ${run.hardware.gpu ?? ''}` : 'CPU'}
           </span>
         )}
       </div>
 
       {run?.status === 'failed' && (
-        <div className="bt-alert bt-alert--danger">รอบนี้ไม่สำเร็จ ({run.error_code ?? '-'})</div>
+        <div className="bt-alert bt-alert--danger">
+          {tr('รอบนี้ไม่สำเร็จ', 'This run failed')} ({run.error_code ?? '-'})
+        </div>
       )}
 
       {ev ? (
         <>
-          <section className="evaluation__kpis" aria-label="ผลบนชุด Test" data-testid="evaluation-kpis">
+          <section
+            className="evaluation__kpis"
+            aria-label={tr('ผลบนชุด Test', 'Results on the Test set')}
+            data-testid="evaluation-kpis"
+          >
             {(
               [
                 ['Accuracy', ev.accuracy],
-                ['Precision (เฉลี่ย)', ev.macro_precision],
-                ['Recall (เฉลี่ย)', ev.macro_recall],
-                ['F1 (เฉลี่ย)', ev.macro_f1],
+                [tr('Precision (เฉลี่ย)', 'Precision (mean)'), ev.macro_precision],
+                [tr('Recall (เฉลี่ย)', 'Recall (mean)'), ev.macro_recall],
+                [tr('F1 (เฉลี่ย)', 'F1 (mean)'), ev.macro_f1],
               ] as const
             ).map(([k, v]) => (
               <div key={k} className="bt-card evaluation__kpi">
@@ -111,14 +119,23 @@ export function EvaluationView() {
             ))}
           </section>
           <p className="bt-caption" data-testid="evaluation-note">
-            วัดบนชุด Test {ev.images} รูป ที่ไม่ได้ใช้ Train หรือเลือกโมเดล · แบ่งข้อมูล Train {detail?.split.train ?? '-'}{' '}
-            / Validation {detail?.split.val ?? '-'} / Test {detail?.split.test ?? '-'}
-            {ev.images < 30 ? ' · ชุด Test มีรูปน้อย ตัวเลขอาจคลาดเคลื่อนมาก ควรเพิ่มข้อมูล' : ''}
+            {tr(
+              `วัดบนชุด Test ${String(ev.images)} รูป ที่ไม่ได้ใช้ Train หรือเลือกโมเดล · แบ่งข้อมูล Train`,
+              `Measured on ${String(ev.images)} Test images not used to train or pick the model · Split: Train`,
+            )}{' '}
+            {detail?.split.train ?? '-'} / Validation {detail?.split.val ?? '-'} / Test{' '}
+            {detail?.split.test ?? '-'}
+            {ev.images < 30
+              ? tr(
+                  ' · ชุด Test มีรูปน้อย ตัวเลขอาจคลาดเคลื่อนมาก ควรเพิ่มข้อมูล',
+                  ' · The Test set is small, so these numbers may be far off. Add more data.',
+                )
+              : ''}
           </p>
 
           <div className="evaluation__grid">
             <section className="bt-card">
-              <h2 className="bt-h3">ผลราย Class</h2>
+              <h2 className="bt-h3">{tr('ผลราย Class', 'Results per Class')}</h2>
               <table className="bt-table" data-testid="evaluation-per-class">
                 <thead>
                   <tr>
@@ -126,7 +143,7 @@ export function EvaluationView() {
                     <th scope="col">Precision</th>
                     <th scope="col">Recall</th>
                     <th scope="col">F1</th>
-                    <th scope="col">รูป Test</th>
+                    <th scope="col">{tr('รูป Test', 'Test images')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -144,11 +161,16 @@ export function EvaluationView() {
             </section>
             <section className="bt-card">
               <h2 className="bt-h3">Confusion Matrix</h2>
-              <p className="bt-caption">แถว = Class จริง · คอลัมน์ = Class ที่โมเดลทาย</p>
+              <p className="bt-caption">
+                {tr(
+                  'แถว = Class จริง · คอลัมน์ = Class ที่โมเดลทาย',
+                  'Rows = actual Class · Columns = predicted Class',
+                )}
+              </p>
               <table className="bt-table evaluation__cm" data-testid="evaluation-confusion">
                 <thead>
                   <tr>
-                    <th scope="col">จริง \ ทาย</th>
+                    <th scope="col">{tr('จริง \\ ทาย', 'Actual \\ Predicted')}</th>
                     {names.map((n) => (
                       <th key={n} scope="col">
                         {n}
@@ -180,19 +202,25 @@ export function EvaluationView() {
           </div>
         </>
       ) : (
-        run?.status === 'completed' && <p className="bt-caption">รอบนี้ไม่มีชุด Test (ข้อมูลน้อยเกินไป)</p>
+        run?.status === 'completed' && (
+          <p className="bt-caption">
+            {tr('รอบนี้ไม่มีชุด Test (ข้อมูลน้อยเกินไป)', 'This run has no Test set (too little data)')}
+          </p>
+        )
       )}
 
       {detail && detail.epochs.length > 0 && (
         <section className="bt-card">
-          <h2 className="bt-h3">กราฟการ Train (Train / Validation)</h2>
+          <h2 className="bt-h3">
+            {tr('กราฟการ Train (Train / Validation)', 'Training curves (Train / Validation)')}
+          </h2>
           <EpochCharts epochs={detail.epochs} />
         </section>
       )}
 
       {run?.model && (
         <a className="bt-btn bt-btn--primary" href={hrefFor('export')} data-testid="evaluation-to-export">
-          Export โมเดลนี้
+          {tr('Export โมเดลนี้', 'Export this model')}
         </a>
       )}
     </div>

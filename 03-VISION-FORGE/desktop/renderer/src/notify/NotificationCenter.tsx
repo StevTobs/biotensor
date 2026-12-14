@@ -3,16 +3,17 @@ import type { JobSummary, LicenseStatus } from '../../../shared/ipc';
 import { stateMessage } from '../license/messages';
 import { JOB_KIND_LABEL, onJobList } from '../shell/JobsPanel';
 import { workErrorMessage } from '../work/work';
+import { locale, t, useT } from '../i18n';
 import { clearNotices, dismiss, forgetKey, markAllRead, notify, useNotices } from './notifications';
 
 const TOAST_MS = 6000;
 
-const DONE_HINT: Partial<Record<JobSummary['kind'], string>> = {
-  train: 'ดูผลได้ที่หน้า Evaluation',
-  export: 'ไฟล์โมเดลอยู่ในหน้า Export',
-  import: 'ดูรูปที่นำเข้าได้ที่หน้า Dataset',
-  backup: 'ไฟล์สำรองอยู่ในโฟลเดอร์ที่เลือกไว้',
-  ai_install: 'พร้อม Train, Export และทดสอบโมเดลแล้ว',
+const DONE_HINT: Partial<Record<JobSummary['kind'], () => string>> = {
+  train: () => t('ดูผลได้ที่หน้า Evaluation', 'See the results on the Evaluation page'),
+  export: () => t('ไฟล์โมเดลอยู่ในหน้า Export', 'The model file is on the Export page'),
+  import: () => t('ดูรูปที่นำเข้าได้ที่หน้า Dataset', 'See the imported images on the Dataset page'),
+  backup: () => t('ไฟล์สำรองอยู่ในโฟลเดอร์ที่เลือกไว้', 'The backup file is in the selected folder'),
+  ai_install: () => t('พร้อม Train, Export และทดสอบโมเดลแล้ว', 'Ready to Train, Export and test models'),
 };
 
 /** Turns finished background jobs into notices: only jobs that end after this window opened. */
@@ -27,14 +28,18 @@ export function useJobNotices(): void {
         told.add(j.id);
         const what = JOB_KIND_LABEL[j.kind];
         if (j.status === 'completed')
-          notify({ level: 'success', title: `${what} เสร็จแล้ว`, body: DONE_HINT[j.kind] });
+          notify({
+            level: 'success',
+            title: t(`${what} เสร็จแล้ว`, `${what} finished`),
+            body: DONE_HINT[j.kind]?.(),
+          });
         else if (j.status === 'failed')
           notify({
             level: 'danger',
-            title: `${what} ไม่สำเร็จ`,
+            title: t(`${what} ไม่สำเร็จ`, `${what} failed`),
             body: j.error ? workErrorMessage(j.error) : '',
           });
-        else notify({ level: 'info', title: `ยกเลิก${what}แล้ว` });
+        else notify({ level: 'info', title: t(`ยกเลิก${what}แล้ว`, `${what} canceled`) });
       }
     });
   }, []);
@@ -55,11 +60,12 @@ export function useLicenseNotices(status: LicenseStatus | null): void {
   }, [key]);
 }
 
-const time = (d: Date): string => d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+const time = (d: Date): string => d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 
 export function NotificationCenter({ license }: { license: LicenseStatus | null }) {
   useJobNotices();
   useLicenseNotices(license);
+  const tr = useT();
   const notices = useNotices();
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(0);
@@ -109,17 +115,18 @@ export function NotificationCenter({ license }: { license: LicenseStatus | null 
         }}
       >
         <span className="shell__dot" data-state={unread ? 'warn' : 'off'} aria-hidden="true" />
-        การแจ้งเตือน{unread ? ` (${String(unread)})` : ''}
+        {tr('การแจ้งเตือน', 'Notifications')}
+        {unread ? ` (${String(unread)})` : ''}
       </button>
       {open && (
         <section
           id="notices-panel"
           className="jobs__panel notices__panel"
           data-testid="notices-panel"
-          aria-label="การแจ้งเตือน"
+          aria-label={tr('การแจ้งเตือน', 'Notifications')}
         >
           <div className="jobs__row">
-            <h2 className="jobs__title">การแจ้งเตือน</h2>
+            <h2 className="jobs__title">{tr('การแจ้งเตือน', 'Notifications')}</h2>
             {notices.length > 0 && (
               <button
                 type="button"
@@ -127,13 +134,13 @@ export function NotificationCenter({ license }: { license: LicenseStatus | null 
                 data-testid="notices-clear"
                 onClick={clearNotices}
               >
-                ล้างทั้งหมด
+                {tr('ล้างทั้งหมด', 'Clear all')}
               </button>
             )}
           </div>
           {notices.length === 0 ? (
             <p className="jobs__empty" data-testid="notices-empty">
-              ยังไม่มีการแจ้งเตือน
+              {tr('ยังไม่มีการแจ้งเตือน', 'No notifications yet')}
             </p>
           ) : (
             <ul className="jobs__list">
@@ -150,7 +157,7 @@ export function NotificationCenter({ license }: { license: LicenseStatus | null 
                     <button
                       type="button"
                       className="bt-btn bt-btn--ghost bt-btn--sm"
-                      aria-label={`ลบการแจ้งเตือน ${n.title}`}
+                      aria-label={tr(`ลบการแจ้งเตือน ${n.title}`, `Dismiss notification ${n.title}`)}
                       data-testid="notices-dismiss"
                       onClick={() => {
                         dismiss(n.id);

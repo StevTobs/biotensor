@@ -29,6 +29,7 @@ import {
   taskLabel,
 } from '../project/project';
 import { hrefFor } from '../routes';
+import { locale, useT } from '../i18n';
 import { percent, useJob, workErrorMessage } from '../work/work';
 
 export function ProjectSettingsView({ license }: { license: LicenseContextValue | null }) {
@@ -36,6 +37,7 @@ export function ProjectSettingsView({ license }: { license: LicenseContextValue 
   const current = project?.current ?? null;
   const [settings, setSettings] = useState<ProjectSettings | null>(null);
   const [loadError, setLoadError] = useState<ForgeError | null>(null);
+  const tr = useT();
 
   const load = useCallback(async (): Promise<void> => {
     const res = await window.forge?.project.settings();
@@ -66,10 +68,15 @@ export function ProjectSettingsView({ license }: { license: LicenseContextValue 
   if (!current)
     return (
       <section className="bt-empty project-settings__empty" data-testid="project-settings-none">
-        <h2 className="bt-h3">ยังไม่ได้เปิด Project</h2>
-        <p>เปิดหรือสร้าง Project ที่หน้าหลักก่อน แล้วกลับมาตั้งค่าที่นี่</p>
+        <h2 className="bt-h3">{tr('ยังไม่ได้เปิด Project', 'No Project open')}</h2>
+        <p>
+          {tr(
+            'เปิดหรือสร้าง Project ที่หน้าหลักก่อน แล้วกลับมาตั้งค่าที่นี่',
+            'Open or create a Project on the Home page first, then come back here to change its settings',
+          )}
+        </p>
         <a className="bt-btn bt-btn--primary" href={hrefFor('home')}>
-          ไปหน้าหลัก
+          {tr('ไปหน้าหลัก', 'Go to Home')}
         </a>
       </section>
     );
@@ -80,7 +87,7 @@ export function ProjectSettingsView({ license }: { license: LicenseContextValue 
         <div className="bt-alert bt-alert--danger" role="alert" data-testid="project-settings-load-error">
           {settingsErrorMessage(loadError)}{' '}
           <button type="button" className="bt-btn bt-btn--ghost bt-btn--sm" onClick={() => void load()}>
-            ลองอีกครั้ง
+            {tr('ลองอีกครั้ง', 'Try again')}
           </button>
         </div>
       )}
@@ -104,7 +111,7 @@ export function ProjectSettingsView({ license }: { license: LicenseContextValue 
       ) : (
         !loadError && (
           <p className="bt-caption" aria-live="polite">
-            กำลังอ่านข้อมูล Project…
+            {tr('กำลังอ่านข้อมูล Project…', 'Loading Project details…')}
           </p>
         )
       )}
@@ -129,6 +136,7 @@ function EditForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ForgeError | null>(null);
   const [saved, setSaved] = useState(false);
+  const tr = useT();
 
   const readOnly = settings.read_only;
   const licenceUsable = status?.usable === true;
@@ -164,7 +172,7 @@ function EditForm({
       aria-labelledby={`${ids}-t`}
     >
       <h2 id={`${ids}-t`} className="bt-h3">
-        ชื่อและประเภทงาน
+        {tr('ชื่อและประเภทงาน', 'Name and task type')}
       </h2>
       {readOnly && (
         <div className="bt-alert bt-alert--warning" data-testid="project-settings-read-only">
@@ -173,13 +181,16 @@ function EditForm({
       )}
       {!readOnly && !licenceUsable && (
         <div className="bt-alert bt-alert--warning" data-testid="project-settings-licence">
-          สิทธิ์ใช้งานตอนนี้แก้ไข Project ไม่ได้ ดูรายละเอียดที่ ตั้งค่า › สิทธิ์ใช้งาน
+          {tr(
+            'สิทธิ์ใช้งานตอนนี้แก้ไข Project ไม่ได้ ดูรายละเอียดที่ ตั้งค่า › สิทธิ์ใช้งาน',
+            'Your current License cannot edit Projects. See Settings › License for details',
+          )}
         </div>
       )}
 
       <div className="bt-field">
         <label className="bt-label" htmlFor={`${ids}-name`}>
-          ชื่อ Project
+          {tr('ชื่อ Project', 'Project name')}
         </label>
         <input
           id={`${ids}-name`}
@@ -200,16 +211,22 @@ function EditForm({
           {problem ? (
             <span className="project-dialog__problem">{problem}</span>
           ) : (
-            'เปลี่ยนเฉพาะชื่อที่แสดงในโปรแกรม โฟลเดอร์ของ Project ใช้ชื่อเดิม'
+            tr(
+              'เปลี่ยนเฉพาะชื่อที่แสดงในโปรแกรม โฟลเดอร์ของ Project ใช้ชื่อเดิม',
+              'Changes only the name shown in the app. The Project folder keeps its name',
+            )
           )}
         </p>
       </div>
 
       <fieldset className="project-dialog__tasks" data-testid="project-settings-tasks">
-        <legend className="bt-label">ประเภทงาน</legend>
+        <legend className="bt-label">{tr('ประเภทงาน', 'Task type')}</legend>
         {settings.task_locked && (
           <p className="bt-caption" data-testid="project-settings-task-locked">
-            เปลี่ยนประเภทงานไม่ได้แล้ว เพราะ Project มี Annotation หรือผล Training
+            {tr(
+              'เปลี่ยนประเภทงานไม่ได้แล้ว เพราะ Project มี Annotation หรือผล Training',
+              'The task type can no longer change because the Project has Annotations or Training results',
+            )}
           </p>
         )}
         {TASK_OPTIONS.map((o) => {
@@ -238,7 +255,11 @@ function EditForm({
               <span>
                 <strong>{o.label}</strong>
                 <span className="bt-caption">{o.description}</span>
-                {!included && <span className="bt-badge bt-badge--neutral">ไม่รวมในสิทธิ์ของคุณ</span>}
+                {!included && (
+                  <span className="bt-badge bt-badge--neutral">
+                    {tr('ไม่รวมในสิทธิ์ของคุณ', 'Not included in your License')}
+                  </span>
+                )}
               </span>
             </label>
           );
@@ -252,7 +273,7 @@ function EditForm({
       )}
       {saved && !dirty && (
         <div className="bt-alert bt-alert--success" role="status" data-testid="project-settings-saved">
-          บันทึกแล้ว
+          {tr('บันทึกแล้ว', 'Saved')}
         </div>
       )}
 
@@ -263,7 +284,7 @@ function EditForm({
           data-testid="project-settings-save"
           disabled={!canEdit || !dirty || problem !== null || busy}
         >
-          {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+          {busy ? tr('กำลังบันทึก…', 'Saving…') : tr('บันทึก', 'Save')}
         </button>
         <button
           type="button"
@@ -275,7 +296,7 @@ function EditForm({
             setError(null);
           }}
         >
-          ยกเลิกการแก้ไข
+          {tr('ยกเลิกการแก้ไข', 'Discard changes')}
         </button>
       </div>
     </form>
@@ -283,25 +304,37 @@ function EditForm({
 }
 
 function Details({ settings }: { settings: ProjectSettings }) {
+  const tr = useT();
+  const loc = locale();
   const size = settings.size_complete
-    ? `${formatBytes(settings.size_bytes)} · ${settings.size_files.toLocaleString('th-TH')} ไฟล์`
-    : `มากกว่า ${formatBytes(settings.size_bytes)} (นับ ${settings.size_files.toLocaleString('th-TH')} ไฟล์แรก)`;
+    ? tr(
+        `${formatBytes(settings.size_bytes)} · ${settings.size_files.toLocaleString(loc)} ไฟล์`,
+        `${formatBytes(settings.size_bytes)} · ${settings.size_files.toLocaleString(loc)} files`,
+      )
+    : tr(
+        `มากกว่า ${formatBytes(settings.size_bytes)} (นับ ${settings.size_files.toLocaleString(loc)} ไฟล์แรก)`,
+        `More than ${formatBytes(settings.size_bytes)} (counted the first ${settings.size_files.toLocaleString(loc)} files)`,
+      );
   const rows: [string, string, string][] = [
-    ['ประเภทงาน', taskLabel(settings.task), 'task'],
-    ['ตำแหน่ง', settings.path, 'path'],
-    ['ขนาดบนดิสก์', size, 'size'],
-    ['รูปภาพ', settings.images.toLocaleString('th-TH'), 'images'],
-    ['Annotation', settings.annotations.toLocaleString('th-TH'), 'annotations'],
-    ['Class', settings.classes.toLocaleString('th-TH'), 'classes'],
-    ['Training', settings.training_runs.toLocaleString('th-TH'), 'training'],
-    ['โมเดล', settings.models.toLocaleString('th-TH'), 'models'],
-    ['สร้างเมื่อ', formatDateTime(settings.created_at), 'created'],
-    ['แก้ไขล่าสุด', formatDateTime(settings.updated_at), 'updated'],
-    ['สร้างด้วย Vision Forge', settings.created_with_app_version ?? '-', 'app-version'],
-    ['รุ่นรูปแบบไฟล์ (schema)', String(settings.schema_version), 'schema'],
+    [tr('ประเภทงาน', 'Task type'), taskLabel(settings.task), 'task'],
+    [tr('ตำแหน่ง', 'Location'), settings.path, 'path'],
+    [tr('ขนาดบนดิสก์', 'Size on disk'), size, 'size'],
+    [tr('รูปภาพ', 'Images'), settings.images.toLocaleString(loc), 'images'],
+    ['Annotation', settings.annotations.toLocaleString(loc), 'annotations'],
+    ['Class', settings.classes.toLocaleString(loc), 'classes'],
+    ['Training', settings.training_runs.toLocaleString(loc), 'training'],
+    [tr('โมเดล', 'Models'), settings.models.toLocaleString(loc), 'models'],
+    [tr('สร้างเมื่อ', 'Created'), formatDateTime(settings.created_at), 'created'],
+    [tr('แก้ไขล่าสุด', 'Last modified'), formatDateTime(settings.updated_at), 'updated'],
     [
-      'สำรองข้อมูลล่าสุด',
-      settings.last_backup_at ? formatDateTime(settings.last_backup_at) : 'ยังไม่เคย',
+      tr('สร้างด้วย Vision Forge', 'Created with Vision Forge'),
+      settings.created_with_app_version ?? '-',
+      'app-version',
+    ],
+    [tr('รุ่นรูปแบบไฟล์ (schema)', 'File format version (schema)'), String(settings.schema_version), 'schema'],
+    [
+      tr('สำรองข้อมูลล่าสุด', 'Last backup'),
+      settings.last_backup_at ? formatDateTime(settings.last_backup_at) : tr('ยังไม่เคย', 'Never'),
       'backup',
     ],
     ['Project ID', settings.id, 'id'],
@@ -309,7 +342,7 @@ function Details({ settings }: { settings: ProjectSettings }) {
   return (
     <section className="project-settings__card bt-card" aria-labelledby="project-details-title">
       <h2 id="project-details-title" className="bt-h3">
-        ข้อมูล Project
+        {tr('ข้อมูล Project', 'Project details')}
       </h2>
       <dl className="project-settings__details" data-testid="project-settings-details">
         {rows.map(([label, value, k]) => (
@@ -319,7 +352,12 @@ function Details({ settings }: { settings: ProjectSettings }) {
           </div>
         ))}
       </dl>
-      <p className="bt-caption">ข้อมูลทั้งหมดอยู่ในโฟลเดอร์ Project บนเครื่องนี้ ไม่มีการส่งขึ้น Cloud</p>
+      <p className="bt-caption">
+        {tr(
+          'ข้อมูลทั้งหมดอยู่ในโฟลเดอร์ Project บนเครื่องนี้ ไม่มีการส่งขึ้น Cloud',
+          'All data stays in the Project folder on this computer. Nothing is uploaded to the Cloud',
+        )}
+      </p>
     </section>
   );
 }
@@ -329,6 +367,7 @@ function BackupCard({ onDone }: { onDone: () => void }) {
   const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const [starting, setStarting] = useState(false);
+  const tr = useT();
   const job = useJob<BackupResult>(jobId, (j) => {
     if (j.status === 'completed') onDone();
   });
@@ -348,11 +387,13 @@ function BackupCard({ onDone }: { onDone: () => void }) {
   return (
     <section className="project-settings__card bt-card" aria-labelledby="project-backup-title">
       <h2 id="project-backup-title" className="bt-h3">
-        สำรองข้อมูล / Export Project
+        {tr('สำรองข้อมูล / Export Project', 'Backup / Export Project')}
       </h2>
       <p className="bt-caption">
-        สร้างไฟล์ .zip หนึ่งไฟล์ที่มีฐานข้อมูล รูปภาพ ผลการ Train และโมเดลที่ Export ไว้ ตรวจไฟล์ซ้ำหลังเขียนเสร็จ ทำได้ขณะเปิด
-        Project อยู่ ไฟล์อยู่บนเครื่องหรือไดรฟ์ที่คุณเลือกเท่านั้น
+        {tr(
+          'สร้างไฟล์ .zip หนึ่งไฟล์ที่มีฐานข้อมูล รูปภาพ ผลการ Train และโมเดลที่ Export ไว้ ตรวจไฟล์ซ้ำหลังเขียนเสร็จ ทำได้ขณะเปิด Project อยู่ ไฟล์อยู่บนเครื่องหรือไดรฟ์ที่คุณเลือกเท่านั้น',
+          'Creates one .zip file with the database, images, Training results and exported models, and checks it after writing. Works while the Project is open. The file stays on the computer or drive you choose',
+        )}
       </p>
       <button
         type="button"
@@ -361,17 +402,19 @@ function BackupCard({ onDone }: { onDone: () => void }) {
         onClick={() => void start()}
         data-testid="project-backup-start"
       >
-        {running ? 'กำลังสำรองข้อมูล…' : 'สำรองข้อมูลตอนนี้'}
+        {running ? tr('กำลังสำรองข้อมูล…', 'Backing up…') : tr('สำรองข้อมูลตอนนี้', 'Back up now')}
       </button>
       {job?.status === 'running' && (
         <p aria-live="polite" data-testid="project-backup-progress">
-          {verifying ? 'กำลังตรวจไฟล์สำรอง…' : `กำลังเขียนไฟล์ ${percent(job.progress)}`}
+          {verifying
+            ? tr('กำลังตรวจไฟล์สำรอง…', 'Checking backup file…')
+            : tr(`กำลังเขียนไฟล์ ${percent(job.progress)}`, `Writing file ${percent(job.progress)}`)}
         </p>
       )}
       {job?.status === 'completed' && job.result && (
         <div className="bt-alert bt-alert--success" role="status" data-testid="project-backup-done">
-          สำรองข้อมูลเสร็จและตรวจแล้ว: <strong>{job.result.file}</strong> ({formatBytes(job.result.bytes)},{' '}
-          {job.result.files.toLocaleString('th-TH')} ไฟล์)
+          {tr('สำรองข้อมูลเสร็จและตรวจแล้ว:', 'Backup complete and verified:')} <strong>{job.result.file}</strong>{' '}
+          ({formatBytes(job.result.bytes)}, {job.result.files.toLocaleString(locale())} {tr('ไฟล์', 'files')})
           <div className="bt-caption bt-mono">{job.result.folder}</div>
         </div>
       )}
@@ -381,7 +424,10 @@ function BackupCard({ onDone }: { onDone: () => void }) {
         </div>
       )}
       <p className="bt-caption">
-        ใช้ไฟล์นี้ย้าย Project ไปเครื่องอื่น หรือกู้คืนได้ที่หน้าหลัก ปุ่ม &quot;นำเข้า Project (.zip)&quot;
+        {tr(
+          'ใช้ไฟล์นี้ย้าย Project ไปเครื่องอื่น หรือกู้คืนได้ที่หน้าหลัก ปุ่ม "นำเข้า Project (.zip)"',
+          'Use this file to move the Project to another computer, or restore it from the Home page with "Import Project (.zip)"',
+        )}
       </p>
     </section>
   );

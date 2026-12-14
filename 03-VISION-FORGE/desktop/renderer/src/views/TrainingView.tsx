@@ -11,13 +11,15 @@ import type { EpochMetrics, ForgeError, OpenProjectInfo, TrainConfig } from '../
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
+import { t, useT } from '../i18n';
 import { call, formatDuration, percent, useJob, useLoad, workErrorMessage } from '../work/work';
 
-const LENGTHS = [
-  { epochs: 10, label: 'เร็ว', note: '10 รอบ' },
-  { epochs: 20, label: 'มาตรฐาน', note: '20 รอบ (แนะนำ)' },
-  { epochs: 40, label: 'ละเอียด', note: '40 รอบ' },
-] as const;
+const lengths = () =>
+  [
+    { epochs: 10, label: t('เร็ว', 'Fast'), note: t('10 รอบ', '10 epochs') },
+    { epochs: 20, label: t('มาตรฐาน', 'Standard'), note: t('20 รอบ (แนะนำ)', '20 epochs (recommended)') },
+    { epochs: 40, label: t('ละเอียด', 'Thorough'), note: t('40 รอบ', '40 epochs') },
+  ] as const;
 
 interface TrainDetail {
   run_id?: number;
@@ -117,6 +119,7 @@ export function TrainingView({
   const [startedJob, setStartedJob] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const [starting, setStarting] = useState(false);
+  const tr = useT();
   const config: Partial<TrainConfig> = { ...(options?.defaults ?? {}), device: 'auto', ...overrides };
   const setConfig = (next: Partial<TrainConfig>) => {
     setOverrides(next);
@@ -163,27 +166,39 @@ export function TrainingView({
 
       <section className="bt-card training__setup" aria-labelledby="train-setup">
         <h2 id="train-setup" className="bt-h3">
-          ตั้งค่าการ Train
+          {tr('ตั้งค่าการ Train', 'Training settings')}
         </h2>
         {!options ? (
-          <p className="bt-caption">กำลังตรวจ AI Engine และฮาร์ดแวร์… (ครั้งแรกอาจใช้เวลาหลายวินาที)</p>
+          <p className="bt-caption">
+            {tr(
+              'กำลังตรวจ AI Engine และฮาร์ดแวร์… (ครั้งแรกอาจใช้เวลาหลายวินาที)',
+              'Checking AI Engine and hardware… (the first check can take several seconds)',
+            )}
+          </p>
         ) : !options.available ? (
           <div className="bt-alert bt-alert--warning" data-testid="training-unavailable">
-            AI Engine ยังไม่พร้อมบนเครื่องนี้ ({options.reason === 'not_installed' ? 'ยังไม่ได้ติดตั้ง' : 'ตรวจไม่ผ่าน'})
-            {options.reason === 'not_installed' && ' · ติดตั้งได้ที่หน้า Home ส่วน "สถานะระบบ"'}
+            {tr('AI Engine ยังไม่พร้อมบนเครื่องนี้', 'AI Engine is not ready on this computer')} (
+            {options.reason === 'not_installed'
+              ? tr('ยังไม่ได้ติดตั้ง', 'not installed')
+              : tr('ตรวจไม่ผ่าน', 'check failed')}
+            )
+            {options.reason === 'not_installed' &&
+              tr(' · ติดตั้งได้ที่หน้า Home ส่วน "สถานะระบบ"', ' · Install it from Home, under "System status"')}
           </div>
         ) : (
           <>
             <p data-testid="training-device">
-              อุปกรณ์:{' '}
+              {tr('อุปกรณ์:', 'Device:')}{' '}
               <strong>
-                {options.device === 'cuda' ? `GPU ${options.gpu ?? ''}` : 'CPU (ไม่พบ GPU ที่ใช้ได้ จะช้ากว่า)'}
+                {options.device === 'cuda'
+                  ? `GPU ${options.gpu ?? ''}`
+                  : tr('CPU (ไม่พบ GPU ที่ใช้ได้ จะช้ากว่า)', 'CPU (no usable GPU found, slower)')}
               </strong>
               {options.torch && <span className="bt-caption"> · PyTorch {options.torch}</span>}
             </p>
             <div className="bt-field">
-              <span className="bt-label">โมเดล</span>
-              <div className="training__choices" role="radiogroup" aria-label="โมเดล">
+              <span className="bt-label">{tr('โมเดล', 'Model')}</span>
+              <div className="training__choices" role="radiogroup" aria-label={tr('โมเดล', 'Model')}>
                 {options.architectures?.map((a) => (
                   <label
                     key={a.name}
@@ -200,16 +215,22 @@ export function TrainingView({
                     <strong>{a.label}</strong>
                     <span className="bt-caption">{a.description}</span>
                     {options.pretrained?.[a.name] === false && (
-                      <span className="bt-badge bt-badge--warning">ไม่มีน้ำหนักตั้งต้น</span>
+                      <span className="bt-badge bt-badge--warning">
+                        {tr('ไม่มีน้ำหนักตั้งต้น', 'No pretrained weights')}
+                      </span>
                     )}
                   </label>
                 ))}
               </div>
             </div>
             <div className="bt-field">
-              <span className="bt-label">ความยาวการ Train</span>
-              <div className="training__choices" role="radiogroup" aria-label="ความยาวการ Train">
-                {LENGTHS.map((l) => (
+              <span className="bt-label">{tr('ความยาวการ Train', 'Training length')}</span>
+              <div
+                className="training__choices"
+                role="radiogroup"
+                aria-label={tr('ความยาวการ Train', 'Training length')}
+              >
+                {lengths().map((l) => (
                   <label
                     key={l.epochs}
                     className={`training__choice${config.epochs === l.epochs ? ' is-active' : ''}`}
@@ -223,7 +244,9 @@ export function TrainingView({
                       }}
                     />
                     <strong>{l.label}</strong>
-                    <span className="bt-caption">{l.note} · หยุดเองเมื่อไม่ดีขึ้น</span>
+                    <span className="bt-caption">
+                      {l.note} · {tr('หยุดเองเมื่อไม่ดีขึ้น', 'stops early when no longer improving')}
+                    </span>
                   </label>
                 ))}
               </div>
@@ -242,7 +265,7 @@ export function TrainingView({
                     [
                       ['epochs', 'Epochs', 1, 300, 1],
                       ['batch_size', 'Batch size', 1, 512, 1],
-                      ['image_size', 'ขนาดภาพ (px)', 64, 640, 32],
+                      ['image_size', tr('ขนาดภาพ (px)', 'Image size (px)'), 64, 640, 32],
                       ['learning_rate', 'Learning rate', 0.000001, 1, 0.0001],
                     ] as const
                   ).map(([key, text, min, max, step]) => (
@@ -262,7 +285,7 @@ export function TrainingView({
                     </label>
                   ))}
                   <label className="bt-field">
-                    <span className="bt-label">อุปกรณ์</span>
+                    <span className="bt-label">{tr('อุปกรณ์', 'Device')}</span>
                     <select
                       className="bt-select"
                       value={config.device ?? 'auto'}
@@ -270,7 +293,7 @@ export function TrainingView({
                         setConfig({ ...config, device: e.target.value as TrainConfig['device'] });
                       }}
                     >
-                      <option value="auto">อัตโนมัติ</option>
+                      <option value="auto">{tr('อัตโนมัติ', 'Automatic')}</option>
                       <option value="cuda">GPU</option>
                       <option value="cpu">CPU</option>
                     </select>
@@ -279,7 +302,10 @@ export function TrainingView({
               </details>
             ) : (
               <p className="bt-caption">
-                Batch size, Learning rate และขนาดภาพ ตั้งให้อัตโนมัติตามเครื่อง (Advanced Mode มีใน Professional)
+                {tr(
+                  'Batch size, Learning rate และขนาดภาพ ตั้งให้อัตโนมัติตามเครื่อง (Advanced Mode มีใน Professional)',
+                  'Batch size, Learning rate and image size are set automatically for this computer (Advanced Mode is in Professional)',
+                )}
               </p>
             )}
             <button
@@ -289,7 +315,7 @@ export function TrainingView({
               onClick={() => void start()}
               data-testid="training-start"
             >
-              {starting ? 'กำลังเตรียมข้อมูล…' : 'เริ่ม Train'}
+              {starting ? tr('กำลังเตรียมข้อมูล…', 'Preparing data…') : tr('เริ่ม Train', 'Start Training')}
             </button>
           </>
         )}
@@ -304,25 +330,36 @@ export function TrainingView({
         >
           <h2 id="train-status" className="bt-h3">
             {running
-              ? 'กำลัง Train'
+              ? tr('กำลัง Train', 'Training')
               : job.status === 'completed'
-                ? 'Train เสร็จแล้ว'
+                ? tr('Train เสร็จแล้ว', 'Training complete')
                 : job.status === 'cancelled'
-                  ? 'หยุดแล้ว'
-                  : 'Train ไม่สำเร็จ'}
-            {detail.run_id !== undefined && <span className="bt-caption"> · รอบที่ {detail.run_id}</span>}
+                  ? tr('หยุดแล้ว', 'Stopped')
+                  : tr('Train ไม่สำเร็จ', 'Training failed')}
+            {detail.run_id !== undefined && (
+              <span className="bt-caption">
+                {' '}
+                · {tr('รอบที่', 'Run')} {detail.run_id}
+              </span>
+            )}
           </h2>
           {detail.split && (
             <p className="bt-caption">
-              แบ่งข้อมูล: Train {detail.split['train']} · Validation {detail.split['val']} · Test{' '}
-              {detail.split['test']} รูป (แบ่งตาม Class ด้วย seed คงที่)
+              {tr('แบ่งข้อมูล:', 'Data split:')} Train {detail.split['train']} · Validation {detail.split['val']}{' '}
+              · Test {detail.split['test']}{' '}
+              {tr('รูป (แบ่งตาม Class ด้วย seed คงที่)', 'images (stratified by Class with a fixed seed)')}
             </p>
           )}
           {hw && (
             <p className="bt-caption">
-              อุปกรณ์: {hw.device === 'cuda' ? `GPU ${hw.gpu ?? ''}` : 'CPU'}
+              {tr('อุปกรณ์:', 'Device:')} {hw.device === 'cuda' ? `GPU ${hw.gpu ?? ''}` : 'CPU'}
               {detail.batch_size ? ` · Batch ${String(detail.batch_size)}` : ''}
-              {detail.oom ? ' · หน่วยความจำ GPU ไม่พอ ลด Batch อัตโนมัติแล้ว' : ''}
+              {detail.oom
+                ? tr(
+                    ' · หน่วยความจำ GPU ไม่พอ ลด Batch อัตโนมัติแล้ว',
+                    ' · Not enough GPU memory, Batch size reduced automatically',
+                  )
+                : ''}
             </p>
           )}
           {running && (
@@ -338,10 +375,13 @@ export function TrainingView({
               </div>
               <p>
                 {detail.phase === 'starting'
-                  ? 'กำลังโหลดโมเดลและข้อมูล…'
+                  ? tr('กำลังโหลดโมเดลและข้อมูล…', 'Loading model and data…')
                   : detail.phase === 'evaluating'
-                    ? 'กำลังวัดผลบนชุด Test…'
-                    : `Epoch ${String(detail.epoch ?? '-')} / ${String(detail.total_epochs ?? config.epochs ?? '-')} · เหลือประมาณ ${formatDuration(detail.eta_seconds)}`}
+                    ? tr('กำลังวัดผลบนชุด Test…', 'Evaluating on the Test set…')
+                    : `Epoch ${String(detail.epoch ?? '-')} / ${String(detail.total_epochs ?? config.epochs ?? '-')} · ${tr(
+                        `เหลือประมาณ ${formatDuration(detail.eta_seconds)}`,
+                        `about ${formatDuration(detail.eta_seconds)} left`,
+                      )}`}
               </p>
               <button
                 type="button"
@@ -349,18 +389,23 @@ export function TrainingView({
                 onClick={() => void call('train.stop', {})}
                 data-testid="training-stop"
               >
-                หยุด Train (เก็บโมเดลที่ดีที่สุด)
+                {tr('หยุด Train (เก็บโมเดลที่ดีที่สุด)', 'Stop Training (keep the best model)')}
               </button>
             </>
           )}
           {last && (
             <p data-testid="training-last-epoch">
-              Epoch ล่าสุด: Validation accuracy <strong>{percent(last.val_accuracy)}</strong> · Validation loss{' '}
-              {last.val_loss.toFixed(3)}
+              {tr('Epoch ล่าสุด:', 'Latest Epoch:')} Validation accuracy{' '}
+              <strong>{percent(last.val_accuracy)}</strong> · Validation loss {last.val_loss.toFixed(3)}
             </p>
           )}
           {detail.early_stop_epoch !== undefined && (
-            <p className="bt-caption">หยุดเองที่ Epoch {detail.early_stop_epoch} เพราะผล Validation ไม่ดีขึ้นแล้ว</p>
+            <p className="bt-caption">
+              {tr(
+                `หยุดเองที่ Epoch ${String(detail.early_stop_epoch)} เพราะผล Validation ไม่ดีขึ้นแล้ว`,
+                `Stopped early at Epoch ${String(detail.early_stop_epoch)} because Validation results stopped improving`,
+              )}
+            </p>
           )}
           <EpochCharts epochs={epochs} />
           {job.status === 'failed' && job.error && (
@@ -374,7 +419,7 @@ export function TrainingView({
               href={hrefFor('evaluation')}
               data-testid="training-see-results"
             >
-              ดูผลการวัด (Evaluation)
+              {tr('ดูผลการวัด (Evaluation)', 'View results (Evaluation)')}
             </a>
           )}
         </section>

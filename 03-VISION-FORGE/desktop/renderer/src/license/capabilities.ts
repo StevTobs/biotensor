@@ -5,6 +5,7 @@
  * edition name, so a custom Enterprise entitlement shows correctly without code changes.
  */
 import type { LicenseStatus } from '../../../shared/ipc';
+import { t } from '../i18n';
 import { can, limitOf } from './LicenseContext';
 
 export interface CapabilityGroup {
@@ -14,7 +15,9 @@ export interface CapabilityGroup {
 
 export const CAPABILITY_GROUPS: readonly CapabilityGroup[] = [
   {
-    title: 'งาน AI',
+    get title() {
+      return t('งาน AI', 'AI tasks');
+    },
     items: [
       { key: 'forge.task.classification', label: 'Classification' },
       { key: 'forge.task.detection', label: 'Object Detection' },
@@ -22,21 +25,45 @@ export const CAPABILITY_GROUPS: readonly CapabilityGroup[] = [
     ],
   },
   {
-    title: 'Dataset และ Annotation',
+    get title() {
+      return t('Dataset และ Annotation', 'Dataset and Annotation');
+    },
     items: [
-      { key: 'forge.dataset.quality_analysis', label: 'ตรวจคุณภาพ Dataset' },
+      {
+        key: 'forge.dataset.quality_analysis',
+        get label() {
+          return t('ตรวจคุณภาพ Dataset', 'Dataset quality check');
+        },
+      },
       { key: 'forge.dataset.versioning', label: 'Dataset Versioning' },
       { key: 'forge.annotation.ai_assist', label: 'AI-Assisted Annotation' },
     ],
   },
   {
-    title: 'Training และ Evaluation',
+    get title() {
+      return t('Training และ Evaluation', 'Training and Evaluation');
+    },
     items: [
       { key: 'forge.training.advanced_mode', label: 'Advanced Mode' },
       { key: 'forge.training.queue', label: 'Training Queue' },
-      { key: 'forge.eval.compare_models', label: 'เปรียบเทียบโมเดล' },
-      { key: 'forge.eval.live_camera', label: 'ทดสอบกับกล้องสด' },
-      { key: 'forge.eval.pdf_report', label: 'รายงาน PDF' },
+      {
+        key: 'forge.eval.compare_models',
+        get label() {
+          return t('เปรียบเทียบโมเดล', 'Model comparison');
+        },
+      },
+      {
+        key: 'forge.eval.live_camera',
+        get label() {
+          return t('ทดสอบกับกล้องสด', 'Live camera test');
+        },
+      },
+      {
+        key: 'forge.eval.pdf_report',
+        get label() {
+          return t('รายงาน PDF', 'PDF report');
+        },
+      },
     ],
   },
   {
@@ -55,11 +82,14 @@ export const CAPABILITY_GROUPS: readonly CapabilityGroup[] = [
 export const WORKFLOW_NODES_KEY = 'forge.workflow.max_ai_nodes';
 
 export function workflowNodesText(status: LicenseStatus | null): string {
-  if (!can(status, 'forge.workflow.enabled')) return 'ใช้ไม่ได้';
+  if (!can(status, 'forge.workflow.enabled')) return t('ใช้ไม่ได้', 'Not available');
   const n = limitOf(status, WORKFLOW_NODES_KEY);
-  if (n === -1) return 'AI Node ไม่จำกัด';
-  if (n <= 0) return 'ใช้ไม่ได้';
-  return `สูงสุด ${String(n)} AI Node (ไม่นับ Input / Output)`;
+  if (n === -1) return t('AI Node ไม่จำกัด', 'Unlimited AI Nodes');
+  if (n <= 0) return t('ใช้ไม่ได้', 'Not available');
+  return t(
+    `สูงสุด ${String(n)} AI Node (ไม่นับ Input / Output)`,
+    `Up to ${String(n)} AI Nodes (Input / Output not counted)`,
+  );
 }
 
 /** True when at least one listed capability is not included (offer Contact Sales). */

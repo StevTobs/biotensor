@@ -1,10 +1,11 @@
 /**
  * Shared helpers for the Dataset, Annotation, Training, Evaluation and Export pages: calling the engine host,
- * following background jobs, and Thai messages for its error codes.
+ * following background jobs, and Thai / English messages for its error codes.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ForgeError, ForgeResult, JobInfo, WorkMethod, WorkMethods } from '../../../shared/ipc';
 import { settingsErrorMessage } from '../project/project';
+import { t } from '../i18n';
 
 /**
  * BT-04.01.10 Auto Save: every change is written to the Project database by the engine host as it happens
@@ -120,62 +121,153 @@ export function useJob<R = unknown>(
   return state && state.id === jobId ? state.job : null;
 }
 
-const WORK_ERRORS: Record<string, string> = {
-  'BT-ENG-2101': 'ชื่อ Class ใช้ไม่ได้ (1–100 ตัวอักษร)',
-  'BT-ENG-2102': 'มี Class ชื่อนี้อยู่แล้ว',
-  'BT-ENG-2103': 'ไม่พบ Class นี้ อาจถูกลบไปแล้ว',
-  'BT-ENG-2104': 'งานประเภทนี้ยังติดป้ายกำกับไม่ได้ในรุ่นนี้ (ตอนนี้รองรับ Classification)',
-  'BT-ENG-2105': 'ไม่พบรูปภาพนี้ใน Dataset',
-  'BT-ENG-2106': 'กำลังนำเข้ารูปภาพอยู่ รอให้เสร็จก่อน',
-  'BT-ENG-2107': 'ไม่พบไฟล์รูปภาพที่รองรับ (JPG, PNG, BMP, WEBP, TIFF)',
-  'BT-ENG-2201': 'AI Engine ยังไม่ได้ติดตั้งบนเครื่องนี้ จึงยัง Train ไม่ได้',
-  'BT-ENG-2203': 'มีการ Train ที่กำลังทำงานอยู่ รอให้เสร็จหรือหยุดก่อน',
-  'BT-ENG-2204': 'ไม่พบโมเดลหรือไฟล์ของโมเดลนี้',
-  'BT-ENG-2206': 'ไม่พบงานนี้ (อาจเริ่มโปรแกรมใหม่แล้ว)',
-  'BT-ENG-2301': 'รอให้งานที่กำลังทำอยู่ (นำเข้ารูป, Train หรือ Export) เสร็จก่อน แล้วค่อยสำรองข้อมูล',
-  'BT-ENG-2302': 'พื้นที่ว่างในโฟลเดอร์ปลายทางไม่พอสำหรับไฟล์สำรอง',
-  'BT-ENG-2303': 'ใช้โฟลเดอร์นี้เก็บไฟล์สำรองไม่ได้ (ไม่มีอยู่, เขียนไม่ได้ หรืออยู่ในโฟลเดอร์ Project) เลือกโฟลเดอร์อื่น',
-  'BT-ENG-2304': 'สร้างไฟล์สำรองไม่สำเร็จ ไม่มีไฟล์ค้างไว้ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
-  'BT-ENG-2207': 'การ Train ครั้งนี้ถูกขัดจังหวะเพราะโปรแกรมหรือเครื่องปิดไม่ปกติ เริ่ม Train ใหม่ได้',
-  'BT-ENG-2305': 'ไฟล์นี้ไม่ใช่ไฟล์ Project ของ Vision Forge ที่ใช้ได้ (เสียหาย, ถูกแก้ไข หรือมาจากโปรแกรมรุ่นใหม่กว่า)',
-  'BT-ENG-2306': 'นำเข้า Project ไม่สำเร็จ ไม่มีไฟล์ค้าง ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
-  'BT-ENG-2401': 'โปรแกรมรุ่นนี้ (รุ่นนักพัฒนา) ติดตั้ง AI Engine เองไม่ได้',
-  'BT-ENG-2402': 'รอให้งานที่กำลังทำ (Train หรือการติดตั้ง) เสร็จก่อน',
-  'BT-ENG-2404': 'พื้นที่ดิสก์ไม่พอสำหรับ AI Engine (ต้องว่างประมาณ 7 GB เมื่อมี GPU NVIDIA หรือ 2 GB แบบ CPU)',
-  'BT-ENG-3002': 'ข้อมูลไม่พอสำหรับ Train',
-  'BT-ENG-3003': 'มีรูปภาพที่อ่านไม่ได้ใน Dataset',
-  'BT-ENG-3004': 'ยังไม่ได้ติดตั้งน้ำหนักโมเดลตั้งต้น (Pretrained)',
-  'BT-ENG-3005': 'ไฟล์น้ำหนักโมเดลตั้งต้นไม่ตรงกับที่ตรวจสอบไว้ จึงไม่ถูกใช้',
-  'BT-ENG-3006': 'หน่วยความจำ GPU ไม่พอแม้ลด Batch แล้ว ลองใช้ CPU หรือโมเดลที่เล็กกว่า',
-  'BT-ENG-3007': 'ไม่พบ GPU ที่ใช้ได้ เลือก CPU แทน',
-  'BT-ENG-3008': 'บันทึกโมเดลไม่ได้ (ดิสก์อาจเต็ม)',
-  'BT-ENG-3009': 'หยุดก่อนจบ Epoch แรก จึงยังไม่มีโมเดล',
-  'BT-ENG-3010': 'AI Engine หยุดทำงานโดยไม่คาดคิด ลองอีกครั้ง',
-};
+/** Messages per error code, chosen in the current language when read. */
+function workErrors(code: string): string | undefined {
+  const m: Record<string, [string, string]> = {
+    'BT-ENG-2101': ['ชื่อ Class ใช้ไม่ได้ (1–100 ตัวอักษร)', 'Invalid Class name (1–100 characters)'],
+    'BT-ENG-2102': ['มี Class ชื่อนี้อยู่แล้ว', 'A Class with this name already exists'],
+    'BT-ENG-2103': ['ไม่พบ Class นี้ อาจถูกลบไปแล้ว', 'Class not found. It may have been deleted.'],
+    'BT-ENG-2104': [
+      'งานประเภทนี้ยังติดป้ายกำกับไม่ได้ในรุ่นนี้ (ตอนนี้รองรับ Classification)',
+      'This task type cannot be labeled in this version yet (Classification is supported now)',
+    ],
+    'BT-ENG-2105': ['ไม่พบรูปภาพนี้ใน Dataset', 'This image was not found in the Dataset'],
+    'BT-ENG-2106': [
+      'กำลังนำเข้ารูปภาพอยู่ รอให้เสร็จก่อน',
+      'Images are being imported. Wait until the import finishes.',
+    ],
+    'BT-ENG-2107': [
+      'ไม่พบไฟล์รูปภาพที่รองรับ (JPG, PNG, BMP, WEBP, TIFF)',
+      'No supported image files found (JPG, PNG, BMP, WEBP, TIFF)',
+    ],
+    'BT-ENG-2201': [
+      'AI Engine ยังไม่ได้ติดตั้งบนเครื่องนี้ จึงยัง Train ไม่ได้',
+      'The AI Engine is not installed on this computer, so Training is not available yet',
+    ],
+    'BT-ENG-2203': [
+      'มีการ Train ที่กำลังทำงานอยู่ รอให้เสร็จหรือหยุดก่อน',
+      'A Training run is already in progress. Wait for it to finish or stop it first.',
+    ],
+    'BT-ENG-2204': ['ไม่พบโมเดลหรือไฟล์ของโมเดลนี้', 'The model or its files were not found'],
+    'BT-ENG-2206': ['ไม่พบงานนี้ (อาจเริ่มโปรแกรมใหม่แล้ว)', 'This job was not found (the app may have restarted)'],
+    'BT-ENG-2301': [
+      'รอให้งานที่กำลังทำอยู่ (นำเข้ารูป, Train หรือ Export) เสร็จก่อน แล้วค่อยสำรองข้อมูล',
+      'Wait for the running job (image import, Training or Export) to finish before backing up',
+    ],
+    'BT-ENG-2302': [
+      'พื้นที่ว่างในโฟลเดอร์ปลายทางไม่พอสำหรับไฟล์สำรอง',
+      'Not enough free space in the destination folder for the backup file',
+    ],
+    'BT-ENG-2303': [
+      'ใช้โฟลเดอร์นี้เก็บไฟล์สำรองไม่ได้ (ไม่มีอยู่, เขียนไม่ได้ หรืออยู่ในโฟลเดอร์ Project) เลือกโฟลเดอร์อื่น',
+      'This folder cannot be used for backups (it does not exist, is not writable or is inside the Project folder). Choose another folder.',
+    ],
+    'BT-ENG-2304': [
+      'สร้างไฟล์สำรองไม่สำเร็จ ไม่มีไฟล์ค้างไว้ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
+      'Could not create the backup file. No partial file was left. Try again or choose another folder.',
+    ],
+    'BT-ENG-2207': [
+      'การ Train ครั้งนี้ถูกขัดจังหวะเพราะโปรแกรมหรือเครื่องปิดไม่ปกติ เริ่ม Train ใหม่ได้',
+      'This Training run was interrupted because the app or computer shut down unexpectedly. You can start Training again.',
+    ],
+    'BT-ENG-2305': [
+      'ไฟล์นี้ไม่ใช่ไฟล์ Project ของ Vision Forge ที่ใช้ได้ (เสียหาย, ถูกแก้ไข หรือมาจากโปรแกรมรุ่นใหม่กว่า)',
+      'This file is not a usable Vision Forge Project file (damaged, modified or from a newer version)',
+    ],
+    'BT-ENG-2306': [
+      'นำเข้า Project ไม่สำเร็จ ไม่มีไฟล์ค้าง ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
+      'Could not import the Project. No partial files were left. Try again or choose another folder.',
+    ],
+    'BT-ENG-2401': [
+      'โปรแกรมรุ่นนี้ (รุ่นนักพัฒนา) ติดตั้ง AI Engine เองไม่ได้',
+      'This build (developer build) cannot install the AI Engine by itself',
+    ],
+    'BT-ENG-2402': [
+      'รอให้งานที่กำลังทำ (Train หรือการติดตั้ง) เสร็จก่อน',
+      'Wait for the running job (Training or installation) to finish first',
+    ],
+    'BT-ENG-2404': [
+      'พื้นที่ดิสก์ไม่พอสำหรับ AI Engine (ต้องว่างประมาณ 7 GB เมื่อมี GPU NVIDIA หรือ 2 GB แบบ CPU)',
+      'Not enough disk space for the AI Engine (about 7 GB free with an NVIDIA GPU, or 2 GB for CPU)',
+    ],
+    'BT-ENG-3002': ['ข้อมูลไม่พอสำหรับ Train', 'Not enough data for Training'],
+    'BT-ENG-3003': ['มีรูปภาพที่อ่านไม่ได้ใน Dataset', 'The Dataset contains images that cannot be read'],
+    'BT-ENG-3004': ['ยังไม่ได้ติดตั้งน้ำหนักโมเดลตั้งต้น (Pretrained)', 'Pretrained model weights are not installed'],
+    'BT-ENG-3005': [
+      'ไฟล์น้ำหนักโมเดลตั้งต้นไม่ตรงกับที่ตรวจสอบไว้ จึงไม่ถูกใช้',
+      'The pretrained weights file does not match its checksum, so it was not used',
+    ],
+    'BT-ENG-3006': [
+      'หน่วยความจำ GPU ไม่พอแม้ลด Batch แล้ว ลองใช้ CPU หรือโมเดลที่เล็กกว่า',
+      'Not enough GPU memory even with a smaller Batch. Try CPU or a smaller model.',
+    ],
+    'BT-ENG-3007': ['ไม่พบ GPU ที่ใช้ได้ เลือก CPU แทน', 'No usable GPU found. Choose CPU instead.'],
+    'BT-ENG-3008': ['บันทึกโมเดลไม่ได้ (ดิสก์อาจเต็ม)', 'Could not save the model (the disk may be full)'],
+    'BT-ENG-3009': [
+      'หยุดก่อนจบ Epoch แรก จึงยังไม่มีโมเดล',
+      'Stopped before the first Epoch finished, so there is no model',
+    ],
+    'BT-ENG-3010': [
+      'AI Engine หยุดทำงานโดยไม่คาดคิด ลองอีกครั้ง',
+      'The AI Engine stopped unexpectedly. Try again.',
+    ],
+  };
+  const pair = m[code];
+  return pair ? t(pair[0], pair[1]) : undefined;
+}
 
 export function workErrorMessage(error: ForgeError): string {
   if (error.code === 'BT-ENG-2202') {
-    if (error.reason === 'classes') return 'ต้องติดป้ายรูปอย่างน้อย 2 Class ก่อน Train';
+    if (error.reason === 'classes')
+      return t('ต้องติดป้ายรูปอย่างน้อย 2 Class ก่อน Train', 'Label images in at least 2 Classes before Training');
     if (error.reason === 'per_class')
-      return `ทุก Class ต้องมีรูปที่ติดป้ายแล้วอย่างน้อย ${String(error.min_per_class ?? 3)} รูป (ยังไม่พอ: ${(error.classes ?? []).join(', ')})`;
-    if (error.reason === 'import_running') return 'รอให้นำเข้ารูปภาพเสร็จก่อน';
-    if (error.reason === 'task') return 'รุ่นนี้ Train ได้เฉพาะ Project แบบ Classification (Detection กำลังพัฒนา)';
-    return 'ข้อมูลยังไม่พร้อมสำหรับ Train';
+      return t(
+        `ทุก Class ต้องมีรูปที่ติดป้ายแล้วอย่างน้อย ${String(error.min_per_class ?? 3)} รูป (ยังไม่พอ: ${(error.classes ?? []).join(', ')})`,
+        `Every Class needs at least ${String(error.min_per_class ?? 3)} labeled images (not enough: ${(error.classes ?? []).join(', ')})`,
+      );
+    if (error.reason === 'import_running')
+      return t('รอให้นำเข้ารูปภาพเสร็จก่อน', 'Wait for the image import to finish');
+    if (error.reason === 'task')
+      return t(
+        'รุ่นนี้ Train ได้เฉพาะ Project แบบ Classification (Detection กำลังพัฒนา)',
+        'This version can only Train Classification Projects (Detection is in development)',
+      );
+    return t('ข้อมูลยังไม่พร้อมสำหรับ Train', 'The data is not ready for Training');
   }
   if (error.code === 'BT-ENG-2205') {
-    const inner = error.engine_code ? WORK_ERRORS[error.engine_code] : undefined;
-    return inner ?? `AI Engine ทำงานไม่สำเร็จ (${error.engine_code ?? error.code})`;
+    const inner = error.engine_code ? workErrors(error.engine_code) : undefined;
+    return (
+      inner ??
+      t(
+        `AI Engine ทำงานไม่สำเร็จ (${error.engine_code ?? error.code})`,
+        `The AI Engine failed (${error.engine_code ?? error.code})`,
+      )
+    );
   }
   if (error.code === 'BT-ENG-2403') {
     if (error.reason === 'network')
-      return 'ดาวน์โหลด AI Engine ไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง (ไม่มีไฟล์ค้าง)';
-    if (error.reason === 'weights') return 'ไฟล์น้ำหนักโมเดลตั้งต้นที่ดาวน์โหลดมาไม่ตรงกับที่ตรวจสอบไว้ จึงไม่ถูกใช้';
-    if (error.reason === 'space') return 'เขียนไฟล์ AI Engine ไม่ได้ (ดิสก์อาจเต็ม)';
-    return 'ติดตั้ง AI Engine ไม่สำเร็จ ลองอีกครั้ง (ไม่มีไฟล์ค้าง)';
+      return t(
+        'ดาวน์โหลด AI Engine ไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง (ไม่มีไฟล์ค้าง)',
+        'Could not download the AI Engine. Check the internet connection and try again (no partial files were left).',
+      );
+    if (error.reason === 'weights')
+      return t(
+        'ไฟล์น้ำหนักโมเดลตั้งต้นที่ดาวน์โหลดมาไม่ตรงกับที่ตรวจสอบไว้ จึงไม่ถูกใช้',
+        'The downloaded pretrained weights do not match their checksum, so they were not used',
+      );
+    if (error.reason === 'space')
+      return t(
+        'เขียนไฟล์ AI Engine ไม่ได้ (ดิสก์อาจเต็ม)',
+        'Could not write the AI Engine files (the disk may be full)',
+      );
+    return t(
+      'ติดตั้ง AI Engine ไม่สำเร็จ ลองอีกครั้ง (ไม่มีไฟล์ค้าง)',
+      'Could not install the AI Engine. Try again (no partial files were left).',
+    );
   }
   if (error.code === 'BT-ENG-2006' && error.feature?.startsWith('forge.export'))
-    return 'สิทธิ์ใช้งานของคุณไม่รวมการ Export รูปแบบนี้';
-  return WORK_ERRORS[error.code] ?? settingsErrorMessage(error);
+    return t('สิทธิ์ใช้งานของคุณไม่รวมการ Export รูปแบบนี้', 'Your License does not include this Export format');
+  return workErrors(error.code) ?? settingsErrorMessage(error);
 }
 
 export const percent = (v: number | null | undefined, digits = 1): string =>
@@ -184,8 +276,11 @@ export const percent = (v: number | null | undefined, digits = 1): string =>
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return '-';
   const s = Math.max(0, Math.round(seconds));
-  if (s < 60) return `${String(s)} วินาที`;
+  if (s < 60) return t(`${String(s)} วินาที`, `${String(s)} s`);
   const m = Math.floor(s / 60);
-  if (m < 60) return `${String(m)} นาที ${String(s % 60)} วินาที`;
-  return `${String(Math.floor(m / 60))} ชม. ${String(m % 60)} นาที`;
+  if (m < 60) return t(`${String(m)} นาที ${String(s % 60)} วินาที`, `${String(m)} min ${String(s % 60)} s`);
+  return t(
+    `${String(Math.floor(m / 60))} ชม. ${String(m % 60)} นาที`,
+    `${String(Math.floor(m / 60))} h ${String(m % 60)} min`,
+  );
 }

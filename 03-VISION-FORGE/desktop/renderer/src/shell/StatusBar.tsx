@@ -2,6 +2,7 @@ import type { AppInfo } from '../../../shared/ipc';
 import type { LicenseContextValue } from '../license/LicenseContext';
 import { editionLabel, stateMessage } from '../license/messages';
 import { useLastSaved } from '../work/work';
+import { NotificationCenter } from '../notify/NotificationCenter';
 import { JobsButton } from './JobsPanel';
 
 type Dot = 'ok' | 'warn' | 'error' | 'off';
@@ -53,6 +54,7 @@ export function StatusBar({ info, license }: { info: AppInfo | null; license: Li
           : ''}
       </span>
       <JobsButton />
+      {window.forge && <NotificationCenter license={status} />}
       <span className="shell__spacer" />
       {info?.development && <span className="bt-badge bt-badge--warning">Development</span>}
       <span className="bt-num" data-testid="status-version">

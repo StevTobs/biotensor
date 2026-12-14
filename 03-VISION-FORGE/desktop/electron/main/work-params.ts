@@ -1,0 +1,156 @@
+/**
+ * Validation of dataset / label / training / export requests from the renderer before they reach the engine
+ * host. Only listed methods pass, only with the listed fields and types; anything else is refused (0400).
+ * File paths never come from the renderer: imports and test pictures are picked in a system dialog by main.
+ */
+import type { WorkMethod } from '../../shared/ipc';
+
+type Clean = Record<string, unknown>;
+type Sanitizer = (raw: Record<string, unknown>) => Clean | null;
+
+const isInt = (v: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isId = (v: unknown): v is number => isInt(v, 1);
+const ids = (v: unknown): number[] | null =>
+  Array.isArray(v) && v.length > 0 && v.length <= 10_000 && v.every(isId) ? [...v] : null;
+const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v);
+const isName = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const none: Sanitizer = (raw) => (Object.keys(raw).length === 0 ? {} : null);
+const only =
+  (allowed: readonly string[], check: Sanitizer): Sanitizer =>
+  (raw) =>
+    Object.keys(raw).every((k) => allowed.includes(k)) ? check(raw) : null;
+
+const SANITIZERS: Record<WorkMethod, Sanitizer> = {
+  'dataset.list': only(['offset', 'limit', 'filter'], (r) => {
+    const f = r['filter'];
+    const filterOk = f === 'all' || f === 'unlabeled' || f === 'labeled' || isId(f);
+    return isInt(r['offset']) && isInt(r['limit'], 1, 500) && filterOk
+      ? { offset: r['offset'], limit: r['limit'], filter: f }
+      : null;
+  }),
+  'dataset.stats': none,
+  'dataset.remove': only(['image_ids'], (r) => {
+    const list = ids(r['image_ids']);
+    return list ? { image_ids: list } : null;
+  }),
+  'class.list': none,
+  'class.create': only(['name', 'color'], (r) => {
+    if (!isName(r['name'])) return null;
+    if (r['color'] !== undefined && !isColor(r['color'])) return null;
+    return r['color'] === undefined ? { name: r['name'] } : { name: r['name'], color: r['color'] };
+  }),
+  'class.update': only(['id', 'name', 'color'], (r) => {
+    if (!isId(r['id'])) return null;
+    const out: Clean = { id: r['id'] };
+    if (r['name'] !== undefined) {
+      if (!isName(r['name'])) return null;
+      out['name'] = r['name'];
+    }
+    if (r['color'] !== undefined) {
+      if (!isColor(r['color'])) return null;
+      out['color'] = r['color'];
+    }
+    return Object.keys(out).length > 1 ? out : null;
+  }),
+  'class.delete': only(['id'], (r) => (isId(r['id']) ? { id: r['id'] } : null)),
+  'annotation.setLabel': only(['image_ids', 'class_id'], (r) => {
+    const list = ids(r['image_ids']);
+    const cls = r['class_id'];
+    return list && (cls === null || isId(cls)) ? { image_ids: list, class_id: cls } : null;
+  }),
+  'job.get': only(['id'], (r) =>
+    typeof r['id'] === 'string' && UUID.test(r['id']) ? { id: r['id'] } : null,
+  ),
+  'job.cancel': only(['id'], (r) =>
+    typeof r['id'] === 'string' && UUID.test(r['id']) ? { id: r['id'] } : null,
+  ),
+  'train.options': none,
+  'train.start': only(
+    ['architecture', 'epochs', 'batch_size', 'learning_rate', 'image_size', 'device', 'pretrained'],
+    (r) => {
+      const out: Clean = {};
+      if (r['architecture'] !== undefined) {
+        if (typeof r['architecture'] !== 'string' || !/^[a-z0-9_]{1,64}$/.test(r['architecture']))
+          return null;
+        out['architecture'] = r['architecture'];
+      }
+      for (const [key, min, max] of [
+        ['epochs', 1, 300],
+        ['batch_size', 1, 512],
+        ['image_size', 64, 640],
+      ] as const) {
+        if (r[key] !== undefined) {
+          if (!isInt(r[key], min, max)) return null;
+          out[key] = r[key];
+        }
+      }
+      const lr = r['learning_rate'];
+      if (lr !== undefined) {
+        if (typeof lr !== 'number' || !Number.isFinite(lr) || lr < 1e-6 || lr > 1) return null;
+        out['learning_rate'] = lr;
+      }
+      if (r['device'] !== undefined) {
+        if (r['device'] !== 'auto' && r['device'] !== 'cpu' && r['device'] !== 'cuda') return null;
+        out['device'] = r['device'];
+      }
+      if (r['pretrained'] !== undefined) {
+        if (typeof r['pretrained'] !== 'boolean') return null;
+        out['pretrained'] = r['pretrained'];
+      }
+      return out;
+    },
+  ),
+  'train.stop': none,
+  'train.runs': none,
+  'train.run': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
+  'export.run': only(['model_id'], (r) => (isId(r['model_id']) ? { model_id: r['model_id'] } : null)),
+  'export.list': none,
+};
+
+/** Waiting for PyTorch to load the first time can take a while; everything else answers quickly. */
+export const WORK_TIMEOUT_MS: Record<WorkMethod, number> = Object.fromEntries(
+  Object.keys(SANITIZERS).map((m) => [m, m === 'train.options' || m === 'train.start' ? 180_000 : 30_000]),
+) as Record<WorkMethod, number>;
+
+export function isWorkMethod(method: unknown): method is WorkMethod {
+  return typeof method === 'string' && Object.prototype.hasOwnProperty.call(SANITIZERS, method);
+}
+
+export function sanitizeWorkParams(method: WorkMethod, raw: unknown): Clean | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  return SANITIZERS[method](raw as Record<string, unknown>);
+}
+
+/** Export names as the engine makes them (letters, digits, . _ -; no folders). */
+export function isExportName(v: unknown): v is string {
+  return typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(v);
+}
+
+/** `bt-image://thumb/12?p=...` -> { kind, id }; anything else -> null. */
+export function parseImageUrl(url: string): { kind: 'thumb' | 'full'; id: number } | null {
+  const m = /^bt-image:\/\/(thumb|full)\/(\d{1,12})(?:\?.*)?$/.exec(url);
+  if (!m) return null;
+  const id = Number(m[2]);
+  return id >= 1 ? { kind: m[1] as 'thumb' | 'full', id } : null;
+}
+
+const IMAGE_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.bmp': 'image/bmp',
+  '.webp': 'image/webp',
+};
+
+/** Content type of a picture served on bt-image:// (the host only returns these kinds of files). */
+export function imageMimeFor(file: string): string | null {
+  const dot = file.lastIndexOf('.');
+  return dot < 0 ? null : (IMAGE_MIME[file.slice(dot).toLowerCase()] ?? null);
+}
+
+export const IMAGE_FILE_FILTERS = [
+  { name: 'รูปภาพ', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'tif', 'tiff'] },
+];

@@ -1,0 +1,21 @@
+{
+  "note": "Pinned pretrained weights. The file name's 8-hex prefix is the start of its SHA-256 (torchvision convention). Licence: torchvision code and weights BSD-3-Clause; trained on ImageNet-1k, used under decision L-03 (allowed for now, legal review before production release).",
+  "weights": {
+    "mobilenet_v3_large": {
+      "file": "mobilenet_v3_large-5c1a4163.pth",
+      "url": "https://download.pytorch.org/models/mobilenet_v3_large-5c1a4163.pth",
+      "bytes": 22132113,
+      "sha256": "5c1a416349c4cf298f2a6a5e2600ed0ee55e604713578f5e74e6bc8bcaef7997",
+      "source": "torchvision MobileNet_V3_Large_Weights.IMAGENET1K_V2",
+      "license": "BSD-3-Clause (ImageNet-1k, L-03)"
+    },
+    "resnet18": {
+      "file": "resnet18-f37072fd.pth",
+      "url": "https://download.pytorch.org/models/resnet18-f37072fd.pth",
+      "bytes": 46830571,
+      "sha256": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec",
+      "source": "torchvision ResNet18_Weights.IMAGENET1K_V1",
+      "license": "BSD-3-Clause (ImageNet-1k, L-03)"
+    }
+  }
+}

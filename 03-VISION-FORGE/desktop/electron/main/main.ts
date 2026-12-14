@@ -6,6 +6,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import * as path from 'node:path';
 import {
   app,
@@ -13,6 +14,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  net,
   protocol,
   session,
   shell,
@@ -47,6 +49,15 @@ import {
   resolveAppRequest,
 } from './policy';
 import { loadWindowState, saveWindowState, trackWindowState } from './window-state';
+import {
+  IMAGE_FILE_FILTERS,
+  WORK_TIMEOUT_MS,
+  imageMimeFor,
+  isExportName,
+  isWorkMethod,
+  parseImageUrl,
+  sanitizeWorkParams,
+} from './work-params';
 
 const DEV_SERVER_URL = app.isPackaged ? undefined : process.env['VITE_DEV_SERVER_URL'];
 const RENDERER_ROOT = path.join(app.getAppPath(), 'dist', 'renderer');
@@ -75,6 +86,8 @@ protocol.registerSchemesAsPrivileged([
     scheme: APP_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
   },
+  // Pictures of the open project for <img>; served from the project folder by main (BT-04.03).
+  { scheme: 'bt-image', privileges: { standard: true, secure: true } },
 ]);
 
 if (!app.requestSingleInstanceLock()) {
@@ -117,6 +130,34 @@ if (!app.requestSingleInstanceLock()) {
         };
         if (file.endsWith('.html')) headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY;
         return new Response(body, { status: 200, headers });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    });
+  }
+
+  /** bt-image://thumb|full/<id>: the engine host resolves the id to a file inside the open project. */
+  function serveImageProtocol(): void {
+    protocol.handle('bt-image', async (request) => {
+      const parsed = parseImageUrl(request.url);
+      if (!parsed || !engine) return new Response('Not found', { status: 404 });
+      const res = await engine.call('dataset.imageFile', { id: parsed.id, kind: parsed.kind }, 10_000);
+      const file =
+        res.ok && typeof (res.value as { path?: unknown }).path === 'string'
+          ? (res.value as { path: string }).path
+          : null;
+      const mime = file ? imageMimeFor(file) : null;
+      if (!file || !mime) return new Response('Not found', { status: 404 });
+      try {
+        const body = await net.fetch(pathToFileURL(file).toString());
+        return new Response(body.body, {
+          status: 200,
+          headers: {
+            'Content-Type': mime,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=3600',
+          },
+        });
       } catch {
         return new Response('Not found', { status: 404 });
       }
@@ -377,6 +418,56 @@ if (!app.requestSingleInstanceLock()) {
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
       return engine.call('project.update', { ...changes }, PROJECT_CREATE_TIMEOUT_MS);
     });
+    ipcMain.handle(
+      IPC.workCall,
+      async (event, method: unknown, params: unknown): Promise<ForgeResult<unknown>> => {
+        const refused: ForgeResult<unknown> = {
+          ok: false,
+          error: { code: 'BT-ENG-0400', message: 'request refused' },
+        };
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !isWorkMethod(method)) return refused;
+        const clean = sanitizeWorkParams(method, params);
+        if (!clean || !engine) return refused;
+        return engine.call(method, clean, WORK_TIMEOUT_MS[method]);
+      },
+    );
+    ipcMain.handle(IPC.workImport, async (event, kind: unknown): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      if (kind !== 'files' && kind !== 'folder') return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: kind === 'files' ? 'เลือกรูปภาพที่จะนำเข้า' : 'เลือกโฟลเดอร์รูปภาพที่จะนำเข้า',
+        properties:
+          kind === 'files'
+            ? ['openFile', 'multiSelections', 'dontAddToRecent']
+            : ['openDirectory', 'dontAddToRecent'],
+        ...(kind === 'files' ? { filters: IMAGE_FILE_FILTERS } : {}),
+      });
+      if (picked.canceled || picked.filePaths.length === 0) return null;
+      return engine.call('dataset.import', { paths: picked.filePaths.slice(0, 10_000) }, 30_000);
+    });
+    ipcMain.handle(IPC.workPredict, async (event, name: unknown): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      if (!isExportName(name)) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกรูปภาพสำหรับทดสอบโมเดล',
+        properties: ['openFile', 'dontAddToRecent'],
+        filters: IMAGE_FILE_FILTERS,
+      });
+      const file = picked.filePaths[0];
+      if (picked.canceled || !file) return null;
+      return engine.call('export.predict', { name, image: file }, 30_000);
+    });
+    ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
+        return false;
+      const res = await engine.call('export.path', { name }, 10_000);
+      const folder =
+        res.ok && typeof (res.value as { path?: unknown }).path === 'string'
+          ? (res.value as { path: string }).path
+          : null;
+      if (!folder) return false;
+      return (await shell.openPath(folder)) === '';
+    });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
     });
@@ -419,6 +510,7 @@ if (!app.requestSingleInstanceLock()) {
     if (app.isPackaged || !DEV_SERVER_URL) Menu.setApplicationMenu(null);
     hardenSession();
     serveAppProtocol();
+    serveImageProtocol();
     engine = createEngine();
     registerIpc();
     createSplash();

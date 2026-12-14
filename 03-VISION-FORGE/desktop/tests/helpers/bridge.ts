@@ -13,6 +13,14 @@ import type {
   ProjectSettings,
   ProjectUpdate,
   RecentProject,
+  ImageItem,
+  JobInfo,
+  ProjectClass,
+  TrainOptions,
+  TrainingRun,
+  WorkBridge,
+  WorkMethod,
+  WorkMethods,
 } from '../../shared/ipc';
 
 export const appInfo: AppInfo = {
@@ -155,16 +163,137 @@ export function projectBridge() {
   } satisfies ProjectBridge;
 }
 
+/** In-memory stand-in for the engine host's dataset / training methods (sample data only). */
+export interface FakeWork {
+  classes: ProjectClass[];
+  images: ImageItem[];
+  runs: TrainingRun[];
+  options: TrainOptions;
+  jobs: Map<string, JobInfo>;
+  calls: { method: WorkMethod; params: unknown }[];
+  fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
+}
+
+export function fakeWork(overrides: Partial<FakeWork> = {}): FakeWork {
+  return {
+    classes: [],
+    images: [],
+    runs: [],
+    options: { available: false, reason: 'not_installed' },
+    jobs: new Map(),
+    calls: [],
+    fail: {},
+    ...overrides,
+  };
+}
+
+export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: FakeWork } {
+  let nextClass = 100;
+  const handle = (method: WorkMethod, params: Record<string, unknown>): unknown => {
+    switch (method) {
+      case 'class.list':
+        return { classes: state.classes };
+      case 'class.create': {
+        const c = { id: (nextClass += 1), name: String(params['name']), color: '#39E6B0' };
+        state.classes.push(c);
+        return c;
+      }
+      case 'class.delete':
+        state.classes = state.classes.filter((c) => c.id !== params['id']);
+        return { deleted: true, labels_removed: 0 };
+      case 'class.update':
+        return state.classes.find((c) => c.id === params['id']);
+      case 'dataset.list': {
+        const f = params['filter'];
+        const items = state.images.filter((i) =>
+          f === 'unlabeled'
+            ? i.class_id === null
+            : f === 'labeled'
+              ? i.class_id !== null
+              : typeof f === 'number'
+                ? i.class_id === f
+                : true,
+        );
+        return { total: items.length, items };
+      }
+      case 'dataset.stats': {
+        const labeled = state.images.filter((i) => i.class_id !== null);
+        const per = new Map<number, number>();
+        for (const i of labeled) per.set(i.class_id as number, (per.get(i.class_id as number) ?? 0) + 1);
+        return {
+          images: state.images.length,
+          labeled: labeled.length,
+          unlabeled: state.images.length - labeled.length,
+          per_class: [...per].map(([class_id, count]) => ({ class_id, count })),
+        };
+      }
+      case 'annotation.setLabel': {
+        const ids = params['image_ids'] as number[];
+        for (const i of state.images)
+          if (ids.includes(i.id)) i.class_id = params['class_id'] as number | null;
+        return { updated: ids.length };
+      }
+      case 'dataset.remove': {
+        const ids = params['image_ids'] as number[];
+        state.images = state.images.filter((i) => !ids.includes(i.id));
+        return { removed: ids.length };
+      }
+      case 'job.get': {
+        const job = state.jobs.get(String(params['id']));
+        return job;
+      }
+      case 'job.cancel':
+        return { cancelled: true };
+      case 'train.options':
+        return state.options;
+      case 'train.runs':
+        return { runs: state.runs, running_job: null };
+      case 'train.start':
+        return { job_id: 'train-job', run_id: 1, split: { train: 7, val: 2, test: 2 } };
+      case 'train.stop':
+        return { stopping: true };
+      case 'train.run':
+        return { run_id: params['run_id'], epochs: [], evaluation: null, classes: null, split: {} };
+      case 'export.run':
+        return { job_id: 'export-job', name: 'sample-model1' };
+      case 'export.list':
+        return { exports: [] };
+    }
+    return undefined;
+  };
+  return {
+    state,
+    call: vi.fn(
+      async <M extends WorkMethod>(
+        method: M,
+        params: WorkMethods[M]['params'],
+      ): Promise<ForgeResult<WorkMethods[M]['result']>> => {
+        state.calls.push({ method, params });
+        const failure = state.fail[method];
+        if (failure) return { ok: false, error: failure };
+        if (method === 'job.get' && !state.jobs.has(String((params as { id: unknown }).id)))
+          return { ok: false, error: { code: 'BT-ENG-2206', message: 'no such job' } };
+        return ok(handle(method, params as Record<string, unknown>) as WorkMethods[M]['result']);
+      },
+    ),
+    importImages: vi.fn(async () => ok({ job_id: 'import-job' })),
+    predict: vi.fn(async () => ok({ job_id: 'predict-job' })),
+    reveal: vi.fn(async () => true),
+  };
+}
+
 export function installBridge(
   license: LicenseBridge = licenseBridge(),
   getInfo: () => Promise<AppInfo> = async () => appInfo,
   project: ProjectBridge = projectBridge(),
+  work: WorkBridge = workBridge(),
 ): ForgeBridge {
   const bridge: ForgeBridge = {
     app: { getInfo: vi.fn(getInfo) },
     shell: { openExternal: vi.fn(async () => true), rendererReady: vi.fn() },
     license,
     project,
+    work,
   };
   Object.defineProperty(window, 'forge', { value: bridge, configurable: true });
   return bridge;

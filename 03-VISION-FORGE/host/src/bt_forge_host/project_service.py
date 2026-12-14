@@ -125,6 +125,8 @@ class ProjectService:
         self.min_free_bytes = min_free_bytes
         self._open: OpenProject | None = None
         self.recent = recent
+        # Called with the project folder just before it closes (jobs on it must stop first).
+        self.before_close: list[Callable[[Path], None]] = []
 
     # ------------------------------------------------------------------ checks
 
@@ -307,6 +309,9 @@ class ProjectService:
         return summary
 
     def close(self, _params: dict[str, Any]) -> dict[str, Any]:
+        if self._open:
+            for fn in self.before_close:
+                fn(self._open.path)
         current, self._open = self._open, None
         if current:
             try:
@@ -327,6 +332,23 @@ class ProjectService:
         if self._open is None:
             raise app_error(NO_OPEN_PROJECT, "no project is open")
         return self._open
+
+    def require_writable(self, feature: str | None = None) -> tuple[OpenProject, LicenseStatus]:
+        """The open project, if it can be changed now: not read-only, a usable licence, and `feature` if given."""
+        current = self._require_open()
+        if current.summary["read_only"]:
+            raise app_error(PROJECT_READ_ONLY, "this project is open read-only",
+                            read_only_reason=current.summary["read_only_reason"])
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow changing projects now",
+                            state=None if st is None else st.state.value)
+        if feature and not st.has(feature):
+            raise app_error(TASK_NOT_LICENSED, "this licence does not include this feature", feature=feature)
+        return current, st
+
+    def require_open(self) -> OpenProject:
+        return self._require_open()
 
     def settings(self, _params: dict[str, Any]) -> dict[str, Any]:
         """The open project's summary plus what it holds, for the settings page. Reading only."""

@@ -47,6 +47,9 @@ interface RpcErrorBody {
     feature?: unknown;
     same_computer?: unknown;
     read_only_reason?: unknown;
+    classes?: unknown;
+    min_per_class?: unknown;
+    engine_code?: unknown;
   };
 }
 
@@ -61,6 +64,10 @@ function toForgeError(body: RpcErrorBody): ForgeError {
   if (typeof data.reason === 'string') err.reason = data.reason.slice(0, 64);
   if (typeof data.feature === 'string') err.feature = data.feature.slice(0, 64);
   if (typeof data.same_computer === 'boolean') err.same_computer = data.same_computer;
+  if (Array.isArray(data.classes))
+    err.classes = data.classes.filter((c): c is string => typeof c === 'string').slice(0, 10);
+  if (typeof data.min_per_class === 'number') err.min_per_class = data.min_per_class;
+  if (typeof data.engine_code === 'string') err.engine_code = data.engine_code.slice(0, 16);
   if (
     data.read_only_reason === 'licence' ||
     data.read_only_reason === 'newer_schema' ||

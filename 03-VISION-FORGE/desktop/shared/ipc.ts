@@ -21,6 +21,10 @@ export const IPC = {
   projectForgetRecent: 'forge:project:forget-recent',
   projectSettings: 'forge:project:settings',
   projectUpdate: 'forge:project:update',
+  workCall: 'forge:work:call',
+  workImport: 'forge:work:import',
+  workPredict: 'forge:work:predict',
+  workReveal: 'forge:work:reveal',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -48,6 +52,7 @@ export interface ForgeBridge {
   };
   readonly license: LicenseBridge;
   readonly project: ProjectBridge;
+  readonly work: WorkBridge;
 }
 
 // ---------------------------------------------------------------- licensing (BT-04.01.02)
@@ -120,6 +125,11 @@ export interface ForgeError {
   same_computer?: boolean;
   /** BT-ENG-2014: why the open Project is read-only. */
   read_only_reason?: ReadOnlyReason;
+  /** BT-ENG-2202: classes that have too few labelled images. */
+  classes?: string[];
+  min_per_class?: number;
+  /** Code reported by the AI engine (BT-ENG-3xxx / 4xxx) when a job failed there. */
+  engine_code?: string;
 }
 
 export type ForgeResult<T> = { ok: true; value: T } | { ok: false; error: ForgeError };
@@ -233,4 +243,191 @@ export interface OpenProjectInfo extends ProjectSummary {
   read_only_reason: ReadOnlyReason | null;
   /** Result of `has()` for the Project's task feature key. */
   task_included: boolean;
+}
+
+// ---------------------------------------------------------------- dataset, labels, training, export
+// (BT-04.03 Dataset Manager, BT-04.04 Annotation, BT-04.05 Training, BT-04.06 Evaluation, BT-05.01.01 Export)
+
+export interface ImageItem {
+  id: number;
+  width: number;
+  height: number;
+  /** Class of the image's label, null when not labelled yet. */
+  class_id: number | null;
+}
+
+export type ImageFilter = 'all' | 'unlabeled' | 'labeled' | number;
+
+export interface ProjectClass {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface DatasetStats {
+  images: number;
+  labeled: number;
+  unlabeled: number;
+  per_class: { class_id: number; count: number }[];
+}
+
+export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface JobInfo<R = unknown> {
+  id: string;
+  kind: 'import' | 'train' | 'export' | 'predict';
+  status: JobStatus;
+  progress: number;
+  detail: Record<string, unknown>;
+  result: R | null;
+  error: ForgeError | null;
+}
+
+export interface ImportCounts {
+  total: number;
+  done: number;
+  imported: number;
+  duplicates: number;
+  corrupted: number;
+  unsupported: number;
+}
+
+export interface Architecture {
+  name: string;
+  task: ProjectTask;
+  label: string;
+  description: string;
+}
+
+export interface TrainConfig {
+  architecture: string;
+  epochs: number;
+  batch_size: number;
+  learning_rate: number;
+  image_size: number;
+  device: 'auto' | 'cpu' | 'cuda';
+  pretrained: boolean;
+}
+
+export interface TrainOptions {
+  available: boolean;
+  reason?: 'not_installed' | 'probe_failed';
+  device?: 'cpu' | 'cuda';
+  gpu?: string;
+  vram_bytes?: number;
+  cuda?: string;
+  torch?: string;
+  cpu_threads?: number;
+  cuda_available?: boolean;
+  architectures?: Architecture[];
+  default_architecture?: string;
+  pretrained?: Record<string, boolean>;
+  defaults?: TrainConfig & { patience: number; seed: number };
+}
+
+export interface EpochMetrics {
+  epoch: number;
+  train_loss: number;
+  train_accuracy: number;
+  val_loss: number;
+  val_accuracy: number;
+  best?: boolean;
+}
+
+export interface Evaluation {
+  images: number;
+  accuracy: number;
+  macro_precision: number;
+  macro_recall: number;
+  macro_f1: number;
+  per_class: { precision: number; recall: number; f1: number; support: number }[];
+  /** Rows: true class, columns: predicted class (model class order). */
+  confusion: number[][];
+}
+
+export interface TrainingRun {
+  id: number;
+  architecture: string;
+  config: TrainConfig;
+  status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  error_code: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  hardware: { device: string; gpu?: string | null } | null;
+  model: { id: number; name: string } | null;
+  test_accuracy: number | null;
+}
+
+export interface RunDetail {
+  run_id: number;
+  epochs: EpochMetrics[];
+  evaluation: Evaluation | null;
+  classes: { id: number; name: string }[] | null;
+  split: Partial<Record<'train' | 'val' | 'test', number>>;
+}
+
+export interface ExportInfo {
+  name: string;
+  task: ProjectTask;
+  architecture: string;
+  classes: string[];
+  created_at: string | null;
+}
+
+export interface Prediction {
+  class_id: number;
+  name: string;
+  score: number;
+}
+
+export interface WorkMethods {
+  'dataset.list': {
+    params: { offset: number; limit: number; filter: ImageFilter };
+    result: { total: number; items: ImageItem[] };
+  };
+  'dataset.stats': { params: Record<string, never>; result: DatasetStats };
+  'dataset.remove': { params: { image_ids: number[] }; result: { removed: number } };
+  'class.list': { params: Record<string, never>; result: { classes: ProjectClass[] } };
+  'class.create': { params: { name: string; color?: string }; result: ProjectClass };
+  'class.update': { params: { id: number; name?: string; color?: string }; result: ProjectClass };
+  'class.delete': { params: { id: number }; result: { deleted: true; labels_removed: number } };
+  'annotation.setLabel': {
+    params: { image_ids: number[]; class_id: number | null };
+    result: { updated: number };
+  };
+  'job.get': { params: { id: string }; result: JobInfo };
+  'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
+  'train.options': { params: Record<string, never>; result: TrainOptions };
+  'train.start': {
+    params: Partial<TrainConfig>;
+    result: { job_id: string; run_id: number; split: Record<'train' | 'val' | 'test', number> };
+  };
+  'train.stop': { params: Record<string, never>; result: { stopping: boolean } };
+  'train.runs': {
+    params: Record<string, never>;
+    result: { runs: TrainingRun[]; running_job: string | null };
+  };
+  'train.run': { params: { run_id: number }; result: RunDetail };
+  'export.run': { params: { model_id: number }; result: { job_id: string; name: string } };
+  'export.list': { params: Record<string, never>; result: { exports: ExportInfo[] } };
+}
+
+export type WorkMethod = keyof WorkMethods;
+
+export interface WorkBridge {
+  call<M extends WorkMethod>(
+    method: M,
+    params: WorkMethods[M]['params'],
+  ): Promise<ForgeResult<WorkMethods[M]['result']>>;
+  /** Opens the system dialog (pictures or a folder) and imports what the user picked. null = cancelled. */
+  importImages(kind: 'files' | 'folder'): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** Opens a picture dialog and runs an exported model on it. null = cancelled. */
+  predict(exportName: string): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** Shows an exported model's folder in the system file manager. */
+  reveal(exportName: string): Promise<boolean>;
+}
+
+/** URL of an image of the open project for <img src> (served by the main process, never a file path). */
+export function imageUrl(projectId: string, imageId: number, kind: 'thumb' | 'full' = 'thumb'): string {
+  return `bt-image://${kind}/${String(imageId)}?p=${encodeURIComponent(projectId)}`;
 }

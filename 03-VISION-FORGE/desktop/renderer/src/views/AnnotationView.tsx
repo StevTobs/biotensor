@@ -1,0 +1,164 @@
+/**
+ * Annotation Studio, Image Classification (BT-04.04): one picture at a time, a key per class.
+ * 1–9 sets the class and moves to the next picture, 0 clears, ← / → move. Starts with pictures that have
+ * no label yet. Detection boxes and segmentation masks are later Checklist steps.
+ */
+import { useCallback, useState, type KeyboardEvent } from 'react';
+import { imageUrl, type ForgeError, type ImageItem, type OpenProjectInfo } from '../../../shared/ipc';
+import { readOnlyMessage } from '../project/project';
+import { hrefFor } from '../routes';
+import { call, useLoad, workErrorMessage } from '../work/work';
+import { useClasses } from './DatasetView';
+
+const BATCH = 200;
+
+export function AnnotationView({ project }: { project: OpenProjectInfo }) {
+  const { classes } = useClasses();
+  const [onlyUnlabeled, setOnlyUnlabeled] = useState(true);
+  const [index, setIndex] = useState(0);
+  const [error, setError] = useState<ForgeError | null>(null);
+  const listImages = useCallback(
+    () => call('dataset.list', { offset: 0, limit: BATCH, filter: onlyUnlabeled ? 'unlabeled' : 'all' }),
+    [onlyUnlabeled],
+  );
+  const { value, error: loadError, reload } = useLoad(listImages);
+  const items: ImageItem[] = value?.items ?? [];
+  const total = value?.total ?? 0;
+
+  if (project.task !== 'classification')
+    return (
+      <div className="bt-alert bt-alert--warning" role="status">
+        รุ่นนี้ติดป้ายได้เฉพาะ Project แบบ Classification ส่วนกรอบสี่เหลี่ยม (Detection) และ Mask (Segmentation) กำลังพัฒนา
+      </div>
+    );
+
+  const at = Math.max(0, Math.min(index, items.length - 1));
+  const item = items[at] ?? null;
+  const readOnly = project.read_only;
+
+  const setLabel = async (classId: number | null) => {
+    if (!item || readOnly) return;
+    const res = await call('annotation.setLabel', { image_ids: [item.id], class_id: classId });
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setError(null);
+    // Showing only unlabelled pictures: the labelled one leaves the list, so the same index is the next one.
+    if (classId !== null && !onlyUnlabeled) setIndex(at + 1);
+    reload();
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (/^[1-9]$/.test(e.key)) {
+      const c = classes[Number(e.key) - 1];
+      if (c) void setLabel(c.id);
+    } else if (e.key === '0') void setLabel(null);
+    else if (e.key === 'ArrowRight') setIndex(Math.min(at + 1, Math.max(items.length - 1, 0)));
+    else if (e.key === 'ArrowLeft') setIndex(Math.max(at - 1, 0));
+  };
+
+  const current = item?.class_id === null || !item ? undefined : classes.find((c) => c.id === item.class_id);
+
+  return (
+    <div className="work annotate" data-testid="annotation-view">
+      {readOnly && (
+        <div className="bt-alert bt-alert--warning" role="status">
+          {readOnlyMessage(project.read_only_reason)}
+        </div>
+      )}
+      {(error ?? loadError) && (
+        <div className="bt-alert bt-alert--danger" role="alert">
+          {workErrorMessage((error ?? loadError) as ForgeError)}
+        </div>
+      )}
+      <div className="work__toolbar">
+        <label className="bt-check">
+          <input
+            type="checkbox"
+            checked={onlyUnlabeled}
+            onChange={(e) => {
+              setOnlyUnlabeled(e.target.checked);
+              setIndex(0);
+            }}
+          />
+          แสดงเฉพาะรูปที่ยังไม่ติดป้าย
+        </label>
+        <span className="work__summary">
+          {total === 0 ? 'ไม่มีรูป' : `รูปที่ ${String(at + 1)} จาก ${String(total)}`}
+        </span>
+      </div>
+
+      {classes.length === 0 ? (
+        <div className="bt-empty">
+          ยังไม่มี Class เพิ่ม Class ที่หน้า <a href={hrefFor('dataset')}>Dataset</a> ก่อน
+        </div>
+      ) : !item ? (
+        <div className="bt-empty" data-testid="annotation-done">
+          {onlyUnlabeled ? 'ติดป้ายครบทุกรูปแล้ว' : 'ยังไม่มีรูปภาพ นำเข้าที่หน้า Dataset'}
+        </div>
+      ) : (
+        <div
+          className="annotate__stage"
+          tabIndex={0}
+          onKeyDown={onKey}
+          aria-label="กด 1–9 เพื่อเลือก Class"
+          data-testid="annotation-stage"
+        >
+          <figure className="annotate__figure">
+            <img src={imageUrl(project.id, item.id, 'full')} alt={`รูปที่ ${String(at + 1)}`} />
+            <figcaption>
+              {item.width} × {item.height} px ·{' '}
+              {current ? <strong style={{ color: current.color }}>{current.name}</strong> : 'ยังไม่ติดป้าย'}
+            </figcaption>
+          </figure>
+          <div className="annotate__classes" role="group" aria-label="Class">
+            {classes.map((c, i) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`bt-btn ${item.class_id === c.id ? 'bt-btn--primary' : 'bt-btn--secondary'}`}
+                disabled={readOnly}
+                onClick={() => void setLabel(c.id)}
+              >
+                {i < 9 && <kbd className="dataset__key">{i + 1}</kbd>}
+                <span className="dataset__swatch" style={{ background: c.color }} aria-hidden="true" />
+                {c.name}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="bt-btn bt-btn--ghost"
+              disabled={readOnly}
+              onClick={() => void setLabel(null)}
+            >
+              <kbd className="dataset__key">0</kbd> ล้างป้าย
+            </button>
+          </div>
+          <div className="annotate__nav">
+            <button
+              type="button"
+              className="bt-btn bt-btn--ghost"
+              disabled={at === 0}
+              onClick={() => {
+                setIndex(at - 1);
+              }}
+            >
+              ← ก่อนหน้า
+            </button>
+            <button
+              type="button"
+              className="bt-btn bt-btn--ghost"
+              disabled={at + 1 >= items.length}
+              onClick={() => {
+                setIndex(at + 1);
+              }}
+            >
+              ถัดไป →
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

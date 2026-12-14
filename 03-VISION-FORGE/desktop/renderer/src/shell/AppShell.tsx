@@ -6,11 +6,19 @@ import { LicenseBanner } from '../license/LicenseGate';
 import { LicensePanel } from '../license/LicensePanel';
 import { useOptionalLicense } from '../license/LicenseContext';
 import { useOptionalProject } from '../project/ProjectContext';
+import { AnnotationView } from '../views/AnnotationView';
+import { DatasetView, NoProject } from '../views/DatasetView';
+import { EvaluationView } from '../views/EvaluationView';
+import { ExportView } from '../views/ExportView';
 import { HomeView } from '../views/HomeView';
 import { PlaceholderView } from '../views/PlaceholderView';
 import { ProjectSettingsView } from '../views/ProjectSettingsView';
+import { TrainingView } from '../views/TrainingView';
 import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
+
+/** Pages that work on the open Project; each is remounted when another Project opens. */
+const WORK_ROUTES = new Set(['dataset', 'annotation', 'training', 'evaluation', 'export']);
 
 export function AppShell() {
   const routeId = useHashRoute();
@@ -72,6 +80,18 @@ export function AppShell() {
           <HomeView license={license} info={info} />
         ) : route.id === 'project' ? (
           <ProjectSettingsView license={license} />
+        ) : WORK_ROUTES.has(route.id) && !project ? (
+          <NoProject what={`หน้า ${route.label}`} />
+        ) : route.id === 'dataset' && project ? (
+          <DatasetView key={project.path} project={project} />
+        ) : route.id === 'annotation' && project ? (
+          <AnnotationView key={project.path} project={project} />
+        ) : route.id === 'training' && project ? (
+          <TrainingView key={project.path} project={project} license={license} />
+        ) : route.id === 'evaluation' && project ? (
+          <EvaluationView key={project.path} />
+        ) : route.id === 'export' && project ? (
+          <ExportView key={project.path} project={project} license={license} />
         ) : (
           <PlaceholderView route={route} />
         )}

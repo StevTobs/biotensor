@@ -1,4 +1,4 @@
-"""Error codes for the AI Engine (DEVELOPMENT_STANDARD §2: prefix ENG, 4xxx = export)."""
+"""Error codes for the AI Engine (DEVELOPMENT_STANDARD §2: prefix ENG, 3xxx = training / inference, 4xxx = export)."""
 
 from __future__ import annotations
 
@@ -28,6 +28,19 @@ class ExportErrorCode(StrEnum):
     ARTIFACT_CORRUPTED = "BT-ENG-4019"
 
 
+class TrainErrorCode(StrEnum):
+    INVALID_CONFIGURATION = "BT-ENG-3001"
+    DATASET_TOO_SMALL = "BT-ENG-3002"
+    IMAGE_UNREADABLE = "BT-ENG-3003"
+    PRETRAINED_MISSING = "BT-ENG-3004"
+    PRETRAINED_INVALID = "BT-ENG-3005"
+    OUT_OF_MEMORY = "BT-ENG-3006"
+    DEVICE_UNAVAILABLE = "BT-ENG-3007"
+    WRITE_FAILED = "BT-ENG-3008"
+    CANCELLED = "BT-ENG-3009"
+    INTERNAL = "BT-ENG-3010"
+
+
 class EngineError(Exception):
     """An expected failure with a stable code.
 
@@ -35,7 +48,7 @@ class EngineError(Exception):
     stack traces or file contents: only file names and what to do next.
     """
 
-    def __init__(self, code: ExportErrorCode, message: str, *, report: dict[str, Any] | None = None) -> None:
+    def __init__(self, code: ExportErrorCode | TrainErrorCode, message: str, *, report: dict[str, Any] | None = None) -> None:
         super().__init__(f"{code.value}: {message}")
         self.code = code
         self.message = message

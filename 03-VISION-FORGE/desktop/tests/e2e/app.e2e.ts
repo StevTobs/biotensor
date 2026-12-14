@@ -80,13 +80,14 @@ test('splash closes and the main window shows the shell', async () => {
 });
 
 test('every area opens from the navigation', async () => {
+  // Core pipeline pages are built: without an open Project they ask for one
+  for (const label of ['Dataset', 'Annotation', 'Training', 'Evaluation', 'Export']) {
+    await page.getByRole('link', { name: label, exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
+    await expect(page.getByTestId('work-no-project')).toBeVisible();
+  }
   for (const [label, step] of [
-    ['Dataset', 'BT-04.03'],
-    ['Annotation', 'BT-04.04'],
-    ['Training', 'BT-04.05'],
-    ['Evaluation', 'BT-04.06'],
     ['Workflow', 'BT-04.07'],
-    ['Export', 'BT-05.01'],
     ['Hardware', 'BT-04.02'],
     ['ตั้งค่า', 'BT-04.01.15'],
   ] as const) {
@@ -109,12 +110,13 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
     bridge: Object.keys(window.forge ?? {}).sort(),
     shellKeys: Object.keys(window.forge?.shell ?? {}).sort(),
     projectKeys: Object.keys(window.forge?.project ?? {}).sort(),
+    workKeys: Object.keys(window.forge?.work ?? {}).sort(),
     frozen: Object.isFrozen(window.forge),
   }));
   expect(result).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['app', 'license', 'project', 'shell'],
+    bridge: ['app', 'license', 'project', 'shell', 'work'],
     shellKeys: ['openExternal', 'rendererReady'],
     // BT-04.01.04–07
     projectKeys: [
@@ -130,6 +132,8 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
       'settings',
       'update',
     ],
+    // Core pipeline: dataset, labels, training, export (no paths: pickers run in main)
+    workKeys: ['call', 'importImages', 'predict', 'reveal'],
     frozen: true,
   });
   // contextIsolation: bridge functions are proxies created by contextBridge, not the preload's own functions.

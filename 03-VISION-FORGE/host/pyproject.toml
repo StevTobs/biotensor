@@ -5,6 +5,7 @@ description = "Vision Forge engine host (BT-04.01.02): JSON-RPC over stdio betwe
 requires-python = ">=3.11"
 dependencies = [
     "bt-license-client", # BT-03 Client SDK (02-LICENSE-MANAGER/client-sdk), used as-is
+    "pillow>=11,<13",    # HPND licence; image checks and thumbnails at import
 ]
 
 [project.scripts]

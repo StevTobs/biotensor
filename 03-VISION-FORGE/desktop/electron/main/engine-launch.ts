@@ -57,12 +57,25 @@ export function resolveEngineLaunch(
       ? path.join(hostDir, '.venv', 'Scripts', 'python.exe')
       : path.join(hostDir, '.venv', 'bin', 'python');
   const python = input.env['BT_FORGE_ENGINE_PYTHON'] ?? venvPython;
+  // AI engine (PyTorch) for training / export: 03-VISION-FORGE/engine/.venv, or BT_FORGE_AI_PYTHON.
+  const aiDir = path.resolve(input.appPath, '..', 'engine');
+  const aiPython =
+    input.env['BT_FORGE_AI_PYTHON'] ??
+    (input.platform === 'win32'
+      ? path.join(aiDir, '.venv', 'Scripts', 'python.exe')
+      : path.join(aiDir, '.venv', 'bin', 'python'));
+  const aiArgs = input.exists(aiPython) ? ['--ai-python', aiPython, '--ai-dir', aiDir] : [];
   if (input.exists(python)) {
-    return { command: python, args: ['-m', 'bt_forge_host', ...hostArgs], cwd: hostDir, configPath };
+    return {
+      command: python,
+      args: ['-m', 'bt_forge_host', ...hostArgs, ...aiArgs],
+      cwd: hostDir,
+      configPath,
+    };
   }
   return {
     command: 'uv',
-    args: ['run', '--project', hostDir, 'python', '-m', 'bt_forge_host', ...hostArgs],
+    args: ['run', '--project', hostDir, 'python', '-m', 'bt_forge_host', ...hostArgs, ...aiArgs],
     cwd: hostDir,
     configPath,
   };

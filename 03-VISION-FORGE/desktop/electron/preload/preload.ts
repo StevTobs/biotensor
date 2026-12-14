@@ -18,6 +18,8 @@ import type {
   ProjectSummary,
   ProjectUpdate,
   RecentProject,
+  WorkMethod,
+  WorkMethods,
 } from '../../shared/ipc';
 
 const IPC = {
@@ -36,6 +38,10 @@ const IPC = {
   projectForgetRecent: 'forge:project:forget-recent',
   projectSettings: 'forge:project:settings',
   projectUpdate: 'forge:project:update',
+  workCall: 'forge:work:call',
+  workImport: 'forge:work:import',
+  workPredict: 'forge:work:predict',
+  workReveal: 'forge:work:reveal',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -89,6 +95,15 @@ const bridge: ForgeBridge = {
     settings: () => ipcRenderer.invoke(IPC.projectSettings) as Promise<ForgeResult<ProjectSettings>>,
     update: (changes: ProjectUpdate) =>
       ipcRenderer.invoke(IPC.projectUpdate, { ...changes }) as Promise<ForgeResult<OpenProjectInfo>>,
+  }),
+  work: Object.freeze({
+    call: <M extends WorkMethod>(method: M, params: WorkMethods[M]['params']) =>
+      ipcRenderer.invoke(IPC.workCall, method, params) as Promise<ForgeResult<WorkMethods[M]['result']>>,
+    importImages: (kind: 'files' | 'folder') =>
+      ipcRenderer.invoke(IPC.workImport, kind) as Promise<ForgeResult<{ job_id: string }> | null>,
+    predict: (name: string) =>
+      ipcRenderer.invoke(IPC.workPredict, name) as Promise<ForgeResult<{ job_id: string }> | null>,
+    reveal: (name: string) => ipcRenderer.invoke(IPC.workReveal, name) as Promise<boolean>,
   }),
 };
 

@@ -1,0 +1,147 @@
+/**
+ * Core pipeline end to end: real Electron, engine host, local License Server, the real AI engine (PyTorch) and a real
+ * Project in a temporary folder. Import sample pictures -> classes and labels -> train -> evaluate -> export ->
+ * test prediction. Pictures are synthetic shapes made in the test (sample data only).
+ * Skipped when the AI engine venv or the pretrained weights are not installed on this machine.
+ */
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import * as path from 'node:path';
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { APP_DIR, SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
+import { PYTHON, startLicenseServer, type LicenseServer } from './support/license-server';
+
+const ENGINE_PY = path.resolve(APP_DIR, '..', 'engine', '.venv', 'Scripts', 'python.exe');
+const WEIGHT = 'mobilenet_v3_large-5c1a4163.pth';
+const WEIGHTS_SRC = path.join(process.env['APPDATA'] ?? '', 'BIOTENSOR Vision Forge', 'weights', WEIGHT);
+const READY = existsSync(ENGINE_PY) && existsSync(WEIGHTS_SRC);
+
+let server: LicenseServer;
+let profile: string;
+let work: string;
+let app: ElectronApplication | undefined;
+
+test.describe.configure({ mode: 'serial' });
+test.skip(!READY, 'AI engine venv or pretrained weights not installed');
+
+/** Synthetic circle / square pictures, written with Pillow from the engine host venv. */
+function makePictures(folder: string, shape: 'circle' | 'square', count: number, seed: number): void {
+  const script = [
+    'import random, sys',
+    'from pathlib import Path',
+    'from PIL import Image, ImageDraw',
+    'out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)',
+    'rnd = random.Random(int(sys.argv[4]))',
+    'for i in range(int(sys.argv[3])):',
+    '    im = Image.new("RGB", (96, 96), tuple(rnd.randint(0, 80) for _ in range(3)))',
+    '    d = ImageDraw.Draw(im); x, y, r = rnd.randint(30, 66), rnd.randint(30, 66), rnd.randint(14, 24)',
+    '    c = tuple(rnd.randint(160, 255) for _ in range(3))',
+    '    (d.ellipse if sys.argv[2] == "circle" else d.rectangle)([x - r, y - r, x + r, y + r], fill=c)',
+    '    im.save(out / f"{sys.argv[2]}-{i}.png")',
+  ].join('\n');
+  const res = spawnSync(PYTHON, ['-c', script, folder, shape, String(count), String(seed)], {
+    encoding: 'utf8',
+  });
+  expect(res.status, res.stderr).toBe(0);
+}
+
+async function answerDialog(a: ElectronApplication, picked: string[]): Promise<void> {
+  await a.evaluate(({ dialog }, files) => {
+    dialog.showOpenDialog = async () => ({ canceled: files.length === 0, filePaths: files });
+  }, picked);
+}
+
+async function go(page: Page, route: string): Promise<void> {
+  await page.evaluate((r) => {
+    window.location.hash = `#/${r}`;
+  }, route);
+}
+
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  server = await startLicenseServer(18096);
+  profile = newProfile();
+  work = newProfile();
+  mkdirSync(path.join(profile, 'weights'), { recursive: true });
+  copyFileSync(WEIGHTS_SRC, path.join(profile, 'weights', WEIGHT));
+  makePictures(path.join(work, 'pictures', 'circle'), 'circle', 10, 1);
+  makePictures(path.join(work, 'pictures', 'square'), 'square', 10, 2);
+});
+
+test.afterAll(async () => {
+  await app?.close().catch(() => {});
+  await server.stop();
+  for (const dir of [profile, work]) if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+test('import, label, train, evaluate, export and test a model in the real app', async () => {
+  test.setTimeout(600_000);
+  app = await launch(profile, server.configPath);
+  const page = await mainWindow(app);
+  await activate(page, 'sample1@example.com', server.password);
+
+  // Create a classification Project in the temporary folder
+  await page.getByTestId('home-create-project').click();
+  await expect(page.getByTestId('project-location')).not.toHaveText('กำลังเตรียม…');
+  await page.getByTestId('project-name-input').fill('Shapes ตัวอย่าง');
+  await page.getByTestId('project-task-classification').click();
+  await page.getByTestId('project-create-submit').click();
+  await expect(page.getByTestId('project-name')).toContainText('Shapes ตัวอย่าง', { timeout: 30_000 });
+
+  // Import the circle folder, make the class, label all; then the squares
+  await go(page, 'dataset');
+  for (const [shape, key] of [
+    ['circle', '1'],
+    ['square', '2'],
+  ] as const) {
+    await page.getByTestId('dataset-new-class').fill(shape);
+    await page.getByTestId('dataset-add-class').click();
+    await answerDialog(app, [path.join(work, 'pictures', shape)]);
+    await page.getByTestId('dataset-import-folder').click();
+    await expect(page.getByTestId('dataset-import-status')).toContainText('เสร็จ', { timeout: 60_000 });
+    await page.getByRole('button', { name: /ยังไม่ติดป้าย/ }).click();
+    await expect(page.getByTestId('dataset-tile')).toHaveCount(10);
+    await page.getByTestId('dataset-tile').first().click();
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press(key);
+    await expect(page.getByTestId('dataset-tile')).toHaveCount(0);
+  }
+  await expect(page.getByTestId('dataset-summary')).toContainText('20');
+  await page.screenshot({ path: path.join(SHOTS, 'core-dataset.png'), fullPage: true });
+
+  // Train (shortest preset)
+  await go(page, 'training');
+  await expect(page.getByTestId('training-device')).toBeVisible({ timeout: 120_000 });
+  const length = page.getByRole('radiogroup', { name: 'ความยาวการ Train' });
+  await length.getByText('เร็ว', { exact: true }).click();
+  await expect(length.getByRole('radio', { name: /เร็ว/ })).toBeChecked();
+  await page.getByTestId('training-start').click();
+  await expect(page.getByTestId('training-see-results')).toBeVisible({ timeout: 420_000 });
+  await page.screenshot({ path: path.join(SHOTS, 'core-training.png'), fullPage: true });
+
+  // Evaluation
+  await page.getByTestId('training-see-results').click();
+  await expect(page.getByTestId('evaluation-kpis')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('evaluation-confusion')).toBeVisible();
+  await page.screenshot({ path: path.join(SHOTS, 'core-evaluation.png'), fullPage: true });
+
+  // Export, then test with a new picture
+  await go(page, 'export');
+  await page.getByTestId('export-run').first().click();
+  await expect(page.getByTestId('export-list').locator('li')).toHaveCount(1, { timeout: 180_000 });
+  makePictures(path.join(work, 'check'), 'circle', 1, 99);
+  await answerDialog(app, [path.join(work, 'check', 'circle-0.png')]);
+  await page.getByRole('button', { name: 'ทดสอบกับรูปภาพ' }).click();
+  await expect(page.getByTestId('export-predict').locator('li').first()).toContainText(/circle|square/, {
+    timeout: 120_000,
+  });
+  await page.screenshot({ path: path.join(SHOTS, 'core-export.png'), fullPage: true });
+
+  // The export is on disk inside the Project
+  const projects = path.join(profile, 'projects');
+  const project = readdirSync(projects).find((n) => n.startsWith('Shapes'));
+  expect(project).toBeDefined();
+  const exported = readdirSync(path.join(projects, project!, 'exports'));
+  expect(exported).toHaveLength(1);
+  expect(existsSync(path.join(projects, project!, 'exports', exported[0]!, 'model.safetensors'))).toBe(true);
+});

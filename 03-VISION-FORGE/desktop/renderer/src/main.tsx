@@ -5,6 +5,7 @@ import './styles/shell.css';
 import './styles/license.css';
 import './styles/home.css';
 import './styles/project.css';
+import './styles/work.css';
 import { App } from './App';
 
 const container = document.getElementById('root');

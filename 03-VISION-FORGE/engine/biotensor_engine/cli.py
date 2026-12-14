@@ -1,0 +1,183 @@
+"""Worker entry point started by the Vision Forge engine host: one job per process.
+
+    python -m biotensor_engine.cli probe
+    python -m biotensor_engine.cli train   --manifest <run>/manifest.json --weights-dir <dir>
+    python -m biotensor_engine.cli export  --request <file.json>
+    python -m biotensor_engine.cli predict --artifact <dir> --image <file> [--top 5]
+
+stdout carries only JSON lines (events and the final result); logs and library noise go to stderr.
+Exit code 0 = done, 1 = expected failure (last line is {"event": "error", "code": "BT-ENG-xxxx", ...}),
+2 = bad arguments. If the host goes away, writing to stdout fails and the worker ends.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import logging
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+MAX_MANIFEST_BYTES = 64 * 1024 * 1024
+
+
+def _protocol_stream() -> io.TextIOWrapper:
+    sys.stdout.flush()
+    fd = os.dup(1)
+    os.dup2(2, 1)  # native code printing to fd 1 cannot corrupt the protocol
+    sys.stdout = sys.stderr
+    return io.TextIOWrapper(os.fdopen(fd, "wb"), encoding="utf-8", newline="\n", write_through=True)
+
+
+def _emitter(out: io.TextIOWrapper) -> Callable[[dict[str, Any]], None]:
+    def emit(event: dict[str, Any]) -> None:
+        out.write(json.dumps(event, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
+
+    return emit
+
+
+def _read_json(path: Path) -> Any:
+    if not path.is_file() or path.stat().st_size > MAX_MANIFEST_BYTES:
+        raise ValueError(f"{path.name} is missing or too large")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def cmd_probe(_args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    import torch
+
+    from biotensor_engine import __version__
+    from biotensor_engine.models.catalog import CATALOG, DEFAULT_ARCHITECTURE, pretrained_status
+    from biotensor_engine.train.classification import device_info, pick_device
+
+    weights_dir = Path(_args.weights_dir) if _args.weights_dir else None
+    emit(
+        {
+            "event": "result",
+            "engine": __version__,
+            "cuda_available": torch.cuda.is_available(),
+            **device_info(pick_device("auto")),
+            "architectures": [
+                {"name": e.name, "task": e.task, "label": e.label, "description": e.description}
+                for e in CATALOG.values()
+            ],
+            "default_architecture": DEFAULT_ARCHITECTURE,
+            "pretrained": pretrained_status(weights_dir),
+        }
+    )
+
+
+def cmd_train(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    from biotensor_engine.train.classification import train
+
+    manifest_path = Path(args.manifest)
+    manifest = _read_json(manifest_path)
+    train(manifest, manifest_path.parent, Path(args.weights_dir) if args.weights_dir else None, emit)
+
+
+def cmd_export(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    from biotensor_engine.export.native import ExportRequest, export_native
+    from biotensor_engine.models.catalog import production_registry
+
+    req = _read_json(Path(args.request))
+    result = export_native(
+        ExportRequest(
+            checkpoint=Path(req["checkpoint"]),
+            output_dir=Path(req["output_dir"]),
+            name=req["name"],
+            framework="pytorch",
+            task=req["task"],
+            architecture=req["architecture"],
+            architecture_config={"num_classes": len(req["classes"])},
+            input=req["input"],
+            classes=req["classes"],
+            device="cpu",
+        ),
+        production_registry(),
+    )
+    emit({"event": "result", "artifact": result.artifact_dir.name, "report": result.report})
+
+
+def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    import torch
+
+    from biotensor_engine.export.native import load_native
+    from biotensor_engine.models.catalog import production_registry
+    from biotensor_engine.train.classification import open_rgb
+
+    native = load_native(Path(args.artifact), production_registry(), device="cpu")
+    d = native.descriptor
+    inp = d["input"]
+    image = open_rgb(Path(args.image))
+    from torchvision.transforms import v2
+
+    norm = inp["normalize"]
+    prep = v2.Compose(
+        [
+            v2.PILToTensor(),
+            v2.Resize((inp["height"], inp["width"]), antialias=True),
+            v2.ToDtype(torch.float32),
+            v2.Lambda(lambda t: t * norm["scale"]),
+            v2.Normalize(norm["mean"], norm["std"]),
+        ]
+    )
+    x = prep(image).unsqueeze(0)
+    with torch.inference_mode():
+        probs = native.model(x)["logits"].softmax(1)[0]
+    top = probs.topk(min(args.top, probs.numel()))
+    names = {c["id"]: c["name"] for c in d["classes"]}
+    emit(
+        {
+            "event": "result",
+            "predictions": [
+                {"class_id": int(i), "name": names[int(i)], "score": float(p)}
+                for p, i in zip(top.values.tolist(), top.indices.tolist(), strict=True)
+            ],
+        }
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
+    parser = argparse.ArgumentParser(prog="biotensor-engine")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("probe")
+    p.add_argument("--weights-dir")
+    p = sub.add_parser("train")
+    p.add_argument("--manifest", required=True)
+    p.add_argument("--weights-dir")
+    p = sub.add_parser("export")
+    p.add_argument("--request", required=True)
+    p = sub.add_parser("predict")
+    p.add_argument("--artifact", required=True)
+    p.add_argument("--image", required=True)
+    p.add_argument("--top", type=int, default=5)
+    args = parser.parse_args(argv)
+
+    emit = _emitter(_protocol_stream())
+    commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict}
+    from biotensor_engine.errors import EngineError, TrainErrorCode
+
+    try:
+        commands[args.cmd](args, emit)
+    except EngineError as e:
+        emit({"event": "error", "code": e.code.value, "message": e.message})
+        return 1
+    except (BrokenPipeError, KeyboardInterrupt):
+        return 1
+    except Exception as e:  # last resort: report a stable code, details only in the log
+        logging.getLogger("biotensor_engine.cli").exception("worker failed")
+        try:
+            message = f"Unexpected engine error ({type(e).__name__})."
+            emit({"event": "error", "code": TrainErrorCode.INTERNAL.value, "message": message})
+        except BrokenPipeError:
+            pass
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

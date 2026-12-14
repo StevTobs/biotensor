@@ -1,4 +1,5 @@
-"""Entry point: `python -m bt_forge_host --config <file> --data-dir <dir> --app-version <v>`.
+"""Entry point: `python -m bt_forge_host --config <file> --data-dir <dir> --app-version <v>`
+(optional: `--ai-python <exe> --ai-dir <dir>` for training).
 
 Started by the desktop app's main process. Speaks JSON-RPC on stdin/stdout; logs to stderr.
 """
@@ -9,6 +10,7 @@ import io
 import os
 import platform
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,16 +19,20 @@ from bt_license_client import LicenseClient, SecureStore
 
 from . import __version__
 from .config import ConfigError, HostConfig, load_config
+from .dataset import DatasetService
+from .jobs import Jobs
 from .license_service import PRODUCT, LicenseService
 from .project_service import ProjectService
 from .recent_projects import RecentProjects
 from .rpc import PROTOCOL_VERSION, Server, log
+from .training import TrainingService
 
 APP_VERSION_MAX = 40
 
 
 def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
-                   on_shutdown: list[Callable[[], None]] | None = None) -> dict[str, Any]:
+                   on_shutdown: list[Callable[[], None]] | None = None,
+                   ai_python: Path | None = None, ai_dir: Path | None = None) -> dict[str, Any]:
     factory = None
     if config.licensing_configured:
         store = SecureStore(data_dir / "license" / "license.dat")
@@ -37,7 +43,14 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
 
     service = LicenseService(config, factory)
     projects = ProjectService(app_version, service.current_status, recent=RecentProjects(data_dir))
+    jobs = Jobs()
+    dataset = DatasetService(projects, jobs)
+    training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
+    # Loading PyTorch takes seconds: find the device and models in the background at start-up.
+    threading.Thread(target=training.options, args=({},), name="ai-probe", daemon=True).start()
+    projects.before_close.append(lambda folder: jobs.stop_project(str(folder)))  # jobs end before their project
     if on_shutdown is not None:
+        on_shutdown.append(training.shutdown)
         on_shutdown.append(projects.shutdown)  # closes the open project and releases its lock
 
     def hello(_params: dict[str, Any]) -> dict[str, Any]:
@@ -45,7 +58,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                 "python": platform.python_version(), "environment": config.environment,
                 "licensing_configured": config.licensing_configured}
 
-    return {"engine.hello": hello, **service.handlers(), **projects.handlers()}
+    return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
+            **dataset.handlers(), **training.handlers()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -53,6 +67,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--app-version", required=True)
+    parser.add_argument("--ai-python", type=Path, help="Python of the AI engine (PyTorch); training is off without it")
+    parser.add_argument("--ai-dir", type=Path, help="folder of the AI engine package (03-VISION-FORGE/engine)")
     args = parser.parse_args(argv)
 
     if not args.app_version or len(args.app_version) > APP_VERSION_MAX:
@@ -75,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     protocol_in = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace", newline="\n")
 
     on_shutdown: list[Callable[[], None]] = []
-    handlers = build_handlers(config, args.data_dir, args.app_version, on_shutdown)
+    handlers = build_handlers(config, args.data_dir, args.app_version, on_shutdown, args.ai_python, args.ai_dir)
     log("started", version=__version__, environment=config.environment,
         licensing_configured=config.licensing_configured, pid=os.getpid())
     try:

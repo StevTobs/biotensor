@@ -1,10 +1,22 @@
 /**
  * Model Evaluation (BT-04.06): results of a training run measured on its test split (pictures never used to
- * train or pick the model). Accuracy, per-class precision / recall / F1, confusion matrix, training curves.
+ * train or pick the model). Classification: accuracy, per-class precision / recall / F1, confusion matrix.
+ * Detection / segmentation: mAP@0.5 and mAP@0.5:0.95, per-class AP, IoU (box or mask). Both: precision-recall
+ * and F1-confidence curves, the test pictures with errors (false positives / negatives), training curves.
  * Every number comes from the run's own files; the number of test pictures is always shown.
  */
 import { useCallback, useState } from 'react';
-import type { ForgeResult, RunDetail, TrainingRun } from '../../../shared/ipc';
+import {
+  imageUrl,
+  isDetectionEvaluation,
+  type ClassificationEvaluation,
+  type DetectionEvaluation,
+  type EvaluationCurves,
+  type ForgeResult,
+  type OpenProjectInfo,
+  type RunDetail,
+  type TrainingRun,
+} from '../../../shared/ipc';
 import { formatDateTime } from '../license/messages';
 import { t, useT } from '../i18n';
 import { hrefFor } from '../routes';
@@ -17,8 +29,193 @@ const STATUS: Record<TrainingRun['status'], () => string> = {
   paused: () => t('พัก', 'Paused'),
   completed: () => t('เสร็จ', 'Completed'),
   failed: () => t('ไม่สำเร็จ', 'Failed'),
-  cancelled: () => t('หยุดก่อนมีโมเดล', 'Stopped before a model was saved'),
+  cancelled: () => t('หยุดแล้ว', 'Stopped'),
+  interrupted: () => t('ค้าง (โปรแกรมปิดระหว่าง Train)', 'Interrupted (the app closed during training)'),
 };
+
+/** x / y in 0..1, e.g. precision-recall. */
+export function XYChart({
+  points,
+  label,
+  xLabel,
+  yLabel,
+}: {
+  points: [number, number][];
+  label: string;
+  xLabel: string;
+  yLabel: string;
+}) {
+  const W = 260;
+  const H = 180;
+  const x = (v: number) => 28 + v * (W - 36);
+  const y = (v: number) => H - 24 - v * (H - 32);
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${String(W)} ${String(H)}`} role="img" aria-label={label}>
+        <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(0)} className="chart__axis" />
+        <line x1={x(0)} y1={y(0)} x2={x(0)} y2={y(1)} className="chart__axis" />
+        <text x={x(0.5)} y={H - 4} className="chart__label" textAnchor="middle">
+          {xLabel}
+        </text>
+        <text
+          x={6}
+          y={y(0.5)}
+          className="chart__label"
+          transform={`rotate(-90 6 ${String(y(0.5))})`}
+          textAnchor="middle"
+        >
+          {yLabel}
+        </text>
+        {points.length > 0 && (
+          <polyline
+            fill="none"
+            stroke="#39E6B0"
+            strokeWidth="2"
+            points={points.map(([a, b]) => `${String(x(a))},${String(y(b))}`).join(' ')}
+          />
+        )}
+      </svg>
+      <figcaption>{label}</figcaption>
+    </figure>
+  );
+}
+
+function Curves({ curves }: { curves: EvaluationCurves }) {
+  const tr = useT();
+  const f1 = [...curves.f1_confidence].sort((a, b) => a[0] - b[0]);
+  const best = curves.f1_confidence.reduce<[number, number] | null>(
+    (m, p) => (!m || p[1] > m[1] ? p : m),
+    null,
+  );
+  return (
+    <section className="bt-card" data-testid="evaluation-curves">
+      <h2 className="bt-h3">
+        {tr('กราฟ Precision-Recall และ F1-Confidence', 'Precision-Recall and F1-Confidence curves')}
+      </h2>
+      <div className="training__charts">
+        <XYChart points={curves.pr} label="Precision-Recall" xLabel="Recall" yLabel="Precision" />
+        <XYChart points={f1} label="F1-Confidence" xLabel="Confidence" yLabel="F1" />
+      </div>
+      {best && (
+        <p className="bt-caption" data-testid="evaluation-best-threshold">
+          {tr(
+            `F1 สูงสุด ${percent(best[1])} ที่ Confidence ${best[0].toFixed(2)} (ใช้เป็นค่าเริ่มต้นของ Threshold ได้)`,
+            `Best F1 ${percent(best[1])} at confidence ${best[0].toFixed(2)} (a good starting threshold)`,
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Errors({
+  project,
+  ev,
+  names,
+}: {
+  project: OpenProjectInfo | undefined;
+  ev: ClassificationEvaluation | DetectionEvaluation;
+  names: string[];
+}) {
+  const tr = useT();
+  const errors = ev.errors ?? [];
+  if (errors.length === 0) return null;
+  return (
+    <section className="bt-card" data-testid="evaluation-errors">
+      <h2 className="bt-h3">
+        {tr(
+          'รูป Test ที่โมเดลผิด (False Positive / False Negative)',
+          'Test images the model got wrong (false positives / negatives)',
+        )}
+      </h2>
+      <div className="evaluation__errors">
+        {errors.slice(0, 24).map((e) => (
+          <figure key={e.index} className="evaluation__error">
+            {project && e.image_id !== undefined && (
+              <img src={imageUrl(project.id, e.image_id, 'thumb')} alt="" loading="lazy" />
+            )}
+            <figcaption className="bt-caption">
+              {'fp' in e
+                ? `FP ${String(e.fp)} · FN ${String(e.fn)}`
+                : tr(
+                    `จริง ${names[e.true] ?? '?'} · ทาย ${names[e.pred] ?? '?'} (${percent(e.score)})`,
+                    `Actual ${names[e.true] ?? '?'} · Predicted ${names[e.pred] ?? '?'} (${percent(e.score)})`,
+                  )}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function DetectionResults({ ev, names }: { ev: DetectionEvaluation; names: string[] }) {
+  const tr = useT();
+  return (
+    <>
+      <section
+        className="evaluation__kpis"
+        aria-label={tr('ผลบนชุด Test', 'Results on the Test set')}
+        data-testid="evaluation-kpis"
+      >
+        {(
+          [
+            ['mAP@0.5', ev.map50],
+            ['mAP@0.5:0.95', ev.map],
+            ['Precision', ev.precision],
+            ['Recall', ev.recall],
+            ['F1', ev.f1],
+            [ev.iou_kind === 'mask' ? 'Mask IoU' : 'IoU', ev.mean_iou],
+          ] as const
+        ).map(([k, v]) => (
+          <div key={k} className="bt-card evaluation__kpi">
+            <span className="bt-overline">{k}</span>
+            <strong className="bt-num">{percent(v)}</strong>
+          </div>
+        ))}
+      </section>
+      <p className="bt-caption">
+        {tr(
+          `Precision / Recall / F1 ที่ Confidence ≥ ${ev.score_threshold.toFixed(2)} และ IoU ≥ 0.5 · IoU เฉลี่ยของวัตถุที่ตรวจถูก (${ev.iou_kind === 'mask' ? 'Mask' : 'กรอบ'}) · ${String(ev.objects)} วัตถุใน Test`,
+          `Precision / Recall / F1 at confidence ≥ ${ev.score_threshold.toFixed(2)} and IoU ≥ 0.5 · mean IoU of correct detections (${ev.iou_kind}) · ${String(ev.objects)} objects in Test`,
+        )}
+      </p>
+      <section className="bt-card">
+        <h2 className="bt-h3">{tr('ผลราย Class', 'Results per Class')}</h2>
+        <table className="bt-table" data-testid="evaluation-per-class">
+          <thead>
+            <tr>
+              <th scope="col">Class</th>
+              <th scope="col">AP@0.5</th>
+              <th scope="col">AP@0.5:0.95</th>
+              <th scope="col">Precision</th>
+              <th scope="col">Recall</th>
+              <th scope="col">F1</th>
+              <th scope="col">TP / FP / FN</th>
+              <th scope="col">{tr('วัตถุ Test', 'Test objects')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ev.per_class.map((m, i) => (
+              <tr key={names[i] ?? i}>
+                <th scope="row">{names[i] ?? `#${String(i)}`}</th>
+                <td className="bt-num">{percent(m.ap50)}</td>
+                <td className="bt-num">{percent(m.ap)}</td>
+                <td className="bt-num">{percent(m.precision)}</td>
+                <td className="bt-num">{percent(m.recall)}</td>
+                <td className="bt-num">{percent(m.f1)}</td>
+                <td className="bt-num">
+                  {m.tp} / {m.fp} / {m.fn}
+                </td>
+                <td className="bt-num">{m.support}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
 
 const trainRuns = () => call('train.runs', {});
 
@@ -27,7 +224,7 @@ export function useRuns() {
   return { runs: value?.runs ?? null, error };
 }
 
-export function EvaluationView() {
+export function EvaluationView({ project }: { project?: OpenProjectInfo }) {
   const tr = useT();
   const { runs, error } = useRuns();
   const [picked, setPicked] = useState<number | null>(null);
@@ -79,6 +276,9 @@ export function EvaluationView() {
               <option key={r.id} value={r.id}>
                 {tr('รอบที่', 'Run')} {r.id} · {r.architecture} · {STATUS[r.status]()}
                 {r.test_accuracy !== null ? ` · Accuracy ${percent(r.test_accuracy)}` : ''}
+                {r.test_map50 !== null && r.test_map50 !== undefined
+                  ? ` · mAP@0.5 ${percent(r.test_map50)}`
+                  : ''}
               </option>
             ))}
           </select>
@@ -97,7 +297,13 @@ export function EvaluationView() {
         </div>
       )}
 
-      {ev ? (
+      {ev && isDetectionEvaluation(ev) ? (
+        <>
+          <DetectionResults ev={ev} names={names} />
+          <Curves curves={ev.curves} />
+          <Errors project={project} ev={ev} names={names} />
+        </>
+      ) : ev ? (
         <>
           <section
             className="evaluation__kpis"
@@ -200,6 +406,8 @@ export function EvaluationView() {
               </table>
             </section>
           </div>
+          {ev.curves && <Curves curves={ev.curves} />}
+          <Errors project={project} ev={ev} names={names} />
         </>
       ) : (
         run?.status === 'completed' && (

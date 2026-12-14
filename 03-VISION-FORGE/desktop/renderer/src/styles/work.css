@@ -582,3 +582,35 @@
   color: var(--bt-text-muted);
   font-size: var(--bt-text-sm);
 }
+
+/* ---------------------------------------------------------------- evaluation details (BT-04.06) */
+
+.evaluation__errors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--bt-space-2);
+}
+
+.evaluation__error {
+  margin: 0;
+}
+
+.evaluation__error img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--bt-radius-sm);
+}
+
+.chart__label {
+  fill: var(--bt-text-muted);
+  font-size: 10px;
+}
+
+.training__augment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-3);
+  border: none;
+  padding: 0;
+}

@@ -549,6 +549,23 @@ export interface TrainConfig {
   image_size: number;
   device: 'auto' | 'cpu' | 'cuda';
   pretrained: boolean;
+  /** BT-04.05.13 */
+  optimizer?: 'adamw' | 'sgd';
+  /** BT-04.05.14 (defaults: flip, scale and color on) */
+  augment?: Partial<Record<AugmentKey, boolean>>;
+  patience?: number;
+}
+
+export type AugmentKey = 'flip' | 'vflip' | 'rotate' | 'scale' | 'color';
+
+/** BT-04.05.33-35 resource use sampled while training. */
+export interface ResourceUse {
+  cpu_percent?: number;
+  ram_used_bytes?: number;
+  ram_total_bytes?: number;
+  gpu_percent?: number;
+  vram_used_bytes?: number;
+  vram_total_bytes?: number;
 }
 
 export interface TrainOptions {
@@ -563,6 +580,7 @@ export interface TrainOptions {
   cuda_available?: boolean;
   architectures?: Architecture[];
   default_architecture?: string;
+  default_by_task?: Partial<Record<ProjectTask, string>>;
   pretrained?: Record<string, boolean>;
   defaults?: TrainConfig & { patience: number; seed: number };
 }
@@ -570,13 +588,29 @@ export interface TrainOptions {
 export interface EpochMetrics {
   epoch: number;
   train_loss: number;
-  train_accuracy: number;
-  val_loss: number;
-  val_accuracy: number;
+  /** Classification */
+  train_accuracy?: number;
+  val_loss?: number;
+  val_accuracy?: number;
+  /** BT-04.05.29-32: macro P / R / F1 (classification) or at score 0.5, IoU 0.5 (detection). */
+  val_precision?: number;
+  val_recall?: number;
+  val_f1?: number;
+  /** Detection / segmentation */
+  val_map50?: number;
+  val_map?: number;
   best?: boolean;
 }
 
-export interface Evaluation {
+export interface EvaluationCurves {
+  /** [recall, precision] */
+  pr: [number, number][];
+  /** [confidence, f1] */
+  f1_confidence: [number, number][];
+}
+
+export interface ClassificationEvaluation {
+  task?: 'classification';
   images: number;
   accuracy: number;
   macro_precision: number;
@@ -585,13 +619,53 @@ export interface Evaluation {
   per_class: { precision: number; recall: number; f1: number; support: number }[];
   /** Rows: true class, columns: predicted class (model class order). */
   confusion: number[][];
+  curves?: EvaluationCurves;
+  /** BT-04.06.07-08: wrongly classified test pictures. */
+  errors?: { index: number; image_id?: number; true: number; pred: number; score: number }[];
+}
+
+export interface DetectionEvaluation {
+  task: 'detection' | 'instance-segmentation';
+  images: number;
+  objects: number;
+  map50: number;
+  map: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  mean_iou: number;
+  iou_kind: 'box' | 'mask';
+  score_threshold: number;
+  per_class: {
+    ap50: number;
+    ap: number;
+    precision: number;
+    recall: number;
+    f1: number;
+    support: number;
+    tp: number;
+    fp: number;
+    fn: number;
+  }[];
+  curves: EvaluationCurves;
+  /** BT-04.06.07-08: test pictures with false positives / false negatives, worst first. */
+  errors: { index: number; image_id?: number; fp: number; fn: number }[];
+}
+
+export type Evaluation = ClassificationEvaluation | DetectionEvaluation;
+
+export function isDetectionEvaluation(e: Evaluation): e is DetectionEvaluation {
+  return e.task === 'detection' || e.task === 'instance-segmentation';
 }
 
 export interface TrainingRun {
   id: number;
   architecture: string;
   config: TrainConfig;
-  status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+  /** BT-04.05.18 / .23: has a resume point (last.pt) */
+  resumable?: boolean;
+  test_map50?: number | null;
   error_code: string | null;
   started_at: string | null;
   ended_at: string | null;
@@ -620,6 +694,11 @@ export interface Prediction {
   class_id: number;
   name: string;
   score: number;
+}
+
+export interface Detection extends Prediction {
+  /** [x, y, width, height] in pixels of the tested picture */
+  box: [number, number, number, number];
 }
 
 export interface WorkMethods {
@@ -699,9 +778,22 @@ export interface WorkMethods {
   };
   'train.options': { params: Record<string, never>; result: TrainOptions };
   'train.start': {
-    params: Partial<TrainConfig> & { split_by?: 'image' | 'session'; version_id?: number };
+    params: Partial<TrainConfig> & { split_by?: 'image' | 'session'; version_id?: number; queue?: boolean };
+    result:
+      | { job_id: string; run_id: number; split: Record<'train' | 'val' | 'test', number> }
+      | { queued: true; queue_id: number; position: number };
+  };
+  'train.resume': {
+    params: { run_id: number };
     result: { job_id: string; run_id: number; split: Record<'train' | 'val' | 'test', number> };
   };
+  'train.queue': {
+    params: Record<string, never>;
+    result: {
+      queue: { id: number; position: number; queued_at: string; architecture?: string; epochs?: number }[];
+    };
+  };
+  'train.unqueue': { params: { id: number }; result: { removed: number } };
   'train.stop': { params: Record<string, never>; result: { stopping: boolean } };
   'train.runs': {
     params: Record<string, never>;

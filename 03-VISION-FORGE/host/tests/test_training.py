@@ -59,7 +59,7 @@ def test_split_does_not_depend_on_input_order():
 
 @pytest.mark.parametrize("patch", [
     {"epochs": 0}, {"epochs": 301}, {"epochs": 2.5}, {"epochs": True}, {"batch_size": 0},
-    {"image_size": 32}, {"image_size": 1000}, {"learning_rate": 0}, {"learning_rate": 2},
+    {"image_size": 32}, {"image_size": 2000}, {"learning_rate": 0}, {"learning_rate": 2},
     {"learning_rate": "0.1"}, {"device": "tpu"}, {"pretrained": "yes"},
 ])
 def test_bad_training_settings_are_refused(patch):
@@ -133,7 +133,7 @@ def test_training_refused_without_task_feature_or_when_expired(tmp_path):
     assert err(e) == LICENSE_READ_ONLY or err(e) == "BT-ENG-2014"
 
 
-def test_detection_project_cannot_train_yet(tmp_path):
+def test_detection_project_without_shapes_cannot_train(tmp_path):
     (tmp_path / "projects").mkdir()
     from .test_project_service import service
     loc = str(tmp_path / "projects")
@@ -144,7 +144,7 @@ def test_detection_project_cannot_train_yet(tmp_path):
     tr = TrainingService(projects, Jobs(), None, None, WEIGHTS)
     with pytest.raises(RpcError) as e:
         tr.start({})
-    assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "task"
+    assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "classes"
 
 
 def test_export_and_run_lookups_reject_unknown_ids(tmp_path):

@@ -6,7 +6,7 @@
  * ONNX / TensorRT / OpenVINO / TFLite are later Checklist steps.
  */
 import { useState } from 'react';
-import type { ExportInfo, ForgeError, OpenProjectInfo, Prediction } from '../../../shared/ipc';
+import type { Detection, ExportInfo, ForgeError, OpenProjectInfo, Prediction } from '../../../shared/ipc';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { formatDateTime } from '../license/messages';
 import { useT } from '../i18n';
@@ -40,7 +40,7 @@ export function ExportView({
   const job = useJob<ExportResult>(exportJob, () => {
     reloadExports();
   });
-  const pjob = useJob<{ predictions: Prediction[] }>(predictJob?.id ?? null);
+  const pjob = useJob<{ predictions: Prediction[]; detections?: Detection[] }>(predictJob?.id ?? null);
 
   const models = (runs ?? []).filter((r) => r.model);
 
@@ -168,6 +168,21 @@ export function ExportView({
                   <div className="export__predict" aria-live="polite" data-testid="export-predict">
                     {pjob.status === 'running' ? (
                       tr('กำลังทดสอบ…', 'Testing…')
+                    ) : pjob.status === 'completed' && pjob.result?.detections ? (
+                      pjob.result.detections.length === 0 ? (
+                        tr('ไม่พบวัตถุที่ Confidence ≥ 50%', 'No objects found at confidence ≥ 50%')
+                      ) : (
+                        <ol data-testid="export-detections">
+                          {pjob.result.detections.slice(0, 10).map((d, i) => (
+                            <li key={i}>
+                              {d.name} <span className="bt-num">{percent(d.score)}</span>{' '}
+                              <span className="bt-caption">
+                                [{d.box.map((v) => Math.round(v)).join(', ')}] px
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      )
                     ) : pjob.status === 'completed' && pjob.result ? (
                       <ol>
                         {pjob.result.predictions.slice(0, 3).map((p) => (

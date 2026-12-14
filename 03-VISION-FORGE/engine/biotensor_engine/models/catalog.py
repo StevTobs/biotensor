@@ -1,9 +1,10 @@
 """Production model catalog (BT-04.05): the architectures Vision Forge can train and export.
 
-Every entry is built from torchvision code (BSD-3-Clause) and wrapped so that forward() returns
-``{"logits": ...}`` as the export contract requires. Pretrained weights are never fetched while the app
-runs: they are read from a local folder and accepted only when their SHA-256 matches the pinned value in
-``weights.json`` (provenance and licence notes live there too; ImageNet weights follow decision L-03).
+Every entry is built from torchvision code (BSD-3-Clause) and wrapped so that forward() returns the export
+contract's outputs (``logits`` for classification; see models/detection.py for detection / segmentation).
+Pretrained weights are never fetched while the app runs: they are read from a local folder and accepted
+only when their SHA-256 matches the pinned value in ``weights.json`` (provenance and licence notes live
+there too; ImageNet weights follow decision L-03).
 """
 
 from __future__ import annotations
@@ -69,10 +70,27 @@ class CatalogEntry:
     task: str
     label: str
     description: str
-    make: Any  # (num_classes | None) -> nn.Module ; None keeps the pretrained 1000-class head
+    make: Any  # classification: (num_classes | None) -> nn.Module ; None keeps the pretrained 1000-class head
+    weights: str = ""  # key in weights.json of the pretrained file this entry starts from
+    detector: Any = None  # detection / segmentation: (config, backbone_state | None) -> nn.Module
 
     def build(self, config: Mapping[str, Any]) -> nn.Module:
+        if self.detector is not None:
+            built: nn.Module = self.detector(config, None)
+            return built
         return Classifier(self.make(_num_classes(config)))
+
+
+def _faster_rcnn(config: Mapping[str, Any], state: Mapping[str, torch.Tensor] | None) -> nn.Module:
+    from biotensor_engine.models.detection import build_detector
+
+    return build_detector(config, False, state)
+
+
+def _mask_rcnn(config: Mapping[str, Any], state: Mapping[str, torch.Tensor] | None) -> nn.Module:
+    from biotensor_engine.models.detection import build_detector
+
+    return build_detector(config, True, state)
 
 
 CATALOG: dict[str, CatalogEntry] = {
@@ -82,6 +100,7 @@ CATALOG: dict[str, CatalogEntry] = {
         "MobileNetV3 Large",
         "เล็กและเร็ว เหมาะกับ CPU และอุปกรณ์หน้างาน",
         _mobilenet_v3_large,
+        "mobilenet_v3_large",
     ),
     "resnet18": CatalogEntry(
         "resnet18",
@@ -89,9 +108,33 @@ CATALOG: dict[str, CatalogEntry] = {
         "ResNet-18",
         "โมเดลมาตรฐาน แม่นยำขึ้นเล็กน้อย ใช้หน่วยความจำมากกว่า",
         _resnet18,
+        "resnet18",
+    ),
+    "fasterrcnn_mobilenet_v3_large_fpn": CatalogEntry(
+        "fasterrcnn_mobilenet_v3_large_fpn",
+        "detection",
+        "Faster R-CNN MobileNetV3",
+        "ตรวจจับวัตถุด้วยกรอบสี่เหลี่ยม เร็วพอสำหรับ CPU และ GPU ขนาดเล็ก",
+        None,
+        "mobilenet_v3_large",
+        _faster_rcnn,
+    ),
+    "maskrcnn_mobilenet_v3_large_fpn": CatalogEntry(
+        "maskrcnn_mobilenet_v3_large_fpn",
+        "instance-segmentation",
+        "Mask R-CNN MobileNetV3",
+        "แยกวัตถุรายชิ้นพร้อม Mask ใช้หน่วยความจำมากกว่าการตรวจจับ",
+        None,
+        "mobilenet_v3_large",
+        _mask_rcnn,
     ),
 }
 DEFAULT_ARCHITECTURE = "mobilenet_v3_large"
+DEFAULT_BY_TASK = {
+    "classification": "mobilenet_v3_large",
+    "detection": "fasterrcnn_mobilenet_v3_large_fpn",
+    "instance-segmentation": "maskrcnn_mobilenet_v3_large_fpn",
+}
 
 
 def production_registry() -> ArchitectureRegistry:
@@ -114,16 +157,18 @@ def sha256_file(path: Path) -> str:
 def pretrained_status(weights_dir: Path | None) -> dict[str, bool]:
     """Which architectures have their pinned pretrained file present (size only; hash is checked on use)."""
     out: dict[str, bool] = {}
-    for name, info in weights_catalog().items():
-        f = weights_dir / info["file"] if weights_dir else None
-        out[name] = bool(f and f.is_file() and f.stat().st_size == info["bytes"])
+    files = weights_catalog()
+    for name, entry in CATALOG.items():
+        info = files.get(entry.weights)
+        f = weights_dir / info["file"] if weights_dir and info else None
+        out[name] = bool(info and f and f.is_file() and f.stat().st_size == info["bytes"])
     return out
 
 
-def load_pretrained(name: str, weights_dir: Path) -> nn.Module:
-    """The architecture with its pinned ImageNet weights, head not yet replaced."""
-    info = weights_catalog().get(name)
+def pretrained_state(name: str, weights_dir: Path) -> dict[str, torch.Tensor]:
+    """The pinned ImageNet state dict an architecture starts from (SHA-256 checked before it is read)."""
     entry = CATALOG.get(name)
+    info = weights_catalog().get(entry.weights) if entry else None
     if info is None or entry is None:
         raise EngineError(TrainErrorCode.PRETRAINED_MISSING, f"No pretrained weights are listed for '{name}'.")
     path = weights_dir / info["file"]
@@ -141,7 +186,15 @@ def load_pretrained(name: str, weights_dir: Path) -> nn.Module:
         state = torch.load(path, map_location="cpu", weights_only=True)
     except Exception:  # torch raises many types for bad archives
         raise EngineError(TrainErrorCode.PRETRAINED_INVALID, f"Pretrained weights for {entry.label} cannot be read.") from None
-    net = entry.make(None)
+    if not isinstance(state, dict):
+        raise EngineError(TrainErrorCode.PRETRAINED_INVALID, f"Pretrained weights for {entry.label} cannot be read.")
+    return state
+
+
+def load_pretrained(name: str, weights_dir: Path) -> nn.Module:
+    """The classification architecture with its pinned ImageNet weights, head not yet replaced."""
+    state = pretrained_state(name, weights_dir)
+    net = CATALOG[name].make(None)
     net.load_state_dict(state, strict=True)
     return net
 

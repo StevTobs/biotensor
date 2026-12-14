@@ -20,6 +20,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -65,7 +66,12 @@ def stratified_split(by_class: dict[int, list[int]], seed: int) -> dict[int, str
     return out
 
 
-_RANGES = {"epochs": (1, 300), "batch_size": (1, 512), "image_size": (64, 640)}
+_RANGES = {"epochs": (1, 300), "batch_size": (1, 512), "image_size": (64, 1024)}
+AUGMENT_KEYS = ("flip", "vflip", "rotate", "scale", "color")
+SHAPE_DEFAULTS = {"image_size": 512, "learning_rate": 5e-4, "epochs": 40, "patience": 10}
+RESOURCE_INTERVAL = 3.0
+TEST_METRICS = ("accuracy", "macro_precision", "macro_recall", "macro_f1", "map50", "map", "precision", "recall",
+                "f1", "mean_iou")
 
 
 def _check_config(config: dict[str, Any]) -> None:
@@ -79,6 +85,64 @@ def _check_config(config: dict[str, Any]) -> None:
     config["learning_rate"] = float(lr)
     if config["device"] not in ("auto", "cpu", "cuda") or not isinstance(config["pretrained"], bool):
         raise RpcError(INVALID_PARAMS, "device / pretrained invalid")
+    if config.get("optimizer", "adamw") not in ("adamw", "sgd"):
+        raise RpcError(INVALID_PARAMS, "optimizer must be adamw or sgd")
+    augment = config.get("augment", {})
+    if not isinstance(augment, dict) or not all(k in AUGMENT_KEYS and isinstance(v, bool) for k, v in augment.items()):
+        raise RpcError(INVALID_PARAMS, f"augment takes booleans for {', '.join(AUGMENT_KEYS)}")
+
+
+def primary_class(objects: list[dict[str, Any]]) -> int:
+    """Most frequent class of an image's objects (lowest id on ties): used to stratify detection splits."""
+    counts: dict[int, int] = {}
+    for o in objects:
+        counts[o["class_id"]] = counts.get(o["class_id"], 0) + 1
+    return min(counts, key=lambda c: (-counts[c], c))
+
+
+def resource_sample() -> dict[str, Any]:
+    """CPU / RAM / GPU / VRAM use now (BT-04.05.33-35); missing values are left out."""
+    from .hardware import _run, ram_info
+
+    out: dict[str, Any] = {}
+    with contextlib.suppress(Exception):
+        ram = ram_info()
+        out["ram_used_bytes"] = ram["total_bytes"] - ram["available_bytes"]
+        out["ram_total_bytes"] = ram["total_bytes"]
+    with contextlib.suppress(Exception):
+        out["cpu_percent"] = _cpu_percent()
+    with contextlib.suppress(Exception):
+        line = _run(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total",
+                     "--format=csv,noheader,nounits"], timeout=5).strip().splitlines()[0]
+        util, used, total = (float(v) for v in line.split(","))
+        out.update(gpu_percent=util, vram_used_bytes=int(used * 1024**2), vram_total_bytes=int(total * 1024**2))
+    return out
+
+
+_cpu_last: list[tuple[int, int]] = []
+
+
+def _cpu_percent() -> float:
+    """System CPU use since the previous call (Windows GetSystemTimes; os.getloadavg elsewhere)."""
+    if os.name != "nt":
+        return min(100.0, os.getloadavg()[0] / (os.cpu_count() or 1) * 100)
+    import ctypes
+    from ctypes import wintypes
+
+    idle, kernel, user = wintypes.FILETIME(), wintypes.FILETIME(), wintypes.FILETIME()
+    if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+        raise OSError("GetSystemTimes failed")
+
+    def val(ft: Any) -> int:
+        return int((ft.dwHighDateTime << 32) | ft.dwLowDateTime)
+
+    now = (val(idle), val(kernel) + val(user))
+    prev = _cpu_last[-1] if _cpu_last else None
+    _cpu_last[:] = [now]
+    if prev is None:
+        return 0.0
+    busy_total = now[1] - prev[1]
+    return round(max(0.0, min(100.0, (1 - (now[0] - prev[0]) / busy_total) * 100)), 1) if busy_total else 0.0
 
 
 class TrainingService:
@@ -93,6 +157,7 @@ class TrainingService:
         self._probe_lock = threading.Lock()
         self._procs: dict[str, subprocess.Popen[str]] = {}
         self.tools: Any = None  # DatasetTools, set by the host (session-aware split)
+        self._queue: list[dict[str, Any]] = []
 
     def use_engine(self, ai_python: Path, ai_dir: Path) -> None:
         """A freshly installed AI engine (BT-06.03.03): use it from now on and probe it again."""
@@ -181,13 +246,14 @@ class TrainingService:
         current, _st = self.projects.require_writable()
         task = current.summary["task"]
         self.projects.require_writable(TASK_FEATURES[task])
-        if task != "classification":
-            raise app_error(DATASET_NOT_READY, "training for this project task is not available yet", reason="task")
         if self.jobs.running("train"):
+            if params.get("queue") is True:  # BT-04.05.20: run after the current training
+                return self._enqueue(current.path, params)
             raise app_error(TRAINING_RUNNING, "a training run is already in progress")
         if self.jobs.running("import"):
             raise app_error(DATASET_NOT_READY, "wait for the import to finish", reason="import_running")
         conn = current.conn
+        shapes = task != "classification"
         split_by = params.get("split_by", "image")
         version_id = params.get("version_id")
         if split_by not in ("image", "session"):
@@ -196,12 +262,20 @@ class TrainingService:
             raise RpcError(INVALID_PARAMS, "version_id must be an integer")
         names = dict(conn.execute("SELECT id, name FROM class WHERE deleted = 0").fetchall())
         fixed_split: dict[int, str] | None = None
+        objects: dict[int, list[dict[str, Any]]] = {}
+        snap: dict[str, Any] | None = None
         if version_id is not None:  # BT-04.03.18: train on a frozen dataset version
             snap_file = current.path / "versions" / f"{version_id}.json"
             if not conn.execute("SELECT 1 FROM dataset_version WHERE id = ?", (version_id,)).fetchone() \
                     or not snap_file.is_file():
                 raise app_error(DATASET_NOT_READY, "the dataset version does not exist", reason="version")
             snap = json.loads(snap_file.read_text(encoding="utf-8"))
+        if shapes:
+            rows, objects = self._shape_rows(conn)
+            if snap is not None:
+                fixed_split = {it["image_id"]: it["split"] for it in snap["items"]}
+                rows = [r for r in rows if r[0] in fixed_split]
+        elif snap is not None:
             by_name = {n.casefold(): i for i, n in names.items()}
             info = {r[0]: r[1:] for r in conn.execute("SELECT id, path, sha256 FROM image WHERE status = 'ok'")}
             rows, fixed_split = [], {}
@@ -218,9 +292,16 @@ class TrainingService:
         by_class: dict[int, list[int]] = {}
         for image_id, _p, _s, class_id in rows:
             by_class.setdefault(class_id, []).append(image_id)
-        small = [names[c] for c, ids in by_class.items() if len(ids) < MIN_PER_CLASS]
-        if len(by_class) < 2:
-            raise app_error(DATASET_NOT_READY, "label images of at least 2 classes", reason="classes")
+        images_of: dict[int, set[int]] = {}
+        for image_id, objs in objects.items():
+            for o in objs:
+                images_of.setdefault(o["class_id"], set()).add(image_id)
+        used = images_of if shapes else {c: set(ids) for c, ids in by_class.items()}
+        small = [names[c] for c, ids in used.items() if len(ids) < MIN_PER_CLASS]
+        if len(used) < (1 if shapes else 2):
+            raise app_error(DATASET_NOT_READY,
+                            "draw objects of at least 1 class" if shapes else "label images of at least 2 classes",
+                            reason="classes")
         if small:
             raise app_error(DATASET_NOT_READY, "every class needs at least 3 labelled images", reason="per_class",
                             classes=small[:10], min_per_class=MIN_PER_CLASS)
@@ -228,20 +309,26 @@ class TrainingService:
         opts = self.options({})
         if not opts.get("available"):
             raise app_error(TRAINING_UNAVAILABLE, "the AI engine is not installed")
-        config = {**DEFAULTS, "batch_size": opts["defaults"]["batch_size"], "device": "auto",
-                  "architecture": opts["default_architecture"]}
-        for key in ("architecture", "epochs", "batch_size", "learning_rate", "image_size", "device", "pretrained"):
+        arch_task = {a["name"]: a.get("task", "classification") for a in opts["architectures"]}
+        default_arch = (opts.get("default_by_task") or {}).get(task) or opts["default_architecture"]
+        config = {**DEFAULTS, **(SHAPE_DEFAULTS if shapes else {}), "device": "auto", "architecture": default_arch,
+                  "batch_size": self._task_batch(opts, shapes), "optimizer": "adamw", "augment": {}}
+        for key in ("architecture", "epochs", "batch_size", "learning_rate", "image_size", "device", "pretrained",
+                    "optimizer", "augment", "patience"):
             if key in params:
                 config[key] = params[key]
+        if not isinstance(config["patience"], int) or isinstance(config["patience"], bool) \
+                or not 1 <= config["patience"] <= 300:
+            raise RpcError(INVALID_PARAMS, "patience must be an integer from 1 to 300")
         _check_config(config)
-        if config["architecture"] not in {a["name"] for a in opts["architectures"]}:
-            raise RpcError(INVALID_PARAMS, "unknown architecture")
+        if arch_task.get(config["architecture"]) != task:
+            raise RpcError(INVALID_PARAMS, "unknown architecture for this project task")
         if config["pretrained"] and not opts["pretrained"].get(config["architecture"]):
             raise app_error(TRAINING_UNAVAILABLE, "the pretrained weights for this model are not installed",
                             reason="pretrained_missing")
 
         order = [c for (c,) in conn.execute("SELECT id FROM class WHERE deleted = 0 ORDER BY sort_order, id")
-                 if c in by_class]
+                 if c in used]
         index = {c: i for i, c in enumerate(order)}
         if fixed_split is not None:
             split = fixed_split
@@ -251,12 +338,20 @@ class TrainingService:
             split = group_split({r[0]: r[3] for r in rows}, self.tools.groups(current.path, conn), int(config["seed"]))
         else:
             split = stratified_split(by_class, int(config["seed"]))
-        items = [{"image_id": r[0], "path": r[1], "sha256": r[2], "label": index[r[3]], "split": split[r[0]]}
-                 for r in rows]
+        items = []
+        for r in rows:
+            item: dict[str, Any] = {"image_id": r[0], "path": r[1], "sha256": r[2], "split": split[r[0]]}
+            if shapes:
+                item["objects"] = [self._manifest_object(o, index[o["class_id"]]) for o in objects.get(r[0], [])
+                                   if o["class_id"] in index]
+            else:
+                item["label"] = index[r[3]]
+            items.append(item)
         if not any(i["split"] == "val" for i in items) or not any(i["split"] == "train" for i in items):
             raise app_error(DATASET_NOT_READY, "the split has no validation or training images", reason="split")
         manifest_sha = hashlib.sha256(json.dumps(
-            [[i["sha256"], i["label"], i["split"]] for i in items], separators=(",", ":")).encode()).hexdigest()
+            [[i["sha256"], i.get("label", i.get("objects")), i["split"]] for i in items],
+            separators=(",", ":")).encode()).hexdigest()
         classes = [{"id": index[c], "name": names[c], "project_class_id": c} for c in order]
         now = _now()
         with conn:
@@ -273,14 +368,127 @@ class TrainingService:
                 (version_id, config["architecture"], json.dumps(config), now)).lastrowid
         run_dir = current.path / "runs" / str(run_id)
         run_dir.mkdir(parents=True, exist_ok=True)
+        keys = ("path", "split", "objects") if shapes else ("path", "label", "split")
         manifest = {"task": task, "project_dir": str(current.path), "config": config, "classes": classes,
-                    "items": [{k: i[k] for k in ("path", "label", "split")} for i in items]}
+                    "items": [{k: i[k] for k in keys} for i in items]}
         (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         (run_dir / "classes.json").write_text(json.dumps(classes, ensure_ascii=False), encoding="utf-8")
+        (run_dir / "test_images.json").write_text(json.dumps([i["image_id"] for i in items if i["split"] == "test"]),
+                                                  encoding="utf-8")
         counts = {s: sum(1 for i in items if i["split"] == s) for s in ("train", "val", "test")}
         job = self.jobs.start("train", str(current.path),
                               lambda j: self._train(j, current.path, run_id, run_dir, counts))
         log("training_started", run=run_id, images=len(items), classes=len(classes), arch=config["architecture"])
+        return {"job_id": job.id, "run_id": run_id, "split": counts}
+
+    @staticmethod
+    def _task_batch(opts: dict[str, Any], shapes: bool) -> int:
+        batch = int(opts["defaults"]["batch_size"])
+        if not shapes:
+            return batch
+        return 8 if opts.get("device") == "cuda" and int(opts.get("vram_bytes") or 0) >= 12 * 1024**3 \
+            else 4 if opts.get("device") == "cuda" else 2
+
+    @staticmethod
+    def _shape_rows(conn: sqlite3.Connection) -> tuple[list[tuple[Any, ...]], dict[int, list[dict[str, Any]]]]:
+        """Images with at least one accepted / unreviewed shape, and their shapes (rejected ones are left out)."""
+        objects: dict[int, list[dict[str, Any]]] = {}
+        for image_id, cid, kind, geo, mask_path in conn.execute(
+                "SELECT a.image_id, a.class_id, a.kind, a.geometry, a.mask_path FROM annotation a "
+                "JOIN class c ON c.id = a.class_id JOIN image i ON i.id = a.image_id "
+                "WHERE a.kind IN ('box', 'polygon', 'mask') AND a.review != 'rejected' AND c.deleted = 0 "
+                "AND i.status = 'ok' ORDER BY a.id"):
+            objects.setdefault(image_id, []).append({"class_id": cid, "kind": kind, "geometry": geo,
+                                                     "mask_path": mask_path})
+        info = conn.execute("SELECT id, path, sha256 FROM image WHERE status = 'ok' ORDER BY id").fetchall()
+        rows = [(r[0], r[1], r[2], primary_class(objects[r[0]])) for r in info if r[0] in objects]
+        return rows, objects
+
+    @staticmethod
+    def _manifest_object(o: dict[str, Any], label: int) -> dict[str, Any]:
+        if o["kind"] == "box":
+            return {"label": label, "box": json.loads(o["geometry"])}
+        if o["kind"] == "polygon":
+            return {"label": label, "polygon": json.loads(o["geometry"])}
+        return {"label": label, "mask": o["mask_path"]}
+
+    def _enqueue(self, folder: Path, params: dict[str, Any]) -> dict[str, Any]:
+        queue = self._queue
+        if len(queue) >= 10:
+            raise app_error(TRAINING_RUNNING, "the training queue is full (10)")
+        entry = {"id": max([q["id"] for q in queue], default=0) + 1, "project": str(folder),
+                 "params": {k: v for k, v in params.items() if k != "queue"}, "queued_at": _now()}
+        queue.append(entry)
+        log("training_queued", position=len(queue))
+        return {"queued": True, "queue_id": entry["id"], "position": len(queue)}
+
+    def queue(self, _params: dict[str, Any]) -> dict[str, Any]:
+        current = self.projects.require_open()
+        return {"queue": [{"id": q["id"], "position": n + 1, "queued_at": q["queued_at"],
+                           "architecture": q["params"].get("architecture"), "epochs": q["params"].get("epochs")}
+                          for n, q in enumerate(self._queue)
+                          if q["project"] == str(current.path)]}
+
+    def unqueue(self, params: dict[str, Any]) -> dict[str, Any]:
+        qid = params.get("id")
+        queue = self._queue
+        before = len(queue)
+        queue[:] = [q for q in queue if q["id"] != qid]
+        return {"removed": before - len(queue)}
+
+    def _drain_queue(self) -> None:
+        """Start the next queued run once the finished one has left the job list (own thread)."""
+        for _ in range(100):
+            if not self.jobs.running("train"):
+                break
+            time.sleep(0.1)
+        self._next_in_queue()
+
+    def _next_in_queue(self) -> None:
+        queue = self._queue
+        while queue:
+            entry = queue.pop(0)
+            try:
+                current = self.projects.require_open()
+            except RpcError:
+                current = None
+            if current is None or str(current.path) != entry["project"]:
+                continue  # the project was closed: its queued runs are dropped
+            try:
+                self.start(entry["params"])
+                return
+            except RpcError as exc:
+                log("training_queue_skipped", code=str((exc.data or {}).get("code", exc.code)))
+
+    def resume(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Continue a stopped, failed or interrupted run from its last.pt (BT-04.05.18 / .23)."""
+        current, _st = self.projects.require_writable()
+        self.projects.require_writable(TASK_FEATURES[current.summary["task"]])
+        run_id = params.get("run_id")
+        if not isinstance(run_id, int) or isinstance(run_id, bool):
+            raise RpcError(INVALID_PARAMS, "run_id must be an integer")
+        if self.jobs.running("train"):
+            raise app_error(TRAINING_RUNNING, "a training run is already in progress")
+        conn = current.conn
+        row = conn.execute("SELECT status FROM training_run WHERE id = ?", (run_id,)).fetchone()
+        run_dir = current.path / "runs" / str(run_id)
+        if row is None:
+            raise app_error(MODEL_NOT_FOUND, "no such training run")
+        if row[0] == "completed" or not (run_dir / "last.pt").is_file() or not (run_dir / "manifest.json").is_file():
+            raise app_error(DATASET_NOT_READY, "this run cannot be resumed", reason="not_resumable")
+        if not self.options({}).get("available"):
+            raise app_error(TRAINING_UNAVAILABLE, "the AI engine is not installed")
+        manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+        manifest["resume_from"] = f"runs/{run_id}/last.pt"
+        manifest["project_dir"] = str(current.path)
+        (run_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with conn:
+            conn.execute("UPDATE training_run SET status = 'running', error_code = NULL, ended_at = NULL "
+                         "WHERE id = ?", (run_id,))
+        counts = {s: sum(1 for i in manifest["items"] if i["split"] == s) for s in ("train", "val", "test")}
+        job = self.jobs.start("train", str(current.path),
+                              lambda j: self._train(j, current.path, run_id, run_dir, counts))
+        log("training_resumed", run=run_id)
         return {"job_id": job.id, "run_id": run_id, "split": counts}
 
     def _train(self, job: Job, folder: Path, run_id: int, run_dir: Path, counts: dict[str, int]) -> Any:
@@ -293,27 +501,36 @@ class TrainingService:
         status, error_code, result = "failed", "BT-ENG-3010", None
         error_message = "the AI engine stopped unexpectedly"
         proc: subprocess.Popen[str] | None = None
+        sampling = threading.Event()
+
+        def sample() -> None:  # BT-04.05.33-35: resource use while training
+            while not sampling.wait(RESOURCE_INTERVAL):
+                job.detail = {**job.detail, "resources": resource_sample()}
+
         try:
             proc = self._spawn("train", "--manifest", str(run_dir / "manifest.json"),
                                "--weights-dir", str(self.weights_dir))
             self._procs[job.id] = proc
+            threading.Thread(target=sample, daemon=True, name=f"resources-{run_id}").start()
             for ev in self._events(proc):
                 kind = ev["event"]
                 if kind == "started":
                     hw = {k: ev.get(k) for k in ("device", "gpu", "vram_bytes", "cuda", "torch", "cpu_threads")}
                     job.detail = {**job.detail, "hardware": hw, "phase": "training",
-                                  "batch_size": ev.get("batch_size"), "total_epochs": ev.get("epochs")}
+                                  "batch_size": ev.get("batch_size"), "total_epochs": ev.get("epochs"),
+                                  "resumed_from_epoch": ev.get("resumed_from_epoch")}
                     with conn:
                         conn.execute("UPDATE training_run SET hardware = ? WHERE id = ?", (json.dumps(hw), run_id))
                 elif kind == "progress":
                     job.progress = float(ev.get("progress") or 0)
                     job.detail = {**job.detail, "epoch": ev.get("epoch"), "eta_seconds": ev.get("eta_seconds"),
-                                  "phase": ev.get("phase", "train")}
+                                  "phase": ev.get("phase", "train"), "vram_used_bytes": ev.get("vram_used_bytes")}
                 elif kind == "oom":
                     job.detail = {**job.detail, "batch_size": ev.get("batch_size"), "oom": True}
                 elif kind == "epoch":
                     e = int(ev["epoch"])
-                    m = {k: float(ev[k]) for k in ("train_loss", "train_accuracy", "val_loss", "val_accuracy")}
+                    m = {k: float(v) for k, v in ev.items() if k.startswith(("train_", "val_"))
+                         and isinstance(v, (int, float)) and not isinstance(v, bool)}
                     row = {"epoch": e, **m, "best": ev.get("best")}
                     job.detail = {**job.detail, "epochs": [*job.detail["epochs"], row]}
                     with conn:
@@ -323,8 +540,11 @@ class TrainingService:
                 elif kind == "early_stop":
                     job.detail = {**job.detail, "early_stop_epoch": ev.get("epoch")}
                 elif kind == "evaluated":
-                    report = {k: ev[k] for k in ("images", "accuracy", "macro_precision", "macro_recall", "macro_f1",
-                                                 "per_class", "confusion")}
+                    report = {k: v for k, v in ev.items() if k not in ("event", "split")}
+                    with contextlib.suppress(OSError, ValueError, IndexError, TypeError):
+                        test_ids = json.loads((run_dir / "test_images.json").read_text(encoding="utf-8"))
+                        report["errors"] = [{**e, "image_id": test_ids[int(e["index"])]}
+                                            for e in report.get("errors", [])]
                     (run_dir / "evaluation.json").write_text(json.dumps(report), encoding="utf-8")
                     job.detail = {**job.detail, "phase": "evaluating"}
                 elif kind == "done":
@@ -340,6 +560,7 @@ class TrainingService:
         except JobFailed as exc:
             error_code, error_message = exc.payload["code"], exc.payload["message"]
         finally:
+            sampling.set()
             self._procs.pop(job.id, None)
             if proc and proc.poll() is None:
                 proc.kill()
@@ -356,8 +577,8 @@ class TrainingService:
                             conn.executemany(
                                 "INSERT OR REPLACE INTO metric (run_id, epoch, split, name, value) "
                                 "VALUES (?, ?, 'test', ?, ?)",
-                                [(run_id, best_epoch, k, float(report[k]))
-                                 for k in ("accuracy", "macro_precision", "macro_recall", "macro_f1")])
+                                [(run_id, best_epoch, k, float(v)) for k, v in report.items()
+                                 if k in TEST_METRICS and isinstance(v, (int, float))])
                         (run_dir / "input.json").write_text(json.dumps(result["input"]), encoding="utf-8")
                         conn.execute("UPDATE model_version SET is_best = 0")
                         conn.execute("INSERT INTO model_version (run_id, name, weights_path, sha256, is_best, "
@@ -367,6 +588,8 @@ class TrainingService:
             finally:
                 conn.close()
         log("training_finished", run=run_id, status=status, code=error_code)
+        if self._queue:
+            threading.Thread(target=self._drain_queue, daemon=True, name="training-queue").start()
         if status == "failed":
             raise JobFailed(error_code or ENGINE_FAILED, error_message, run_id=run_id)
         if status == "cancelled":
@@ -380,6 +603,7 @@ class TrainingService:
         current = self.projects.require_open()
         conn = current.conn
         out = []
+        running_ids = {(j.detail or {}).get("run_id") for j in self.jobs.running("train")}
         for run_id, base, cfg, status, err, started, ended, hw in conn.execute(
                 "SELECT id, base_model, config, status, error_code, started_at, ended_at, hardware FROM training_run "
                 "ORDER BY id DESC LIMIT 50").fetchall():
@@ -387,7 +611,12 @@ class TrainingService:
                                  (run_id,)).fetchone()
             test = dict(conn.execute("SELECT name, value FROM metric WHERE run_id = ? AND split = 'test'",
                                      (run_id,)).fetchall())
+            if status == "running" and run_id not in running_ids:
+                status = "interrupted"  # BT-04.05.23: the app or the engine stopped during this run
+            resumable = status in ("cancelled", "failed", "interrupted") and \
+                (current.path / "runs" / str(run_id) / "last.pt").is_file()
             out.append({"id": run_id, "architecture": base, "config": json.loads(cfg), "status": status,
+                        "resumable": resumable, "test_map50": test.get("map50"),
                         "error_code": err, "started_at": started, "ended_at": ended,
                         "hardware": json.loads(hw) if hw else None,
                         "model": {"id": model[0], "name": model[1]} if model else None,
@@ -517,5 +746,6 @@ class TrainingService:
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"train.options": self.options, "train.start": self.start, "train.stop": self.stop,
+                "train.resume": self.resume, "train.queue": self.queue, "train.unqueue": self.unqueue,
                 "train.runs": self.runs, "train.run": self.run_detail, "export.run": self.export,
                 "export.list": self.exports, "export.path": self.export_path, "export.predict": self.predict}

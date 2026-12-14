@@ -29,6 +29,8 @@ include = ["biotensor_engine*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+# Model checkpoints make each run ~1 GB: keep temp folders of failed tests only (disk space).
+tmp_path_retention_policy = "failed"
 pythonpath = ["."]
 
 [tool.ruff]

@@ -51,7 +51,7 @@ def cmd_probe(_args: argparse.Namespace, emit: Callable[[dict[str, Any]], None])
     import torch
 
     from biotensor_engine import __version__
-    from biotensor_engine.models.catalog import CATALOG, DEFAULT_ARCHITECTURE, pretrained_status
+    from biotensor_engine.models.catalog import CATALOG, DEFAULT_ARCHITECTURE, DEFAULT_BY_TASK, pretrained_status
     from biotensor_engine.train.classification import device_info, pick_device
 
     weights_dir = Path(_args.weights_dir) if _args.weights_dir else None
@@ -66,6 +66,7 @@ def cmd_probe(_args: argparse.Namespace, emit: Callable[[dict[str, Any]], None])
                 for e in CATALOG.values()
             ],
             "default_architecture": DEFAULT_ARCHITECTURE,
+            "default_by_task": DEFAULT_BY_TASK,
             "pretrained": pretrained_status(weights_dir),
         }
     )
@@ -126,10 +127,26 @@ def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]
         ]
     )
     x = prep(image).unsqueeze(0)
+    names = {c["id"]: c["name"] for c in d["classes"]}
+    if d.get("task") in ("detection", "instance-segmentation"):
+        from biotensor_engine.models.detection import unpack
+
+        with torch.inference_mode():
+            out = native.model(x)
+        sx, sy = image.width / inp["width"], image.height / inp["height"]
+        dets = []
+        for det in unpack(out, 0, inp["height"], inp["width"], args.threshold)[: args.max_objects]:
+            x0, y0, bw, bh = det["box"]
+            dets.append({"class_id": det["class_index"], "name": names.get(det["class_index"], "?"),
+                         "score": det["score"], "box": [round(x0 * sx, 1), round(y0 * sy, 1), round(bw * sx, 1),
+                                                        round(bh * sy, 1)]})
+        emit({"event": "result", "task": d["task"], "width": image.width, "height": image.height,
+              "detections": dets, "predictions": [
+                  {"class_id": k["class_id"], "name": k["name"], "score": k["score"]} for k in dets[: args.top]]})
+        return
     with torch.inference_mode():
         probs = native.model(x)["logits"].softmax(1)[0]
     top = probs.topk(min(args.top, probs.numel()))
-    names = {c["id"]: c["name"] for c in d["classes"]}
     emit(
         {
             "event": "result",
@@ -163,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--artifact", required=True)
     p.add_argument("--image", required=True)
     p.add_argument("--top", type=int, default=5)
+    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--max-objects", type=int, default=100)
     p = sub.add_parser("benchmark")
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     p.add_argument("--architecture", default="mobilenet_v3_large")

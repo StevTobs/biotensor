@@ -56,6 +56,8 @@ function cleanShape(v: unknown): Clean | null {
   return out;
 }
 
+const AUGMENT_KEYS = ['flip', 'vflip', 'rotate', 'scale', 'color'];
+
 const none: Sanitizer = (raw) => (Object.keys(raw).length === 0 ? {} : null);
 const only =
   (allowed: readonly string[], check: Sanitizer): Sanitizer =>
@@ -196,6 +198,10 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
       'pretrained',
       'split_by',
       'version_id',
+      'optimizer',
+      'augment',
+      'patience',
+      'queue',
     ],
     (r) => {
       const out: Clean = {};
@@ -207,7 +213,8 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
       for (const [key, min, max] of [
         ['epochs', 1, 300],
         ['batch_size', 1, 512],
-        ['image_size', 64, 640],
+        ['image_size', 64, 1024],
+        ['patience', 1, 300],
       ] as const) {
         if (r[key] !== undefined) {
           if (!isInt(r[key], min, max)) return null;
@@ -235,10 +242,28 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
         if (typeof r['pretrained'] !== 'boolean') return null;
         out['pretrained'] = r['pretrained'];
       }
+      if (r['optimizer'] !== undefined) {
+        if (r['optimizer'] !== 'adamw' && r['optimizer'] !== 'sgd') return null;
+        out['optimizer'] = r['optimizer'];
+      }
+      if (r['augment'] !== undefined) {
+        const a = r['augment'];
+        if (typeof a !== 'object' || a === null || Array.isArray(a)) return null;
+        const entries = Object.entries(a as Record<string, unknown>);
+        if (!entries.every(([k, v]) => AUGMENT_KEYS.includes(k) && typeof v === 'boolean')) return null;
+        out['augment'] = Object.fromEntries(entries);
+      }
+      if (r['queue'] !== undefined) {
+        if (typeof r['queue'] !== 'boolean') return null;
+        out['queue'] = r['queue'];
+      }
       return out;
     },
   ),
   'train.stop': none,
+  'train.resume': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
+  'train.queue': none,
+  'train.unqueue': only(['id'], (r) => (isId(r['id']) ? { id: r['id'] } : null)),
   'train.runs': none,
   'train.run': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
   'export.run': only(['model_id'], (r) => (isId(r['model_id']) ? { model_id: r['model_id'] } : null)),
@@ -250,7 +275,10 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
 
 /** Waiting for PyTorch to load the first time can take a while; everything else answers quickly. */
 export const WORK_TIMEOUT_MS: Record<WorkMethod, number> = Object.fromEntries(
-  Object.keys(SANITIZERS).map((m) => [m, m === 'train.options' || m === 'train.start' ? 180_000 : 30_000]),
+  Object.keys(SANITIZERS).map((m) => [
+    m,
+    m === 'train.options' || m === 'train.start' || m === 'train.resume' ? 180_000 : 30_000,
+  ]),
 ) as Record<WorkMethod, number>;
 
 export function isWorkMethod(method: unknown): method is WorkMethod {

@@ -121,7 +121,7 @@ async function surface(): Promise<Element> {
 describe('Shape editor', () => {
   it('draws a box with the active class and auto-saves it', async () => {
     const work = setup('detection');
-    await screen.findByTestId('shape-editor');
+    await screen.findByTestId('shape-surface');
     expect(screen.queryByTestId('tool-polygon')).toBeNull();
     const svg = await surface();
     fireEvent.pointerDown(svg, { clientX: 20, clientY: 10, button: 0, pointerId: 1 });
@@ -138,7 +138,7 @@ describe('Shape editor', () => {
 
   it('draws a polygon, undoes it and copies shapes to the next picture', async () => {
     const work = setup('instance-segmentation');
-    await screen.findByTestId('shape-editor');
+    await screen.findByTestId('shape-surface');
     await userEvent.click(screen.getByTestId('tool-polygon'));
     const svg = await surface();
     for (const [x, y] of [
@@ -210,7 +210,7 @@ describe('Shape editor', () => {
         project={openProject({ task: 'detection', read_only: true, read_only_reason: 'licence' })}
       />,
     );
-    await screen.findByTestId('shape-editor');
+    await screen.findByTestId('shape-surface');
     expect(screen.getByTestId('tool-box')).toBeDisabled();
     const svg = await surface();
     fireEvent.pointerDown(svg, { clientX: 20, clientY: 10, button: 0, pointerId: 1 });

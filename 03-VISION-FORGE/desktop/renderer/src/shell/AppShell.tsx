@@ -104,7 +104,7 @@ export function AppShell() {
         ) : route.id === 'training' && project ? (
           <TrainingView key={project.path} project={project} license={license} />
         ) : route.id === 'evaluation' && project ? (
-          <EvaluationView key={project.path} />
+          <EvaluationView key={project.path} project={project} />
         ) : route.id === 'export' && project ? (
           <ExportView key={project.path} project={project} license={license} />
         ) : route.id === 'settings' ? null : (

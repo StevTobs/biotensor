@@ -4,6 +4,7 @@ import type {
   BenchmarkResult,
   DatasetVersion,
   QualityReport,
+  RunDetail,
   Shape,
   HardwareInfo,
   CreateProjectRequest,
@@ -245,6 +246,9 @@ export interface FakeWork {
   versions?: DatasetVersion[];
   /** BT-04.04 shapes per image id (sample data). */
   shapes?: Map<number, Shape[]>;
+  /** BT-04.05 / 04.06 sample run detail and queue */
+  runDetail?: RunDetail;
+  queue?: { id: number; position: number; queued_at: string; architecture?: string; epochs?: number }[];
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -458,7 +462,22 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       case 'train.stop':
         return { stopping: true };
       case 'train.run':
-        return { run_id: params['run_id'], epochs: [], evaluation: null, classes: null, split: {} };
+        return (
+          state.runDetail ?? {
+            run_id: params['run_id'],
+            epochs: [],
+            evaluation: null,
+            classes: null,
+            split: {},
+          }
+        );
+      case 'train.resume':
+        return { job_id: 'train-job', run_id: params['run_id'], split: { train: 7, val: 2, test: 2 } };
+      case 'train.queue':
+        return { queue: state.queue ?? [] };
+      case 'train.unqueue':
+        state.queue = (state.queue ?? []).filter((q) => q.id !== params['id']);
+        return { removed: 1 };
       case 'export.run':
         return { job_id: 'export-job', name: 'sample-model1' };
       case 'export.list':

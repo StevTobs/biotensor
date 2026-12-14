@@ -1,13 +1,21 @@
 /**
- * Training (BT-04.05) for Image Classification.
+ * Training (BT-04.05) for Image Classification, Object Detection and Instance Segmentation.
  *
  * Beginner Mode: pick a model and a length; batch size, learning rate and image size are chosen automatically
  * from the machine (GPU / CPU). Advanced Mode (only with `forge.training.advanced_mode`) shows those settings.
- * Progress, loss and accuracy per epoch are live; Stop keeps the best model so far.
+ * Progress, loss, accuracy / mAP, precision / recall / F1 per epoch and resource use are live; Stop keeps the
+ * best model so far. Stopped or interrupted runs resume from their last epoch; more runs can wait in a queue.
  * The test split is never used during training: results appear on the Evaluation page.
  */
-import { useState } from 'react';
-import type { EpochMetrics, ForgeError, OpenProjectInfo, TrainConfig } from '../../../shared/ipc';
+import { useCallback, useState } from 'react';
+import type {
+  AugmentKey,
+  EpochMetrics,
+  ForgeError,
+  OpenProjectInfo,
+  ResourceUse,
+  TrainConfig,
+} from '../../../shared/ipc';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
@@ -33,6 +41,43 @@ interface TrainDetail {
   split?: Record<string, number>;
   epochs?: EpochMetrics[];
   early_stop_epoch?: number;
+  resumed_from_epoch?: number | null;
+  resources?: ResourceUse;
+  vram_used_bytes?: number | null;
+}
+
+const AUGMENTS = (): [AugmentKey, string, boolean][] => [
+  ['flip', t('กลับซ้าย-ขวา', 'Horizontal flip'), true],
+  ['vflip', t('กลับบน-ล่าง', 'Vertical flip'), false],
+  ['rotate', t('หมุนเล็กน้อย', 'Small rotation'), false],
+  ['scale', t('ย่อ / ขยาย / ครอป', 'Scale / crop'), true],
+  ['color', t('ปรับแสงและสี', 'Brightness and colour'), true],
+];
+
+const gib = (b?: number) => (b === undefined ? '-' : `${(b / 1024 ** 3).toFixed(1)} GB`);
+
+export function ResourceLine({
+  use,
+  vram,
+}: {
+  use?: ResourceUse | undefined;
+  vram?: number | null | undefined;
+}) {
+  const tr = useT();
+  if (!use && !vram) return null;
+  const parts: string[] = [];
+  if (use?.cpu_percent !== undefined) parts.push(`CPU ${String(Math.round(use.cpu_percent))}%`);
+  if (use?.ram_used_bytes !== undefined)
+    parts.push(`RAM ${gib(use.ram_used_bytes)} / ${gib(use.ram_total_bytes)}`);
+  if (use?.gpu_percent !== undefined) parts.push(`GPU ${String(Math.round(use.gpu_percent))}%`);
+  if (use?.vram_used_bytes !== undefined)
+    parts.push(`VRAM ${gib(use.vram_used_bytes)} / ${gib(use.vram_total_bytes)}`);
+  else if (vram) parts.push(`VRAM (PyTorch) ${gib(vram)}`);
+  return (
+    <p className="bt-caption" data-testid="training-resources">
+      {tr('การใช้ทรัพยากร:', 'Resource use:')} {parts.join(' · ')}
+    </p>
+  );
 }
 
 export function LineChart({
@@ -78,27 +123,62 @@ export function LineChart({
   );
 }
 
+const values = (epochs: EpochMetrics[], key: keyof EpochMetrics): number[] =>
+  epochs.map((e) => e[key]).filter((v): v is number => typeof v === 'number');
+
 export function EpochCharts({ epochs }: { epochs: EpochMetrics[] }) {
   if (epochs.length === 0) return null;
+  const detection = epochs.some((e) => e.val_map50 !== undefined);
   return (
-    <div className="training__charts">
-      <LineChart
-        label="Accuracy"
-        max={1}
-        series={[
-          { name: 'Train', color: '#4C8DFF', values: epochs.map((e) => e.train_accuracy) },
-          { name: 'Validation', color: '#39E6B0', values: epochs.map((e) => e.val_accuracy) },
-        ]}
-      />
+    <div className="training__charts" data-testid="training-charts">
+      {detection ? (
+        <LineChart
+          label="mAP (Validation)"
+          max={1}
+          series={[
+            { name: 'mAP@0.5', color: '#39E6B0', values: values(epochs, 'val_map50') },
+            { name: 'mAP@0.5:0.95', color: '#4C8DFF', values: values(epochs, 'val_map') },
+          ]}
+        />
+      ) : (
+        <LineChart
+          label="Accuracy"
+          max={1}
+          series={[
+            { name: 'Train', color: '#4C8DFF', values: values(epochs, 'train_accuracy') },
+            { name: 'Validation', color: '#39E6B0', values: values(epochs, 'val_accuracy') },
+          ]}
+        />
+      )}
       <LineChart
         label="Loss"
         series={[
-          { name: 'Train', color: '#4C8DFF', values: epochs.map((e) => e.train_loss) },
-          { name: 'Validation', color: '#FFB547', values: epochs.map((e) => e.val_loss) },
+          { name: 'Train', color: '#4C8DFF', values: values(epochs, 'train_loss') },
+          { name: 'Validation', color: '#FFB547', values: values(epochs, 'val_loss') },
         ]}
       />
+      {epochs.some((e) => e.val_f1 !== undefined) && (
+        <LineChart
+          label="Precision / Recall / F1 (Validation)"
+          max={1}
+          series={[
+            { name: 'Precision', color: '#4C8DFF', values: values(epochs, 'val_precision') },
+            { name: 'Recall', color: '#FFB547', values: values(epochs, 'val_recall') },
+            { name: 'F1', color: '#39E6B0', values: values(epochs, 'val_f1') },
+          ]}
+        />
+      )}
     </div>
   );
+}
+
+/** One line about the latest epoch, for classification or detection. */
+export function lastEpochText(last: EpochMetrics): string {
+  if (last.val_map50 !== undefined)
+    return `Validation mAP@0.5 ${percent(last.val_map50)} · mAP@0.5:0.95 ${percent(last.val_map ?? 0)} · F1 ${percent(last.val_f1 ?? 0)}`;
+  return `Validation accuracy ${percent(last.val_accuracy ?? 0)} · Validation loss ${(last.val_loss ?? 0).toFixed(3)}${
+    last.val_f1 !== undefined ? ` · F1 ${percent(last.val_f1)}` : ''
+  }`;
 }
 
 const trainOptions = () => call('train.options', {});
@@ -113,14 +193,28 @@ export function TrainingView({
 }) {
   const advancedAllowed = can(license?.status ?? null, 'forge.training.advanced_mode');
   const { value: options, error: optionsError } = useLoad(trainOptions);
-  const { value: runsNow } = useLoad(trainRuns);
+  const { value: runsNow, reload: reloadRuns } = useLoad(trainRuns);
+  const loadQueue = useCallback(() => call('train.queue', {}), []);
+  const { value: queueNow, reload: reloadQueue } = useLoad(loadQueue);
+  const [note, setNote] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Partial<TrainConfig>>({});
   const [advanced, setAdvanced] = useState(false);
   const [startedJob, setStartedJob] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const [starting, setStarting] = useState(false);
   const tr = useT();
-  const config: Partial<TrainConfig> = { ...(options?.defaults ?? {}), device: 'auto', ...overrides };
+  const shapes = project.task !== 'classification';
+  const architectures = (options?.architectures ?? []).filter((a) => a.task === project.task);
+  const defaultArch =
+    options?.default_by_task?.[project.task] ?? architectures[0]?.name ?? options?.default_architecture;
+  const taskDefaults: Partial<TrainConfig> = shapes ? { image_size: 512, batch_size: 4, epochs: 40 } : {};
+  const config: Partial<TrainConfig> = {
+    ...(options?.defaults ?? {}),
+    ...taskDefaults,
+    ...(defaultArch ? { architecture: defaultArch } : {}),
+    device: 'auto',
+    ...overrides,
+  };
   const setConfig = (next: Partial<TrainConfig>) => {
     setOverrides(next);
   };
@@ -131,21 +225,49 @@ export function TrainingView({
   const detail = (job?.detail ?? {}) as TrainDetail;
   const running = job?.status === 'running';
 
-  const start = async () => {
+  const start = async (queue = false) => {
     setStarting(true);
     setError(null);
-    const params: Partial<TrainConfig> = {};
+    setNote(null);
+    const params: Partial<TrainConfig> & { queue?: boolean } = {};
     if (config.architecture) params.architecture = config.architecture;
     if (config.epochs) params.epochs = config.epochs;
     if (advanced && advancedAllowed) {
-      const { batch_size, learning_rate, image_size, device } = config;
+      const { batch_size, learning_rate, image_size, device, optimizer, augment } = config;
       Object.assign(params, { batch_size, learning_rate, image_size, device });
+      if (optimizer) params.optimizer = optimizer;
+      if (augment) params.augment = augment;
     }
+    if (queue) params.queue = true;
     const res = await call('train.start', params);
     setStarting(false);
+    if (!res.ok) setError(res.error);
+    else if ('queued' in res.value) {
+      setNote(
+        t(
+          `เพิ่มเข้าคิวแล้ว (ลำดับที่ ${String(res.value.position)}) จะเริ่มเองเมื่อรอบปัจจุบันเสร็จ`,
+          `Added to the queue (position ${String(res.value.position)}); it starts when the current run ends`,
+        ),
+      );
+      reloadQueue();
+    } else setStartedJob(res.value.job_id);
+  };
+
+  const resume = async (runId: number) => {
+    setError(null);
+    const res = await call('train.resume', { run_id: runId });
     if (res.ok) setStartedJob(res.value.job_id);
     else setError(res.error);
+    reloadRuns();
   };
+
+  const unqueue = async (id: number) => {
+    await call('train.unqueue', { id });
+    reloadQueue();
+  };
+
+  const resumable = (runsNow?.runs ?? []).filter((r) => r.resumable);
+  const queued = queueNow?.queue ?? [];
 
   const epochs = detail.epochs ?? [];
   const last = epochs[epochs.length - 1];
@@ -199,7 +321,7 @@ export function TrainingView({
             <div className="bt-field">
               <span className="bt-label">{tr('โมเดล', 'Model')}</span>
               <div className="training__choices" role="radiogroup" aria-label={tr('โมเดล', 'Model')}>
-                {options.architectures?.map((a) => (
+                {architectures.map((a) => (
                   <label
                     key={a.name}
                     className={`training__choice${config.architecture === a.name ? ' is-active' : ''}`}
@@ -265,7 +387,7 @@ export function TrainingView({
                     [
                       ['epochs', 'Epochs', 1, 300, 1],
                       ['batch_size', 'Batch size', 1, 512, 1],
-                      ['image_size', tr('ขนาดภาพ (px)', 'Image size (px)'), 64, 640, 32],
+                      ['image_size', tr('ขนาดภาพ (px)', 'Image size (px)'), 64, 1024, 32],
                       ['learning_rate', 'Learning rate', 0.000001, 1, 0.0001],
                     ] as const
                   ).map(([key, text, min, max, step]) => (
@@ -298,7 +420,36 @@ export function TrainingView({
                       <option value="cpu">CPU</option>
                     </select>
                   </label>
+                  <label className="bt-field">
+                    <span className="bt-label">Optimizer</span>
+                    <select
+                      className="bt-select"
+                      value={config.optimizer ?? 'adamw'}
+                      data-testid="training-optimizer"
+                      onChange={(e) => {
+                        setConfig({ ...config, optimizer: e.target.value as 'adamw' | 'sgd' });
+                      }}
+                    >
+                      <option value="adamw">AdamW</option>
+                      <option value="sgd">SGD (momentum)</option>
+                    </select>
+                  </label>
                 </div>
+                <fieldset className="training__augment" data-testid="training-augment">
+                  <legend className="bt-label">{tr('Data Augmentation', 'Data Augmentation')}</legend>
+                  {AUGMENTS().map(([key, text, on]) => (
+                    <label key={key} className="bt-check">
+                      <input
+                        type="checkbox"
+                        checked={config.augment?.[key] ?? on}
+                        onChange={(e) => {
+                          setConfig({ ...config, augment: { ...config.augment, [key]: e.target.checked } });
+                        }}
+                      />
+                      {text}
+                    </label>
+                  ))}
+                </fieldset>
               </details>
             ) : (
               <p className="bt-caption">
@@ -308,18 +459,88 @@ export function TrainingView({
                 )}
               </p>
             )}
-            <button
-              type="button"
-              className="bt-btn bt-btn--primary bt-btn--lg"
-              disabled={running || starting || project.read_only}
-              onClick={() => void start()}
-              data-testid="training-start"
-            >
-              {starting ? tr('กำลังเตรียมข้อมูล…', 'Preparing data…') : tr('เริ่ม Train', 'Start Training')}
-            </button>
+            <div className="annotate__nav">
+              <button
+                type="button"
+                className="bt-btn bt-btn--primary bt-btn--lg"
+                disabled={running || starting || project.read_only}
+                onClick={() => void start()}
+                data-testid="training-start"
+              >
+                {starting ? tr('กำลังเตรียมข้อมูล…', 'Preparing data…') : tr('เริ่ม Train', 'Start Training')}
+              </button>
+              {running && (
+                <button
+                  type="button"
+                  className="bt-btn bt-btn--secondary bt-btn--lg"
+                  disabled={starting || project.read_only}
+                  onClick={() => void start(true)}
+                  data-testid="training-queue"
+                >
+                  {tr('เพิ่มเข้าคิว (Train ต่อจากรอบนี้)', 'Add to queue (run after this one)')}
+                </button>
+              )}
+            </div>
+            {note && (
+              <p className="bt-caption" role="status" data-testid="training-note">
+                {note}
+              </p>
+            )}
           </>
         )}
       </section>
+
+      {queued.length > 0 && (
+        <section className="bt-card" aria-labelledby="train-queue" data-testid="training-queue-list">
+          <h2 id="train-queue" className="bt-h3">
+            {tr('คิวการ Train', 'Training queue')}
+          </h2>
+          <ul>
+            {queued.map((q) => (
+              <li key={q.id}>
+                {tr('ลำดับที่', 'Position')} {q.position} · {q.architecture ?? '-'} ·{' '}
+                {q.epochs ? `${String(q.epochs)} epochs` : ''}{' '}
+                <button
+                  type="button"
+                  className="bt-btn bt-btn--sm bt-btn--ghost"
+                  onClick={() => void unqueue(q.id)}
+                >
+                  {tr('เอาออกจากคิว', 'Remove')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {!running && resumable.length > 0 && (
+        <section className="bt-card" aria-labelledby="train-resume" data-testid="training-resumable">
+          <h2 id="train-resume" className="bt-h3">
+            {tr('Train ต่อจากที่ค้างไว้', 'Resume a stopped run')}
+          </h2>
+          <ul>
+            {resumable.map((r) => (
+              <li key={r.id}>
+                {tr('รอบที่', 'Run')} {r.id} · {r.architecture} ·{' '}
+                {r.status === 'interrupted'
+                  ? tr('โปรแกรมปิดระหว่าง Train', 'The app closed during training')
+                  : r.status === 'cancelled'
+                    ? tr('หยุดโดยผู้ใช้', 'Stopped by you')
+                    : tr('ไม่สำเร็จ', 'Failed')}{' '}
+                <button
+                  type="button"
+                  className="bt-btn bt-btn--sm bt-btn--secondary"
+                  disabled={project.read_only}
+                  onClick={() => void resume(r.id)}
+                  data-testid={`training-resume-${String(r.id)}`}
+                >
+                  {tr('Train ต่อ', 'Resume')}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {job && (
         <section
@@ -348,6 +569,12 @@ export function TrainingView({
               {tr('แบ่งข้อมูล:', 'Data split:')} Train {detail.split['train']} · Validation {detail.split['val']}{' '}
               · Test {detail.split['test']}{' '}
               {tr('รูป (แบ่งตาม Class ด้วย seed คงที่)', 'images (stratified by Class with a fixed seed)')}
+              {detail.resumed_from_epoch
+                ? tr(
+                    ` · Train ต่อจาก Epoch ${String(detail.resumed_from_epoch)}`,
+                    ` · resumed after Epoch ${String(detail.resumed_from_epoch)}`,
+                  )
+                : ''}
             </p>
           )}
           {hw && (
@@ -383,20 +610,23 @@ export function TrainingView({
                         `about ${formatDuration(detail.eta_seconds)} left`,
                       )}`}
               </p>
+              <ResourceLine use={detail.resources} vram={detail.vram_used_bytes} />
               <button
                 type="button"
                 className="bt-btn bt-btn--danger"
                 onClick={() => void call('train.stop', {})}
                 data-testid="training-stop"
               >
-                {tr('หยุด Train (เก็บโมเดลที่ดีที่สุด)', 'Stop Training (keep the best model)')}
+                {tr(
+                  'หยุด Train (เก็บโมเดลที่ดีที่สุด และ Train ต่อภายหลังได้)',
+                  'Stop Training (keep the best model; you can resume later)',
+                )}
               </button>
             </>
           )}
           {last && (
             <p data-testid="training-last-epoch">
-              {tr('Epoch ล่าสุด:', 'Latest Epoch:')} Validation accuracy{' '}
-              <strong>{percent(last.val_accuracy)}</strong> · Validation loss {last.val_loss.toFixed(3)}
+              {tr('Epoch ล่าสุด:', 'Latest Epoch:')} <strong>{lastEpochText(last)}</strong>
             </p>
           )}
           {detail.early_stop_epoch !== undefined && (

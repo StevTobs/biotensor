@@ -789,6 +789,26 @@ if (!app.requestSingleInstanceLock()) {
         win.destroy();
       }
     });
+    ipcMain.handle(
+      IPC.workWorkflowRunFolder,
+      async (event, raw: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+        const params = sanitizeWorkParams('workflow.run', {
+          graph: r['graph'],
+          ...(r['name'] !== undefined ? { name: r['name'] } : {}),
+          ...(r['debug'] !== undefined ? { debug: r['debug'] } : {}),
+        });
+        if (!params) return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกโฟลเดอร์รูปภาพที่จะประมวลผลด้วย Workflow',
+          properties: ['openDirectory', 'dontAddToRecent'],
+        });
+        const folder = picked.filePaths[0];
+        if (picked.canceled || !folder) return null;
+        return engine.call('workflow.run', { ...params, folder }, 30_000);
+      },
+    );
     ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
         return false;

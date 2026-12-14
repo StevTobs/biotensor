@@ -41,6 +41,7 @@ export const IPC = {
   workPredictVideo: 'forge:work:predict-video',
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
+  workWorkflowRunFolder: 'forge:work:workflow-run-folder',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -366,7 +367,9 @@ export interface JobInfo<R = unknown> {
     | 'dataset_export'
     | 'autolabel'
     | 'speed'
-    | 'predict_video';
+    | 'predict_video'
+    | 'workflow'
+    | 'workflow_preview';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -716,6 +719,86 @@ export interface ExportInfo {
   speed?: SpeedResult | null;
 }
 
+// ---------------------------------------------------------------- BT-04.07 Workflow Designer
+
+export type FlowKind = 'input' | 'model' | 'output';
+
+export interface FlowNode {
+  id: string;
+  kind: FlowKind;
+  x: number;
+  y: number;
+  config: {
+    source?: 'project' | 'folder';
+    export?: string;
+    threshold?: number;
+    classes?: string[];
+    crop?: boolean;
+    label?: string;
+    format?: 'csv' | 'json';
+  };
+}
+
+export interface FlowGraph {
+  nodes: FlowNode[];
+  edges: { from: string; to: string }[];
+}
+
+export interface FlowProblem {
+  code: string;
+  node?: string | null;
+}
+
+export interface FlowCheck {
+  problems: FlowProblem[];
+  ai_nodes: { used: number | null; allowed: number | null; ok: boolean; code?: string };
+  valid: boolean;
+}
+
+export interface FlowSummary {
+  id: number;
+  name: string;
+  version: number;
+  versions: number;
+  updated_at: string;
+  nodes: number;
+  ai_nodes: number;
+}
+
+export interface FlowRecord {
+  image: string;
+  image_id?: number;
+  /** box = [x, y, width, height] in pixels of the original picture. */
+  results: { node: string; class: string | null; score: number; box?: [number, number, number, number] }[];
+}
+
+export interface FlowTrace {
+  node: string;
+  kind: FlowKind;
+  in: number;
+  out: number;
+  ms: number;
+  errors?: number;
+  samples?: FlowRecord[];
+}
+
+export interface FlowRunResult {
+  images: number;
+  folder: string;
+  files: string[];
+  outputs: Record<string, number>;
+  counts: Record<string, number>;
+  trace: FlowTrace[];
+}
+
+export interface FlowPreviewResult {
+  image: string;
+  image_id: number | null;
+  outputs: Record<string, FlowRecord[]>;
+  trace: FlowTrace[];
+  debug: boolean;
+}
+
 export interface SpeedResult {
   device: 'cpu' | 'cuda';
   device_name: string;
@@ -862,6 +945,28 @@ export interface WorkMethods {
   'train.run': { params: { run_id: number }; result: RunDetail };
   'export.run': { params: { model_id: number }; result: { job_id: string; name: string } };
   'export.list': { params: Record<string, never>; result: { exports: ExportInfo[] } };
+  // BT-04.07 Workflow Designer
+  'workflow.validate': { params: { graph: FlowGraph }; result: FlowCheck };
+  'workflow.save': {
+    params: { name: string; graph: FlowGraph; new_version?: boolean };
+    result: { id: number; name: string; version: number; updated_at: string };
+  };
+  'workflow.list': { params: Record<string, never>; result: { workflows: FlowSummary[] } };
+  'workflow.get': {
+    params: { id: number };
+    result: { id: number; name: string; version: number; graph: FlowGraph; updated_at: string };
+  };
+  'workflow.versions': {
+    params: { name: string };
+    result: { versions: { id: number; version: number; updated_at: string }[] };
+  };
+  'workflow.delete': { params: { name: string }; result: { removed: number } };
+  /** Runs on this project's pictures (a folder goes through the main process dialog instead). */
+  'workflow.run': {
+    params: { graph: FlowGraph; name?: string; debug?: boolean; limit?: number };
+    result: { job_id: string; images: number };
+  };
+  'workflow.preview': { params: { graph: FlowGraph; image_id: number }; result: { job_id: string } };
   /** BT-04.06.13 inference speed (batch 1) on this computer; the result is kept with the export. */
   'export.speed': { params: { name: string; device?: 'auto' | 'cpu' | 'cuda' }; result: { job_id: string } };
   // BT-04.01.12 Undo / Redo (labels of the next step, null when there is none)
@@ -906,6 +1011,12 @@ export interface WorkBridge {
   predictFrame(exportName: string, dataUrl: string): Promise<ForgeResult<{ job_id: string }> | null>;
   /** BT-04.06.16: save dialog, then the run's evaluation report as PDF. null = cancelled. */
   reportPdf(runId: number): Promise<ForgeResult<{ file: string }> | null>;
+  /** BT-04.07.06: folder dialog, then the workflow on the pictures in it. null = cancelled. */
+  runWorkflowOnFolder(params: {
+    graph: FlowGraph;
+    name?: string;
+    debug?: boolean;
+  }): Promise<ForgeResult<{ job_id: string; images: number }> | null>;
 }
 
 export type AnnotationFormat = 'imagefolder' | 'yolo' | 'coco' | 'voc';

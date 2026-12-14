@@ -58,6 +58,60 @@ function cleanShape(v: unknown): Clean | null {
 
 const AUGMENT_KEYS = ['flip', 'vflip', 'rotate', 'scale', 'color'];
 
+const NODE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+const FLOW_KINDS = ['input', 'model', 'output'];
+
+/** BT-04.07 workflow graph from the page: shape and sizes only (the host checks the meaning). */
+export function cleanFlowGraph(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const g = raw as Record<string, unknown>;
+  const nodes = g['nodes'];
+  const edges = g['edges'];
+  if (!Array.isArray(nodes) || !Array.isArray(edges) || nodes.length > 100 || edges.length > 300) return null;
+  const outNodes: Record<string, unknown>[] = [];
+  for (const n of nodes as unknown[]) {
+    if (typeof n !== 'object' || n === null) return null;
+    const node = n as Record<string, unknown>;
+    const id = node['id'];
+    const kind = node['kind'];
+    if (typeof id !== 'string' || !NODE_ID.test(id) || typeof kind !== 'string' || !FLOW_KINDS.includes(kind))
+      return null;
+    const x = node['x'];
+    const y = node['y'];
+    const c = (typeof node['config'] === 'object' && node['config'] !== null ? node['config'] : {}) as Record<
+      string,
+      unknown
+    >;
+    const config: Record<string, unknown> = {};
+    if (c['source'] === 'project' || c['source'] === 'folder') config['source'] = c['source'];
+    if (isExportName(c['export'])) config['export'] = c['export'];
+    if (isNum(c['threshold']) && c['threshold'] >= 0.05 && c['threshold'] <= 0.99)
+      config['threshold'] = c['threshold'];
+    if (
+      Array.isArray(c['classes']) &&
+      c['classes'].length <= 100 &&
+      c['classes'].every((v) => typeof v === 'string' && v.length <= 60)
+    )
+      config['classes'] = c['classes'];
+    if (typeof c['crop'] === 'boolean') config['crop'] = c['crop'];
+    if (typeof c['label'] === 'string' && c['label'].length <= 40) config['label'] = c['label'];
+    if (c['format'] === 'csv' || c['format'] === 'json') config['format'] = c['format'];
+    outNodes.push({ id, kind, x: isNum(x) ? x : 0, y: isNum(y) ? y : 0, config });
+  }
+  const outEdges: Record<string, string>[] = [];
+  for (const e of edges as unknown[]) {
+    if (typeof e !== 'object' || e === null) return null;
+    const from = (e as Record<string, unknown>)['from'];
+    const to = (e as Record<string, unknown>)['to'];
+    if (typeof from !== 'string' || typeof to !== 'string' || !NODE_ID.test(from) || !NODE_ID.test(to))
+      return null;
+    outEdges.push({ from, to });
+  }
+  return { nodes: outNodes, edges: outEdges };
+}
+
+const flowName = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 80;
+
 const none: Sanitizer = (raw) => (Object.keys(raw).length === 0 ? {} : null);
 const only =
   (allowed: readonly string[], check: Sanitizer): Sanitizer =>
@@ -290,6 +344,42 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'train.run': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
   'export.run': only(['model_id'], (r) => (isId(r['model_id']) ? { model_id: r['model_id'] } : null)),
   'export.list': none,
+  'workflow.validate': only(['graph'], (r) => {
+    const graph = cleanFlowGraph(r['graph']);
+    return graph ? { graph } : null;
+  }),
+  'workflow.save': only(['name', 'graph', 'new_version'], (r) => {
+    const graph = cleanFlowGraph(r['graph']);
+    const nv = r['new_version'];
+    if (!graph || !flowName(r['name']) || (nv !== undefined && typeof nv !== 'boolean')) return null;
+    return nv === undefined ? { name: r['name'], graph } : { name: r['name'], graph, new_version: nv };
+  }),
+  'workflow.list': none,
+  'workflow.get': only(['id'], (r) => (isId(r['id']) ? { id: r['id'] } : null)),
+  'workflow.versions': only(['name'], (r) => (flowName(r['name']) ? { name: r['name'] } : null)),
+  'workflow.delete': only(['name'], (r) => (flowName(r['name']) ? { name: r['name'] } : null)),
+  'workflow.run': only(['graph', 'name', 'debug', 'limit'], (r) => {
+    const graph = cleanFlowGraph(r['graph']);
+    if (!graph) return null;
+    const out: Record<string, unknown> = { graph };
+    if (r['name'] !== undefined) {
+      if (!flowName(r['name'])) return null;
+      out['name'] = r['name'];
+    }
+    if (r['debug'] !== undefined) {
+      if (typeof r['debug'] !== 'boolean') return null;
+      out['debug'] = r['debug'];
+    }
+    if (r['limit'] !== undefined) {
+      if (!isInt(r['limit'], 1, 5000)) return null;
+      out['limit'] = r['limit'];
+    }
+    return out;
+  }),
+  'workflow.preview': only(['graph', 'image_id'], (r) => {
+    const graph = cleanFlowGraph(r['graph']);
+    return graph && isId(r['image_id']) ? { graph, image_id: r['image_id'] } : null;
+  }),
   'export.speed': only(['name', 'device'], (r) => {
     const device = r['device'];
     if (!isExportName(r['name'])) return null;

@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type {
+  FlowGraph,
   AppInfo,
   BenchmarkResult,
   DatasetVersion,
@@ -259,6 +260,9 @@ export interface FakeWork {
     origin: string;
   }[];
   queue?: { id: number; position: number; queued_at: string; architecture?: string; epochs?: number }[];
+  /** BT-04.07 saved workflows (sample data) and the AI-node limit the fake host answers with. */
+  workflows?: { id: number; name: string; version: number; graph: FlowGraph; updated_at: string }[];
+  flowAllowed?: number;
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -528,6 +532,116 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         });
         return { job_id: 'speed-job' };
       }
+      case 'workflow.validate': {
+        const graph = params['graph'] as FlowGraph;
+        const used = graph.nodes.filter((n) => n.kind === 'model').length;
+        const allowed = state.flowAllowed ?? -1;
+        const ok = allowed < 0 || used <= allowed;
+        const problems = graph.nodes.some((n) => n.kind === 'model' && !n.config.export)
+          ? [
+              {
+                code: 'model_missing',
+                node: graph.nodes.find((n) => n.kind === 'model' && !n.config.export)?.id,
+              },
+            ]
+          : [];
+        return {
+          problems,
+          ai_nodes: ok ? { used, allowed, ok } : { used, allowed, ok, code: 'BT-ENG-1003' },
+          valid: ok && problems.length === 0,
+        };
+      }
+      case 'workflow.save': {
+        const list = (state.workflows ??= []);
+        const name = String(params['name']);
+        const same = list.filter((w) => w.name === name);
+        const latest = same.at(-1);
+        const graph = params['graph'] as FlowGraph;
+        if (latest && params['new_version'] !== true) {
+          latest.graph = graph;
+          return { id: latest.id, name, version: latest.version, updated_at: latest.updated_at };
+        }
+        const rec = {
+          id: list.length + 1,
+          name,
+          version: (latest?.version ?? 0) + 1,
+          graph,
+          updated_at: '2026-12-15T00:00:00Z',
+        };
+        list.push(rec);
+        return { id: rec.id, name, version: rec.version, updated_at: rec.updated_at };
+      }
+      case 'workflow.list': {
+        const list = state.workflows ?? [];
+        const names = [...new Set(list.map((w) => w.name))];
+        return {
+          workflows: names.map((n) => {
+            const all = list.filter((w) => w.name === n);
+            const w = all[all.length - 1] as (typeof list)[number];
+            return {
+              id: w.id,
+              name: n,
+              version: w.version,
+              versions: all.length,
+              updated_at: w.updated_at,
+              nodes: w.graph.nodes.length,
+              ai_nodes: w.graph.nodes.filter((x) => x.kind === 'model').length,
+            };
+          }),
+        };
+      }
+      case 'workflow.get':
+        return (state.workflows ?? []).find((w) => w.id === params['id']);
+      case 'workflow.versions':
+        return {
+          versions: (state.workflows ?? [])
+            .filter((w) => w.name === params['name'])
+            .map((w) => ({ id: w.id, version: w.version, updated_at: w.updated_at })),
+        };
+      case 'workflow.delete': {
+        const before = (state.workflows ?? []).length;
+        state.workflows = (state.workflows ?? []).filter((w) => w.name !== params['name']);
+        return { removed: before - state.workflows.length };
+      }
+      case 'workflow.run':
+        state.jobs.set('wf-job', {
+          id: 'wf-job',
+          kind: 'workflow',
+          status: 'completed',
+          progress: 1,
+          detail: {},
+          result: {
+            images: 2,
+            folder: 'workflows/runs/20261215-000000',
+            files: ['output-1.csv'],
+            outputs: { 'output-1': 2 },
+            counts: { ตัวอย่าง: 2 },
+            trace: [{ node: 'model-1', kind: 'model', in: 2, out: 2, ms: 12, errors: 0 }],
+          },
+          error: null,
+        });
+        return { job_id: 'wf-job', images: 2 };
+      case 'workflow.preview':
+        state.jobs.set('wfp-job', {
+          id: 'wfp-job',
+          kind: 'workflow_preview',
+          status: 'completed',
+          progress: 1,
+          detail: {},
+          result: {
+            image: 'sample.png',
+            image_id: params['image_id'],
+            outputs: {
+              'output-1': [
+                { image: 'sample.png', results: [{ node: 'model-1', class: 'ตัวอย่าง', score: 0.9 }] },
+              ],
+            },
+            trace: [{ node: 'model-1', kind: 'model', in: 1, out: 1, ms: 5 }],
+            debug: false,
+          },
+          error: null,
+        });
+        return { job_id: 'wfp-job' };
       case 'history.state':
         return { undo: state.undoLabel ?? null, redo: null };
       case 'history.undo':
@@ -559,6 +673,9 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
     importAnnotations: vi.fn(async () => ok({ job_id: 'annotations-job' })),
     predictVideo: vi.fn(() => Promise.resolve({ ok: true as const, value: { job_id: 'video-job' } })),
     predictFrame: vi.fn(() => Promise.resolve({ ok: true as const, value: { job_id: 'frame-job' } })),
+    runWorkflowOnFolder: vi.fn(() =>
+      Promise.resolve({ ok: true as const, value: { job_id: 'wf-job', images: 2 } }),
+    ),
     reportPdf: vi.fn(() => Promise.resolve({ ok: true as const, value: { file: 'evaluation-run-1.pdf' } })),
     exportDataset: vi.fn(async () => ok({ job_id: 'dataset-export-job', folder: 'D:\\Out\\Sample-dataset' })),
   };

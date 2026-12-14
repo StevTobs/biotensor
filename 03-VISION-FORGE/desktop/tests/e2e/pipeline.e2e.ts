@@ -169,4 +169,23 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   const exported = readdirSync(path.join(projects, project!, 'exports'));
   expect(exported).toHaveLength(1);
   expect(existsSync(path.join(projects, project!, 'exports', exported[0]!, 'model.safetensors'))).toBe(true);
+
+  // BT-04.07 Workflow: Input → the exported model → CSV, checked by the host (licence AI-node limit), run on
+  // the Project's pictures, and the result file is written inside the Project
+  await go(page, 'workflow');
+  await page.locator('[data-testid="workflow-node-model"] .workflow__node-body').click();
+  await page.getByTestId('workflow-model-select').selectOption(exported[0]!);
+  await expect(page.getByTestId('workflow-problems')).toHaveCount(0, { timeout: 30_000 });
+  await expect(page.getByTestId('workflow-ai-nodes')).toContainText('AI Node 1');
+  await page.getByTestId('workflow-name').fill('ตัวอย่าง flow');
+  await page.getByTestId('workflow-save').click();
+  await expect(page.getByTestId('workflow-loaded')).toContainText('v1');
+  await page.getByTestId('workflow-run').click();
+  await expect(page.getByTestId('workflow-result')).toContainText('workflows/runs/', { timeout: 180_000 });
+  await page.screenshot({ path: path.join(SHOTS, 'core-workflow.png'), fullPage: true });
+  const runs = readdirSync(path.join(projects, project!, 'workflows', 'runs'));
+  expect(runs).toHaveLength(1);
+  const files = readdirSync(path.join(projects, project!, 'workflows', 'runs', runs[0]!));
+  expect(files.some((f) => f.endsWith('.csv'))).toBe(true);
+  expect(files).toContain('workflow.json');
 });

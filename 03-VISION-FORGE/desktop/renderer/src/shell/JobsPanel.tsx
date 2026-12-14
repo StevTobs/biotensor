@@ -16,6 +16,12 @@ export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
   get predict_video() {
     return t('ทดสอบโมเดลกับวิดีโอ', 'Model video test');
   },
+  get workflow() {
+    return t('รัน Workflow', 'Workflow run');
+  },
+  get workflow_preview() {
+    return t('ทดลอง Workflow', 'Workflow preview');
+  },
   get autolabel() {
     return t('Auto Label', 'Auto Label');
   },

@@ -14,6 +14,7 @@ import { HardwareView } from '../views/HardwareView';
 import { ExportView } from '../views/ExportView';
 import { HomeView } from '../views/HomeView';
 import { PlaceholderView } from '../views/PlaceholderView';
+import { WorkflowView } from '../views/WorkflowView';
 import { ProjectSettingsView } from '../views/ProjectSettingsView';
 import { TrainingView } from '../views/TrainingView';
 import { Sidebar } from './Sidebar';
@@ -22,7 +23,7 @@ import { AppSettingsView } from '../settings/AppSettingsView';
 import { SystemLogs } from '../settings/SystemLogs';
 
 /** Pages that work on the open Project; each is remounted when another Project opens. */
-const WORK_ROUTES = new Set(['dataset', 'annotation', 'training', 'evaluation', 'export']);
+const WORK_ROUTES = new Set(['dataset', 'annotation', 'training', 'evaluation', 'export', 'workflow']);
 
 export function AppShell() {
   const routeId = useHashRoute();
@@ -107,6 +108,8 @@ export function AppShell() {
           <EvaluationView key={project.path} project={project} license={license} />
         ) : route.id === 'export' && project ? (
           <ExportView key={project.path} project={project} license={license} />
+        ) : route.id === 'workflow' && project ? (
+          <WorkflowView key={project.path} project={project} license={license} />
         ) : route.id === 'settings' ? null : (
           <PlaceholderView route={route} />
         )}

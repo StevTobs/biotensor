@@ -23,6 +23,7 @@ import type {
   WorkMethod,
   WorkMethods,
   AnnotationFormat,
+  FlowGraph,
 } from '../../shared/ipc';
 
 const IPC = {
@@ -61,6 +62,7 @@ const IPC = {
   workPredictVideo: 'forge:work:predict-video',
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
+  workWorkflowRunFolder: 'forge:work:workflow-run-folder',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -160,6 +162,11 @@ const bridge: ForgeBridge = {
       }> | null>,
     reportPdf: (runId: number) =>
       ipcRenderer.invoke(IPC.workReportPdf, runId) as Promise<ForgeResult<{ file: string }> | null>,
+    runWorkflowOnFolder: (params: { graph: FlowGraph; name?: string; debug?: boolean }) =>
+      ipcRenderer.invoke(IPC.workWorkflowRunFolder, { ...params }) as Promise<ForgeResult<{
+        job_id: string;
+        images: number;
+      }> | null>,
   }),
 };
 

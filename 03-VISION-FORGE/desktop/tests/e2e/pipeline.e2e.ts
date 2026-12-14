@@ -119,6 +119,16 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   await expect(page.getByTestId('training-see-results')).toBeVisible({ timeout: 420_000 });
   await page.screenshot({ path: path.join(SHOTS, 'core-training.png'), fullPage: true });
 
+  // BT-04.01.13 / 14: the finished training is listed in the job manager and announced in the notifications.
+  await page.getByTestId('status-jobs').click();
+  await expect(
+    page.getByTestId('jobs-panel').getByTestId('jobs-item').filter({ hasText: 'Train โมเดล' }).first(),
+  ).toContainText('เสร็จแล้ว', { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+  await page.getByTestId('status-notices').click();
+  await expect(page.getByTestId('notices-panel')).toContainText('Train โมเดล เสร็จแล้ว', { timeout: 15_000 });
+  await page.keyboard.press('Escape');
+
   // Evaluation
   await page.getByTestId('training-see-results').click();
   await expect(page.getByTestId('evaluation-kpis')).toBeVisible({ timeout: 30_000 });

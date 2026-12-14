@@ -229,7 +229,7 @@ export class EngineClient {
     while ((nl = this.stderrBuf.indexOf('\n')) >= 0) {
       const line = this.stderrBuf.slice(0, nl).trim();
       this.stderrBuf = this.stderrBuf.slice(nl + 1);
-      if (line) console.error(JSON.stringify({ source: 'engine', line: line.slice(0, 2000) }));
+      if (line) this.log('info', 'engine', { line: line.slice(0, 2000) });
     }
     if (this.stderrBuf.length > MAX_LINE) this.stderrBuf = '';
   }

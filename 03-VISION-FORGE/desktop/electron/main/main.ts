@@ -50,6 +50,7 @@ import {
 } from './policy';
 import { loadWindowState, saveWindowState, trackWindowState } from './window-state';
 import { SettingsStore, sanitizeSettingsPatch } from './app-settings';
+import { LogFile, redact } from './log-file';
 import {
   IMAGE_FILE_FILTERS,
   WORK_TIMEOUT_MS,
@@ -78,8 +79,11 @@ const userDataOverride = app.isPackaged ? undefined : process.env['BT_FORGE_USER
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride));
 const projectsDirOverride = app.isPackaged ? undefined : process.env['BT_FORGE_PROJECTS_DIR'];
 
+// BT-04.01.16: every log line also goes to <userData>/logs (masked, 14 days).
+const logFile = new LogFile(path.join(app.getPath('userData'), 'logs'));
 function log(level: 'info' | 'warn' | 'error', event: string, extra: Record<string, unknown> = {}): void {
-  console.error(JSON.stringify({ ts: new Date().toISOString(), level, event, ...extra }));
+  console.error(JSON.stringify(redact({ ts: new Date().toISOString(), level, event, ...extra })));
+  logFile.write({ level, event, ...extra });
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -362,6 +366,40 @@ if (!app.requestSingleInstanceLock()) {
       }
       return settingsView();
     });
+    ipcMain.handle(IPC.logsRecent, async (event): Promise<string[]> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return [];
+      try {
+        return await logFile.recent(200);
+      } catch {
+        return [];
+      }
+    });
+    ipcMain.handle(IPC.logsOpenFolder, async (event): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return false;
+      await fs.mkdir(logFile.dir, { recursive: true }).catch(() => undefined);
+      return (await shell.openPath(logFile.dir)) === '';
+    });
+    ipcMain.handle(IPC.logsExport, async (event): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return false;
+      const stamp = new Date().toISOString().slice(0, 10);
+      const picked = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export Log สำหรับฝ่ายสนับสนุน',
+        defaultPath: path.join(app.getPath('documents'), `vision-forge-log-${stamp}.txt`),
+        filters: [{ name: 'Text', extensions: ['txt'] }],
+        properties: ['dontAddToRecent'],
+      });
+      if (picked.canceled || !picked.filePath) return false;
+      try {
+        await logFile.exportTo(
+          picked.filePath,
+          `BIOTENSOR Vision Forge ${app.getVersion()} · ${process.platform} ${process.arch} · ${new Date().toISOString()}`,
+        );
+        return true;
+      } catch {
+        log('warn', 'log_export_failed');
+        return false;
+      }
+    });
     ipcMain.handle(IPC.projectDefaultLocation, async (event): Promise<ForgeResult<string>> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url))
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
@@ -596,6 +634,8 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   void app.whenReady().then(async () => {
+    logFile.prune();
+    log('info', 'app_started', { version: app.getVersion(), packaged: app.isPackaged });
     if (app.isPackaged || !DEV_SERVER_URL) Menu.setApplicationMenu(null);
     hardenSession();
     serveAppProtocol();

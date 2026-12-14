@@ -29,6 +29,9 @@ const IPC = {
   settingsGet: 'forge:settings:get',
   settingsSet: 'forge:settings:set',
   settingsChooseProjectsFolder: 'forge:settings:choose-projects-folder',
+  logsRecent: 'forge:logs:recent',
+  logsOpenFolder: 'forge:logs:open-folder',
+  logsExport: 'forge:logs:export',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
@@ -69,6 +72,9 @@ const bridge: ForgeBridge = {
       ipcRenderer.invoke(IPC.settingsSet, patch) as Promise<SettingsView | null>,
     chooseProjectsFolder: () =>
       ipcRenderer.invoke(IPC.settingsChooseProjectsFolder) as Promise<SettingsView | null>,
+    recentLogs: () => ipcRenderer.invoke(IPC.logsRecent) as Promise<string[]>,
+    openLogsFolder: () => ipcRenderer.invoke(IPC.logsOpenFolder) as Promise<boolean>,
+    exportLogs: () => ipcRenderer.invoke(IPC.logsExport) as Promise<boolean>,
   }),
   shell: Object.freeze({
     openExternal: (url: string) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<boolean>,

@@ -30,3 +30,15 @@
   word-break: break-all;
   color: var(--bt-text-muted);
 }
+.app-settings__logs {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  padding: var(--bt-space-3);
+  border: 1px solid var(--bt-border);
+  border-radius: 6px;
+  font-family: var(--bt-font-mono, monospace);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

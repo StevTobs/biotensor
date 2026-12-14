@@ -10,6 +10,9 @@ export const IPC = {
   settingsGet: 'forge:settings:get',
   settingsSet: 'forge:settings:set',
   settingsChooseProjectsFolder: 'forge:settings:choose-projects-folder',
+  logsRecent: 'forge:logs:recent',
+  logsOpenFolder: 'forge:logs:open-folder',
+  logsExport: 'forge:logs:export',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
@@ -77,6 +80,11 @@ export interface ForgeBridge {
     setSettings(patch: AppSettingsPatch): Promise<SettingsView | null>;
     /** System folder dialog; null when cancelled. */
     chooseProjectsFolder(): Promise<SettingsView | null>;
+    /** BT-04.01.16: newest log lines (already masked). */
+    recentLogs(): Promise<string[]>;
+    openLogsFolder(): Promise<boolean>;
+    /** Save dialog, then one text file with all kept logs; false when cancelled or failed. */
+    exportLogs(): Promise<boolean>;
   };
   readonly shell: {
     /** Opens an allow-listed https URL in the system browser. Resolves false when refused. */

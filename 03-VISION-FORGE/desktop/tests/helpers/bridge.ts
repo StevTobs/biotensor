@@ -350,6 +350,9 @@ export function installBridge(
         };
         return settingsState.view;
       }),
+      recentLogs: vi.fn(async () => ['{"level":"info","event":"app_started"}']),
+      openLogsFolder: vi.fn(async () => true),
+      exportLogs: vi.fn(async () => true),
       chooseProjectsFolder: vi.fn(async () => {
         settingsState.view = {
           settings: { ...settingsState.view.settings, projectsFolder: 'D:\\Work\\Projects' },

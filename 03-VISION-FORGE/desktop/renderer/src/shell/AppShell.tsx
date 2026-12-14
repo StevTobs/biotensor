@@ -17,6 +17,7 @@ import { TrainingView } from '../views/TrainingView';
 import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
 import { AppSettingsView } from '../settings/AppSettingsView';
+import { SystemLogs } from '../settings/SystemLogs';
 
 /** Pages that work on the open Project; each is remounted when another Project opens. */
 const WORK_ROUTES = new Set(['dataset', 'annotation', 'training', 'evaluation', 'export']);
@@ -78,6 +79,7 @@ export function AppShell() {
         {license && <LicenseBanner />}
         {license && route.id === 'settings' && <LicensePanel />}
         {route.id === 'settings' && <AppSettingsView info={info} />}
+        {route.id === 'settings' && <SystemLogs />}
         {route.id === 'home' ? (
           <HomeView license={license} info={info} />
         ) : route.id === 'project' ? (

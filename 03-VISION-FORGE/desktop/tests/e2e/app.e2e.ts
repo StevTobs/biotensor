@@ -81,20 +81,22 @@ test('splash closes and the main window shows the shell', async () => {
 
 test('every area opens from the navigation', async () => {
   // Core pipeline pages are built: without an open Project they ask for one
-  for (const label of ['Dataset', 'Annotation', 'Training', 'Evaluation', 'Export']) {
+  for (const label of ['Dataset', 'Annotation', 'Training', 'Evaluation', 'Workflow', 'Export']) {
     await page.getByRole('link', { name: label, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
     await expect(page.getByTestId('work-no-project')).toBeVisible();
   }
-  for (const [label, step] of [
-    ['Workflow', 'BT-04.07'],
-    ['Hardware', 'BT-04.02'],
-    ['ตั้งค่า', 'BT-04.01.15'],
+  // Hardware (BT-04.02) and Settings (BT-04.01.15) are built and need no Project
+  for (const [label, id] of [
+    ['Hardware', 'hardware-view'],
+    ['ตั้งค่า', 'app-settings'],
   ] as const) {
     await page.getByRole('link', { name: label, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
-    await expect(page.getByText(`ยังไม่พร้อมใช้งาน · ${step}`)).toBeVisible();
+    await expect(page.getByTestId(id)).toBeVisible();
   }
+  // No page of the menu is a placeholder any more
+  await expect(page.getByText(/ยังไม่พร้อมใช้งาน · BT-/)).toHaveCount(0);
   // Project Settings (BT-04.01.07) is built: without an open Project it says so
   await page.getByRole('link', { name: 'ตั้งค่า Project', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('ตั้งค่า Project');
@@ -136,7 +138,19 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
       'update',
     ],
     // Core pipeline: dataset, labels, training, export (no paths: pickers run in main)
-    workKeys: ['call', 'importImages', 'predict', 'reveal'],
+    workKeys: [
+      'call',
+      'exportDataset',
+      'importAnnotations',
+      'importImages',
+      'importVideo',
+      'predict',
+      'predictFrame',
+      'predictVideo',
+      'reportPdf',
+      'reveal',
+      'runWorkflowOnFolder',
+    ],
     frozen: true,
   });
   // contextIsolation: bridge functions are proxies created by contextBridge, not the preload's own functions.
@@ -190,15 +204,24 @@ test('new windows, outside navigation and device permissions are refused', async
   });
   await page.waitForTimeout(500);
   expect(page.url()).toMatch(/^app:\/\/forge\//);
-  const camera = await page.evaluate(async () => {
-    try {
-      await navigator.mediaDevices.getUserMedia({ video: true });
-      return 'granted';
-    } catch (e) {
-      return (e as Error).name;
-    }
+  // BT-04.06.12 lets the app's own page use the camera (video only) for the live camera test; the
+  // microphone, or camera and microphone together, stay refused.
+  const devices = await page.evaluate(async () => {
+    const ask = async (c: MediaStreamConstraints) => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia(c);
+        s.getTracks().forEach((t) => {
+          t.stop();
+        });
+        return 'granted';
+      } catch (e) {
+        return (e as Error).name;
+      }
+    };
+    return { audio: await ask({ audio: true }), both: await ask({ audio: true, video: true }) };
   });
-  expect(camera).not.toBe('granted');
+  expect(devices.audio).not.toBe('granted');
+  expect(devices.both).not.toBe('granted');
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
   const refused = await page.evaluate(() => window.forge!.shell.openExternal('https://evil.example/'));
   expect(refused).toBe(false);

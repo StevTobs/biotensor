@@ -18,6 +18,7 @@ import {
   stateMessage,
 } from '../license/messages';
 import { CreateProjectDialog } from '../project/CreateProjectDialog';
+import { AiEngineSetup } from './AiEngineSetup';
 import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
 import { useOptionalProject, type ProjectContextValue } from '../project/ProjectContext';
 import { ROUTES, hrefFor, type RouteId } from '../routes';
@@ -203,19 +204,19 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           สถานะระบบ
         </h2>
         <dl className="home__facts">
-          <dt>AI Engine</dt>
+          <dt>Engine Host</dt>
           <dd data-testid="home-engine">
             {license?.engineError ? 'ไม่ตอบสนอง' : status ? 'เชื่อมต่อแล้ว' : 'ยังไม่เชื่อมต่อ'}
           </dd>
+          <dt>AI Engine (Train / Export)</dt>
+          <dd data-testid="home-ai">{status && !license?.engineError ? <AiEngineSetup /> : '-'}</dd>
           <dt>ความพร้อมของเครื่อง</dt>
           <dd>
             <a href={hrefFor('hardware')}>ตรวจ Hardware</a>{' '}
             <span className="bt-badge bt-badge--neutral">BT-04.02</span>
           </dd>
           <dt>งานที่กำลังทำ</dt>
-          <dd data-testid="home-jobs">
-            ไม่มี <span className="bt-badge bt-badge--neutral">Background Job Manager · BT-04.01.13</span>
-          </dd>
+          <dd data-testid="home-jobs">ดูที่ &quot;งานเบื้องหลัง&quot; ในแถบสถานะด้านล่าง</dd>
           <dt>รุ่นโปรแกรม</dt>
           <dd className="bt-num">{info ? `v${info.version}` : '-'}</dd>
         </dl>

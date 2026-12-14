@@ -21,6 +21,7 @@ import type {
   WorkBridge,
   WorkMethod,
   WorkMethods,
+  AiStatus,
 } from '../../shared/ipc';
 
 export const appInfo: AppInfo = {
@@ -180,6 +181,7 @@ export interface FakeWork {
   jobs: Map<string, JobInfo>;
   calls: { method: WorkMethod; params: unknown }[];
   undoLabel?: string;
+  ai?: AiStatus;
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -253,6 +255,10 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       }
       case 'job.cancel':
         return { cancelled: true };
+      case 'ai.status':
+        return state.ai ?? { can_install: false, installed: false, installing: false, gpu: false };
+      case 'ai.install':
+        return { job_id: 'ai-job', variant: state.ai?.gpu ? 'cuda' : 'cpu' };
       case 'job.list':
         return {
           jobs: [...state.jobs.values()].map((j) => {

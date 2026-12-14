@@ -12,6 +12,7 @@ const DONE_HINT: Partial<Record<JobSummary['kind'], string>> = {
   export: 'ไฟล์โมเดลอยู่ในหน้า Export',
   import: 'ดูรูปที่นำเข้าได้ที่หน้า Dataset',
   backup: 'ไฟล์สำรองอยู่ในโฟลเดอร์ที่เลือกไว้',
+  ai_install: 'พร้อม Train, Export และทดสอบโมเดลแล้ว',
 };
 
 /** Turns finished background jobs into notices: only jobs that end after this window opened. */

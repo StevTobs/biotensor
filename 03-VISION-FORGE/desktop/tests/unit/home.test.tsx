@@ -73,7 +73,7 @@ describe('HomeView', () => {
     expect(screen.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeEnabled();
     expect(await screen.findByRole('button', { name: 'เปิด Project' })).toBeEnabled();
     expect(screen.getByTestId('home-recent-empty')).toHaveTextContent('ยังไม่มี Project');
-    expect(screen.getByTestId('home-jobs')).toHaveTextContent('BT-04.01.13');
+    expect(screen.getByTestId('home-jobs')).toHaveTextContent('งานเบื้องหลัง');
   });
 
   it('pipeline links to every step in order', () => {

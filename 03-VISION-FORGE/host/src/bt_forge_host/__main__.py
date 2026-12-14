@@ -1,5 +1,7 @@
 """Entry point: `python -m bt_forge_host --config <file> --data-dir <dir> --app-version <v>`
-(optional: `--ai-python <exe> --ai-dir <dir>` for training).
+(optional: `--ai-python <exe> --ai-dir <dir>` for training in development; the installed app passes
+`--ai-home <dir> --uv <exe> --engine-wheels <dir> --weights-manifest <file>` so the AI engine can be installed
+on demand, BT-06.03.03).
 
 Started by the desktop app's main process. Speaks JSON-RPC on stdin/stdout; logs to stderr.
 """
@@ -18,6 +20,7 @@ from typing import Any
 from bt_license_client import LicenseClient, SecureStore
 
 from . import __version__
+from .ai_setup import AiSetupService, venv_python
 from .backup import BackupService
 from .config import ConfigError, HostConfig, load_config
 from .dataset import DatasetService
@@ -33,7 +36,9 @@ APP_VERSION_MAX = 40
 
 def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                    on_shutdown: list[Callable[[], None]] | None = None,
-                   ai_python: Path | None = None, ai_dir: Path | None = None) -> dict[str, Any]:
+                   ai_python: Path | None = None, ai_dir: Path | None = None,
+                   ai_home: Path | None = None, uv: Path | None = None, engine_wheels: Path | None = None,
+                   weights_manifest: Path | None = None) -> dict[str, Any]:
     factory = None
     if config.licensing_configured:
         store = SecureStore(data_dir / "license" / "license.dat")
@@ -46,7 +51,11 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     projects = ProjectService(app_version, service.current_status, recent=RecentProjects(data_dir))
     jobs = Jobs()
     dataset = DatasetService(projects, jobs)
+    if ai_home and not ai_python and (ai_home / ".venv" / "bt-ready").is_file():
+        ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
+    ai_setup = AiSetupService(jobs, ai_home, uv, engine_wheels, weights_manifest, data_dir / "weights",
+                              on_ready=training.use_engine)
     backups = BackupService(projects, jobs, app_version)
     # Loading PyTorch takes seconds: find the device and models in the background at start-up.
     threading.Thread(target=training.options, args=({},), name="ai-probe", daemon=True).start()
@@ -61,7 +70,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                 "licensing_configured": config.licensing_configured}
 
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
-            **dataset.handlers(), **training.handlers(), **backups.handlers()}
+            **dataset.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,6 +80,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--app-version", required=True)
     parser.add_argument("--ai-python", type=Path, help="Python of the AI engine (PyTorch); training is off without it")
     parser.add_argument("--ai-dir", type=Path, help="folder of the AI engine package (03-VISION-FORGE/engine)")
+    parser.add_argument("--ai-home", type=Path, help="where the installed app keeps its AI engine")
+    parser.add_argument("--uv", type=Path, help="bundled uv used to install the AI engine")
+    parser.add_argument("--engine-wheels", type=Path, help="folder with the bundled AI engine wheel")
+    parser.add_argument("--weights-manifest", type=Path, help="pinned pretrained weights (weights.json)")
     args = parser.parse_args(argv)
 
     if not args.app_version or len(args.app_version) > APP_VERSION_MAX:
@@ -93,7 +106,8 @@ def main(argv: list[str] | None = None) -> int:
     protocol_in = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace", newline="\n")
 
     on_shutdown: list[Callable[[], None]] = []
-    handlers = build_handlers(config, args.data_dir, args.app_version, on_shutdown, args.ai_python, args.ai_dir)
+    handlers = build_handlers(config, args.data_dir, args.app_version, on_shutdown, args.ai_python, args.ai_dir,
+                              args.ai_home, args.uv, args.engine_wheels, args.weights_manifest)
     log("started", version=__version__, environment=config.environment,
         licensing_configured=config.licensing_configured, pid=os.getpid())
     try:

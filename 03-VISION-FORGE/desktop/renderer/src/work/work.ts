@@ -139,6 +139,9 @@ const WORK_ERRORS: Record<string, string> = {
   'BT-ENG-2207': 'การ Train ครั้งนี้ถูกขัดจังหวะเพราะโปรแกรมหรือเครื่องปิดไม่ปกติ เริ่ม Train ใหม่ได้',
   'BT-ENG-2305': 'ไฟล์นี้ไม่ใช่ไฟล์ Project ของ Vision Forge ที่ใช้ได้ (เสียหาย, ถูกแก้ไข หรือมาจากโปรแกรมรุ่นใหม่กว่า)',
   'BT-ENG-2306': 'นำเข้า Project ไม่สำเร็จ ไม่มีไฟล์ค้าง ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
+  'BT-ENG-2401': 'โปรแกรมรุ่นนี้ (รุ่นนักพัฒนา) ติดตั้ง AI Engine เองไม่ได้',
+  'BT-ENG-2402': 'รอให้งานที่กำลังทำ (Train หรือการติดตั้ง) เสร็จก่อน',
+  'BT-ENG-2404': 'พื้นที่ดิสก์ไม่พอสำหรับ AI Engine (ต้องว่างประมาณ 7 GB เมื่อมี GPU NVIDIA หรือ 2 GB แบบ CPU)',
   'BT-ENG-3002': 'ข้อมูลไม่พอสำหรับ Train',
   'BT-ENG-3003': 'มีรูปภาพที่อ่านไม่ได้ใน Dataset',
   'BT-ENG-3004': 'ยังไม่ได้ติดตั้งน้ำหนักโมเดลตั้งต้น (Pretrained)',
@@ -162,6 +165,13 @@ export function workErrorMessage(error: ForgeError): string {
   if (error.code === 'BT-ENG-2205') {
     const inner = error.engine_code ? WORK_ERRORS[error.engine_code] : undefined;
     return inner ?? `AI Engine ทำงานไม่สำเร็จ (${error.engine_code ?? error.code})`;
+  }
+  if (error.code === 'BT-ENG-2403') {
+    if (error.reason === 'network')
+      return 'ดาวน์โหลด AI Engine ไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง (ไม่มีไฟล์ค้าง)';
+    if (error.reason === 'weights') return 'ไฟล์น้ำหนักโมเดลตั้งต้นที่ดาวน์โหลดมาไม่ตรงกับที่ตรวจสอบไว้ จึงไม่ถูกใช้';
+    if (error.reason === 'space') return 'เขียนไฟล์ AI Engine ไม่ได้ (ดิสก์อาจเต็ม)';
+    return 'ติดตั้ง AI Engine ไม่สำเร็จ ลองอีกครั้ง (ไม่มีไฟล์ค้าง)';
   }
   if (error.code === 'BT-ENG-2006' && error.feature?.startsWith('forge.export'))
     return 'สิทธิ์ใช้งานของคุณไม่รวมการ Export รูปแบบนี้';

@@ -93,6 +93,12 @@ class TrainingService:
         self._probe_lock = threading.Lock()
         self._procs: dict[str, subprocess.Popen[str]] = {}
 
+    def use_engine(self, ai_python: Path, ai_dir: Path) -> None:
+        """A freshly installed AI engine (BT-06.03.03): use it from now on and probe it again."""
+        with self._probe_lock:
+            self.ai_python, self.ai_dir, self._probe = ai_python, ai_dir, None
+        threading.Thread(target=self.options, args=({},), name="ai-probe", daemon=True).start()
+
     # ------------------------------------------------------------------ engine processes
 
     def _available(self) -> bool:

@@ -67,6 +67,14 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'job.list': only(['active'], (r) =>
     r['active'] === undefined ? {} : typeof r['active'] === 'boolean' ? { active: r['active'] } : null,
   ),
+  'ai.status': none,
+  'ai.install': only(['variant'], (r) =>
+    r['variant'] === undefined
+      ? {}
+      : r['variant'] === 'auto' || r['variant'] === 'cuda' || r['variant'] === 'cpu'
+        ? { variant: r['variant'] }
+        : null,
+  ),
   'job.cancel': only(['id'], (r) =>
     typeof r['id'] === 'string' && UUID.test(r['id']) ? { id: r['id'] } : null,
   ),

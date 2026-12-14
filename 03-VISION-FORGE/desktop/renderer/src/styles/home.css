@@ -157,3 +157,14 @@
   gap: var(--bt-space-2);
   flex-shrink: 0;
 }
+
+/* BT-06.03.03 AI engine install on Home */
+.home__ai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+.home__ai progress {
+  flex: 1 1 120px;
+}

@@ -303,7 +303,7 @@ export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JobInfo<R = unknown> {
   id: string;
-  kind: 'import' | 'train' | 'export' | 'predict' | 'backup' | 'project_import';
+  kind: 'import' | 'train' | 'export' | 'predict' | 'backup' | 'project_import' | 'ai_install';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -312,6 +312,15 @@ export interface JobInfo<R = unknown> {
   /** Seconds since the epoch (host clock). Absent from very old hosts. */
   started_at?: number;
   finished_at?: number | null;
+}
+
+/** BT-06.03.03: can this build install the AI engine, and is it installed. */
+export interface AiStatus {
+  can_install: boolean;
+  installed: boolean;
+  installing: boolean;
+  /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
+  gpu: boolean;
 }
 
 /** BT-04.01.13: what `job.list` returns per job (no result payload). */
@@ -432,6 +441,11 @@ export interface WorkMethods {
   'job.get': { params: { id: string }; result: JobInfo };
   'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
   'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
+  'ai.status': { params: Record<string, never>; result: AiStatus };
+  'ai.install': {
+    params: { variant?: 'auto' | 'cuda' | 'cpu' };
+    result: { job_id: string; variant: 'cuda' | 'cpu' };
+  };
   'train.options': { params: Record<string, never>; result: TrainOptions };
   'train.start': {
     params: Partial<TrainConfig>;

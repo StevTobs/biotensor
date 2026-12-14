@@ -170,6 +170,7 @@ export function TrainingView({
         ) : !options.available ? (
           <div className="bt-alert bt-alert--warning" data-testid="training-unavailable">
             AI Engine ยังไม่พร้อมบนเครื่องนี้ ({options.reason === 'not_installed' ? 'ยังไม่ได้ติดตั้ง' : 'ตรวจไม่ผ่าน'})
+            {options.reason === 'not_installed' && ' · ติดตั้งได้ที่หน้า Home ส่วน "สถานะระบบ"'}
           </div>
         ) : (
           <>

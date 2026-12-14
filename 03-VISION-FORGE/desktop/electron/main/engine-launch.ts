@@ -5,8 +5,10 @@
  * Development: the host's virtual environment (`uv sync` in 03-VISION-FORGE/host), or `uv run` as fallback.
  * Config: BT_FORGE_CONFIG, else config/forge.config.local.json (git-ignored, your local server), else
  * config/forge.config.production.json (committed; no pinned key until the server's key exists).
- * Installed build: a bundled engine and config under resources/ (BT-04.01.18 Installer); until that exists
- * the app reports the engine as not available instead of guessing.
+ * Installed build (BT-06.03.01): resources/python (bundled Python with the host installed), resources/uv and
+ * resources/ai (AI engine wheel + pinned weights list) so the AI engine can be installed on demand into
+ * %LOCALAPPDATA%\BIOTENSOR Vision Forge\ai-engine (BT-06.03.03). Development overrides are ignored there.
+ * If the bundle is incomplete the app reports the engine as not available instead of guessing.
  */
 import * as path from 'node:path';
 
@@ -43,13 +45,35 @@ export function resolveEngineLaunch(
   const configPath = resolveConfigPath(input);
   const hostArgs = ['--config', configPath, '--data-dir', dataDir, '--app-version', appVersion];
   if (input.isPackaged) {
-    const exe = path.join(
-      input.resourcesPath,
-      'engine',
-      input.platform === 'win32' ? 'bt-forge-host.exe' : 'bt-forge-host',
-    );
+    const res = input.resourcesPath;
+    const win = input.platform === 'win32';
+    const exe = path.join(res, 'python', win ? 'python.exe' : path.join('bin', 'python3'));
     if (!input.exists(exe)) return null;
-    return { command: exe, args: hostArgs, cwd: path.dirname(exe), configPath };
+    const local = input.env['LOCALAPPDATA'];
+    const aiHome = path.join(
+      local && path.isAbsolute(local) ? path.join(local, 'BIOTENSOR Vision Forge') : dataDir,
+      'ai-engine',
+    );
+    return {
+      command: exe,
+      // -I: isolated mode, so PYTHON* variables and the user's site-packages cannot change what runs.
+      args: [
+        '-I',
+        '-m',
+        'bt_forge_host',
+        ...hostArgs,
+        '--ai-home',
+        aiHome,
+        '--uv',
+        path.join(res, 'uv', win ? 'uv.exe' : 'uv'),
+        '--engine-wheels',
+        path.join(res, 'ai'),
+        '--weights-manifest',
+        path.join(res, 'ai', 'weights.json'),
+      ],
+      cwd: res,
+      configPath,
+    };
   }
   const hostDir = path.resolve(input.appPath, '..', 'host');
   const venvPython =

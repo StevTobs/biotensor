@@ -14,6 +14,7 @@ export const JOB_KIND_LABEL: Record<JobSummary['kind'], string> = {
   predict: 'ทดสอบโมเดล',
   backup: 'สำรองข้อมูล',
   project_import: 'นำเข้า Project',
+  ai_install: 'ติดตั้ง AI Engine',
 };
 
 export const JOB_STATUS_LABEL: Record<JobSummary['status'], string> = {

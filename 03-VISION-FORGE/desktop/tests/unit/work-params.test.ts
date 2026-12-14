@@ -46,6 +46,8 @@ describe('work IPC params', () => {
       learning_rate: 0.001,
     });
     expect(sanitizeWorkParams('dataset.stats', {})).toEqual({});
+    expect(sanitizeWorkParams('history.undo', {})).toEqual({});
+    expect(sanitizeWorkParams('history.redo', { steps: 5 })).toBeNull();
   });
 
   it('refuses unknown fields, wrong types and out-of-range values', () => {

@@ -49,8 +49,24 @@ export function AnnotationView({ project }: { project: OpenProjectInfo }) {
     reload();
   };
 
+  const step = async (which: 'history.undo' | 'history.redo') => {
+    if (readOnly) return;
+    const res = await call(which, {});
+    if (res.ok) {
+      setError(null);
+      reload();
+    } else if (res.error.reason !== 'empty') setError(res.error);
+  };
+
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (/^[1-9]$/.test(e.key)) {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+      e.preventDefault();
+      void step('history.redo');
+    } else if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      void step('history.undo');
+    } else if (/^[1-9]$/.test(e.key)) {
       const c = classes[Number(e.key) - 1];
       if (c) void setLabel(c.id);
     } else if (e.key === '0') void setLabel(null);

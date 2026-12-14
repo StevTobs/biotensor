@@ -108,6 +108,9 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'train.run': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
   'export.run': only(['model_id'], (r) => (isId(r['model_id']) ? { model_id: r['model_id'] } : null)),
   'export.list': none,
+  'history.state': none,
+  'history.undo': none,
+  'history.redo': none,
 };
 
 /** Waiting for PyTorch to load the first time can take a while; everything else answers quickly. */

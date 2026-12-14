@@ -43,6 +43,8 @@ export function useClasses() {
   return { classes: value?.classes ?? [], reload };
 }
 
+const historyState = () => call('history.state', {});
+
 export function DatasetView({ project }: { project: OpenProjectInfo }) {
   const readOnly = project.read_only;
   const canLabel = project.task === 'classification';
@@ -64,10 +66,12 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
   const { value: stats, reload: reloadStats } = useLoad(datasetStats);
   const items: ImageItem[] = list?.items ?? [];
   const total = list?.total ?? 0;
+  const { value: history, reload: reloadHistory } = useLoad(historyState);
   const load = useCallback(() => {
     reloadList();
     reloadStats();
-  }, [reloadList, reloadStats]);
+    reloadHistory();
+  }, [reloadList, reloadStats, reloadHistory]);
 
   const job = useJob<ImportCounts>(importJob, () => {
     load();
@@ -168,7 +172,33 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
     if (!e.shiftKey) setAnchor(index);
   };
 
+  const step = async (which: 'history.undo' | 'history.redo') => {
+    if (readOnly) return;
+    const res = await call(which, {});
+    if (!res.ok) {
+      if (res.error.code !== 'BT-ENG-2108' || res.error.reason !== 'empty') setError(res.error);
+      reloadHistory();
+      return;
+    }
+    setError(null);
+    setSelected(new Set());
+    reloadClasses();
+    reloadHistory();
+    load();
+  };
+
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+      e.preventDefault();
+      void step('history.redo');
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      void step('history.undo');
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
       setSelected(new Set(items.map((i) => i.id)));
@@ -223,6 +253,26 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           data-testid="dataset-import-folder"
         >
           นำเข้าทั้งโฟลเดอร์
+        </button>
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          disabled={readOnly || !history?.undo}
+          title={history?.undo ? `ย้อนกลับ: ${history.undo} (Ctrl+Z)` : 'ไม่มีอะไรให้ย้อนกลับ'}
+          onClick={() => void step('history.undo')}
+          data-testid="dataset-undo"
+        >
+          ↶ ย้อนกลับ
+        </button>
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          disabled={readOnly || !history?.redo}
+          title={history?.redo ? `ทำซ้ำ: ${history.redo} (Ctrl+Y)` : 'ไม่มีอะไรให้ทำซ้ำ'}
+          onClick={() => void step('history.redo')}
+          data-testid="dataset-redo"
+        >
+          ↷ ทำซ้ำ
         </button>
         {stats && (
           <span className="work__summary" data-testid="dataset-summary">

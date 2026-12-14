@@ -438,6 +438,15 @@ export interface WorkMethods {
   'train.run': { params: { run_id: number }; result: RunDetail };
   'export.run': { params: { model_id: number }; result: { job_id: string; name: string } };
   'export.list': { params: Record<string, never>; result: { exports: ExportInfo[] } };
+  // BT-04.01.12 Undo / Redo (labels of the next step, null when there is none)
+  'history.state': { params: Record<string, never>; result: HistoryState };
+  'history.undo': { params: Record<string, never>; result: HistoryState & { done: string } };
+  'history.redo': { params: Record<string, never>; result: HistoryState & { done: string } };
+}
+
+export interface HistoryState {
+  undo: string | null;
+  redo: string | null;
 }
 
 export type WorkMethod = keyof WorkMethods;

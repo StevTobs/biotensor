@@ -179,6 +179,7 @@ export interface FakeWork {
   options: TrainOptions;
   jobs: Map<string, JobInfo>;
   calls: { method: WorkMethod; params: unknown }[];
+  undoLabel?: string;
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -266,6 +267,12 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return { job_id: 'export-job', name: 'sample-model1' };
       case 'export.list':
         return { exports: [] };
+      case 'history.state':
+        return { undo: state.undoLabel ?? null, redo: null };
+      case 'history.undo':
+        return { done: state.undoLabel ?? '', undo: null, redo: state.undoLabel ?? null };
+      case 'history.redo':
+        return { done: '', undo: null, redo: null };
     }
     return undefined;
   };

@@ -122,6 +122,34 @@ describe('Dataset page', () => {
     await waitFor(() => expect(screen.queryByTestId('dataset-selection')).toBeNull());
   });
 
+  it('undo and redo follow Ctrl+Z / Ctrl+Y and the buttons (BT-04.01.12)', async () => {
+    const work = setup(
+      workBridge(
+        fakeWork({
+          undoLabel: 'ติดป้าย 1 รูป',
+          images: [{ id: 1, width: 64, height: 48, class_id: null }],
+        }),
+      ),
+    );
+    render(<DatasetView project={openProject({ task: 'classification' })} />);
+    const undo = await screen.findByTestId('dataset-undo');
+    await waitFor(() => expect(undo).toBeEnabled());
+    expect(undo).toHaveAttribute('title', expect.stringContaining('ติดป้าย 1 รูป'));
+    await userEvent.click((await screen.findAllByTestId('dataset-tile'))[0]!);
+    await userEvent.keyboard('{Control>}z{/Control}');
+    await userEvent.keyboard('{Control>}y{/Control}');
+    await userEvent.click(undo);
+    const methods = work.state.calls.map((c) => c.method);
+    expect(methods.filter((m) => m === 'history.undo')).toHaveLength(2);
+    expect(methods.filter((m) => m === 'history.redo')).toHaveLength(1);
+  });
+
+  it('undo is disabled for a read-only project', async () => {
+    setup(workBridge(fakeWork({ undoLabel: 'x' })));
+    render(<DatasetView project={openProject({ task: 'classification', read_only: true })} />);
+    expect(await screen.findByTestId('dataset-undo')).toBeDisabled();
+  });
+
   it('opens the system picker through the bridge (no paths from the page)', async () => {
     const work = setup();
     render(<DatasetView project={openProject({ task: 'classification' })} />);

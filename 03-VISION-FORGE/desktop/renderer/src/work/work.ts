@@ -16,6 +16,8 @@ const SAVING_METHODS: ReadonlySet<WorkMethod> = new Set<WorkMethod>([
   'class.delete',
   'annotation.setLabel',
   'dataset.remove',
+  'history.undo',
+  'history.redo',
 ]);
 const savedListeners = new Set<(at: Date) => void>();
 export function markSaved(at = new Date()): void {

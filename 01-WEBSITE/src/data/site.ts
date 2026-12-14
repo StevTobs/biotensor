@@ -35,8 +35,8 @@ export const features = { contactFields: true };
 // '-review' = full text in use while it waits for legal review (BT-02.01.16-18).
 // The Privacy Policy text differs with contactFields, so each state has its own version.
 export const termsVersion = features.contactFields
-  ? '2026-12-13-review-6'
-  : '2026-12-13-review-5';
+  ? '2026-12-14-review-7'
+  : '2026-12-14-review-7-nophone';
 
 // Legal pages (BT-02.01.16-18). entity: registered name + address of the provider; null until the owner
 // gives it (never invent it). privacyEmail: confirmed by the owner 2026-12-13.

@@ -50,6 +50,13 @@ import { loadWindowState, saveWindowState, trackWindowState } from './window-sta
 
 const DEV_SERVER_URL = app.isPackaged ? undefined : process.env['VITE_DEV_SERVER_URL'];
 const RENDERER_ROOT = path.join(app.getAppPath(), 'dist', 'renderer');
+/** BIOTENSOR app icon (same mark as the website favicon), copied from 07-SHARED/brand-assets. */
+const APP_ICON = path.join(
+  app.getAppPath(),
+  'assets',
+  'icon',
+  process.platform === 'win32' ? 'biotensor-app-icon.ico' : 'biotensor-app-icon-256.png',
+);
 const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.js');
 const READY_TIMEOUT_MS = 15_000;
 const BACKGROUND = '#070E19'; // --bt-color-ink-950: no white flash before the UI paints
@@ -158,6 +165,7 @@ if (!app.requestSingleInstanceLock()) {
       skipTaskbar: false,
       backgroundColor: BACKGROUND,
       title: 'BIOTENSOR Vision Forge',
+      icon: APP_ICON,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false },
     });
     splash.once('ready-to-show', () => {
@@ -180,6 +188,7 @@ if (!app.requestSingleInstanceLock()) {
       show: false,
       backgroundColor: BACKGROUND,
       title: 'BIOTENSOR Vision Forge',
+      icon: APP_ICON,
       autoHideMenuBar: true,
       webPreferences: {
         preload: PRELOAD,

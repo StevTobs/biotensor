@@ -1,58 +1,237 @@
 ---
+// BT-02.01.16 Privacy Policy. Every item must match what the website and License Server really collect
+// (02-LICENSE-MANAGER/server models + policy.py). Retention periods approved by the owner 2026-12-14 (E-1, E-2, E-4 in 02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md).
 import LegalPage from '../../../components/LegalPage.astro';
 import T from '../../../components/T.astro';
+import { features, legal } from '../../../data/site';
+
+type L = { en: string; th: string };
+type Block = { h: L; p?: L[]; li?: L[] };
+
+const email = legal.privacyEmail;
+// Phone / LINE ID are listed only once the website collects them (features.contactFields).
+const contactEn = features.contactFields
+  ? 'your name, email address, phone number, LINE ID (if you give it), workplace / organization name'
+  : 'your name, email address, workplace / organization name';
+const contactTh = features.contactFields
+  ? 'ชื่อ อีเมล เบอร์โทร LINE ID (ถ้าระบุ) ชื่อสถานที่ทำงาน / องค์กร'
+  : 'ชื่อ อีเมล ชื่อสถานที่ทำงาน / องค์กร';
+const contactPurpose: L[] = features.contactFields
+  ? [
+      {
+        en: 'To contact you by phone or LINE about your account, trial, license or support request: performance of a contract and our legitimate interests (sections 24(3) and 24(5)). We do not use your phone number or LINE ID for marketing unless you opted in to news.',
+        th: 'เพื่อติดต่อคุณทางโทรศัพท์หรือ LINE เรื่องบัญชี สิทธิ์ทดลอง License หรือคำขอความช่วยเหลือ: เป็นการปฏิบัติตามสัญญาและประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(3) และ 24(5)) เราไม่ใช้เบอร์โทรหรือ LINE ID เพื่อการตลาด เว้นแต่คุณเลือกรับข่าวสาร',
+      },
+    ]
+  : [];
+const blocks: Block[] = [
+  {
+    h: { en: '1. Who we are', th: '1. เราคือใคร' },
+    p: [
+      {
+        en: 'This policy explains how BIOTENSOR (the provider named at the top of this page, "we") handles personal data when you use www.biotensor.tech, a BIOTENSOR account and the license service used by BIOTENSOR software. We are the data controller under Thailand’s Personal Data Protection Act B.E. 2562 (PDPA).',
+        th: 'นโยบายนี้อธิบายว่า BIOTENSOR (ผู้ให้บริการที่ระบุด้านบนของหน้านี้ หรือ "เรา") จัดการข้อมูลส่วนบุคคลอย่างไร เมื่อคุณใช้ www.biotensor.tech บัญชี BIOTENSOR และบริการตรวจสอบสิทธิ์ที่ซอฟต์แวร์ BIOTENSOR ใช้ เราเป็นผู้ควบคุมข้อมูลส่วนบุคคลตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA)',
+      },
+    ],
+  },
+  {
+    h: { en: '2. Data we collect', th: '2. ข้อมูลที่เราเก็บ' },
+    li: [
+      {
+        en: `Account: ${contactEn}, the version of these documents you accepted, whether you want news by email, and when you signed up and verified your email. Your password is stored only as a one-way hash; we cannot read it.`,
+        th: `บัญชี: ${contactTh} ฉบับของเอกสารนี้ที่คุณยอมรับ การเลือกรับข่าวสารทางอีเมล และเวลาที่สมัครและยืนยันอีเมล รหัสผ่านเก็บเป็นค่า hash ทางเดียวเท่านั้น เราอ่านรหัสผ่านของคุณไม่ได้`,
+      },
+      {
+        en: 'Sign-in and security: a sign-in session, failed sign-in counts and temporary locks, and a security log of account events with the IP address used (for example sign-up, sign-in, password reset).',
+        th: 'การเข้าสู่ระบบและความปลอดภัย: session การเข้าสู่ระบบ จำนวนครั้งที่เข้าสู่ระบบไม่สำเร็จและการล็อกชั่วคราว และบันทึกความปลอดภัยของเหตุการณ์ในบัญชีพร้อม IP address ที่ใช้ (เช่น สมัคร เข้าสู่ระบบ รีเซ็ตรหัสผ่าน)',
+      },
+      {
+        en: 'Licenses: licenses and trials of your organization (product, edition, seats, status, start and end dates) and download requests.',
+        th: 'สิทธิ์การใช้งาน: License และสิทธิ์ทดลองขององค์กร (ผลิตภัณฑ์ รุ่น จำนวน Seat สถานะ วันเริ่มและวันหมดอายุ) และคำขอดาวน์โหลด',
+      },
+      {
+        en: 'Devices (only when you activate BIOTENSOR software): a device identifier derived from hardware information, a device public key, an optional device name, operating system, application version, activation and license-check times, and the device clock time sent with each check.',
+        th: 'อุปกรณ์ (เฉพาะเมื่อเปิดใช้งานซอฟต์แวร์ BIOTENSOR): รหัสระบุเครื่องที่สร้างจากข้อมูลฮาร์ดแวร์ public key ของเครื่อง ชื่อเครื่อง (ถ้าตั้ง) ระบบปฏิบัติการ เวอร์ชันโปรแกรม เวลาเปิดใช้งานและเวลาตรวจสอบสิทธิ์ และเวลาบนเครื่องที่ส่งมากับการตรวจสอบแต่ละครั้ง',
+      },
+      {
+        en: 'Website logs: our servers record IP address, time, page requested and browser information for security and operation. One-time links from our emails are not written to these logs.',
+        th: 'บันทึกของเว็บไซต์: เซิร์ฟเวอร์บันทึก IP address เวลา หน้าที่เรียก และข้อมูลเบราว์เซอร์ เพื่อความปลอดภัยและการดูแลระบบ ลิงก์ใช้ครั้งเดียวจากอีเมลของเราไม่ถูกบันทึกลงในบันทึกนี้',
+      },
+      {
+        en: 'Emails we send you: our server records the subject and time of account emails (verification and password reset). The email delivery provider (section 5) keeps delivery records, including the email address, under its own policy.',
+        th: 'อีเมลที่เราส่งถึงคุณ: เซิร์ฟเวอร์ของเราบันทึกหัวเรื่องและเวลาของอีเมลเกี่ยวกับบัญชี (ยืนยันอีเมลและรีเซ็ตรหัสผ่าน) ผู้ให้บริการส่งอีเมล (ข้อ 5) เก็บบันทึกการส่งซึ่งรวมที่อยู่อีเมลตามนโยบายของผู้ให้บริการ',
+      },
+    ],
+  },
+  {
+    h: { en: '3. Data we do not collect', th: '3. ข้อมูลที่เราไม่เก็บ' },
+    li: [
+      {
+        en: 'Your datasets, images, videos, projects and trained models. BIOTENSOR software processes them on your own computers and does not upload them automatically.',
+        th: 'Dataset ภาพ วิดีโอ Project และโมเดลที่คุณฝึก ซอฟต์แวร์ BIOTENSOR ประมวลผลในเครื่องของคุณเอง และไม่อัปโหลดข้อมูลเหล่านี้โดยอัตโนมัติ',
+      },
+      {
+        en: 'No analytics, advertising or social media trackers are used on this website.',
+        th: 'เว็บไซต์นี้ไม่ใช้ระบบวิเคราะห์สถิติ ตัวติดตามโฆษณา หรือตัวติดตามของโซเชียลมีเดีย',
+      },
+      {
+        en: 'No payment card data. Prices and purchases are handled with our sales team, not on this website.',
+        th: 'ไม่มีข้อมูลบัตรชำระเงิน ราคาและการสั่งซื้อดำเนินการกับฝ่ายขาย ไม่ใช่บนเว็บไซต์นี้',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '4. Why we use it and our legal basis',
+      th: '4. วัตถุประสงค์และฐานทางกฎหมาย',
+    },
+    li: [
+      {
+        en: 'To create and run your account, issue licenses and trials, activate and check software and provide downloads: performance of a contract (PDPA section 24(3)).',
+        th: 'เพื่อสร้างและให้บริการบัญชี ออก License และสิทธิ์ทดลอง เปิดใช้งานและตรวจสอบสิทธิ์ซอฟต์แวร์ และให้ดาวน์โหลด: เป็นการปฏิบัติตามสัญญา (PDPA มาตรา 24(3))',
+      },
+      ...contactPurpose,
+      {
+        en: 'To protect accounts and the service, prevent misuse of trials and licenses, limit repeated requests and investigate incidents: our legitimate interests (section 24(5)).',
+        th: 'เพื่อปกป้องบัญชีและบริการ ป้องกันการใช้สิทธิ์ทดลองหรือ License โดยมิชอบ จำกัดคำขอที่ถี่เกินไป และตรวจสอบเหตุผิดปกติ: เป็นประโยชน์โดยชอบด้วยกฎหมาย (มาตรา 24(5))',
+      },
+      {
+        en: 'To keep records required by accounting, tax or other laws: legal obligation (section 24(6)).',
+        th: 'เพื่อเก็บหลักฐานที่กฎหมายบัญชี ภาษี หรือกฎหมายอื่นกำหนด: เป็นการปฏิบัติตามกฎหมาย (มาตรา 24(6))',
+      },
+      {
+        en: 'To send news and product updates: only if you opted in (consent, section 19). You can withdraw at any time; this does not affect account emails we must send.',
+        th: 'เพื่อส่งข่าวสารและข้อมูลผลิตภัณฑ์: เฉพาะเมื่อคุณเลือกรับ (ความยินยอม มาตรา 19) ถอนความยินยอมได้ทุกเมื่อ โดยไม่กระทบอีเมลเกี่ยวกับบัญชีที่เราจำเป็นต้องส่ง',
+      },
+    ],
+  },
+  {
+    h: { en: '5. Who receives it', th: '5. ผู้ที่ได้รับข้อมูล' },
+    li: [
+      {
+        en: 'Server hosting in Thailand, where the website, the license service and its database run.',
+        th: 'ผู้ให้บริการเซิร์ฟเวอร์ในประเทศไทย ซึ่งเป็นที่ตั้งของเว็บไซต์ บริการตรวจสอบสิทธิ์ และฐานข้อมูล',
+      },
+      {
+        en: 'Resend (United States), which delivers our account emails. It receives your email address and the email content. This is a transfer outside Thailand under PDPA section 28/29; we rely on the provider’s contractual data protection terms, and the transfer is needed to perform our contract with you.',
+        th: 'Resend (สหรัฐอเมริกา) ผู้ให้บริการส่งอีเมลเกี่ยวกับบัญชี ได้รับที่อยู่อีเมลและเนื้อหาอีเมล ถือเป็นการส่งข้อมูลไปต่างประเทศตาม PDPA มาตรา 28/29 โดยอาศัยข้อกำหนดคุ้มครองข้อมูลตามสัญญาของผู้ให้บริการ และการส่งนั้นจำเป็นต่อการปฏิบัติตามสัญญากับคุณ',
+      },
+      {
+        en: 'Authorities when the law requires it. We do not sell or rent personal data.',
+        th: 'หน่วยงานของรัฐเมื่อกฎหมายกำหนด เราไม่ขายหรือให้เช่าข้อมูลส่วนบุคคล',
+      },
+    ],
+  },
+  {
+    h: { en: '6. How long we keep it', th: '6. ระยะเวลาการเก็บรักษา' },
+    li: [
+      {
+        en: 'Email links: verification links expire after 24 hours and password-reset links after 30 minutes. Website sign-in sessions end after 24 hours without use and at most 7 days. Sign-in in BIOTENSOR software on your computer lasts at most 30 days.',
+        th: 'ลิงก์ในอีเมล: ลิงก์ยืนยันอีเมลหมดอายุใน 24 ชั่วโมง ลิงก์รีเซ็ตรหัสผ่านหมดอายุใน 30 นาที session การเข้าสู่ระบบบนเว็บไซต์สิ้นสุดเมื่อไม่ได้ใช้ 24 ชั่วโมง และนานที่สุด 7 วัน การเข้าสู่ระบบในซอฟต์แวร์ BIOTENSOR บนเครื่องของคุณอยู่ได้นานที่สุด 30 วัน',
+      },
+      {
+        en: 'Account, license and device data: while your account or license is active. After you close the account we delete or anonymise it within 90 days, except records we must keep by law.',
+        th: 'ข้อมูลบัญชี License และอุปกรณ์: ตลอดเวลาที่บัญชีหรือ License ยังใช้งาน เมื่อปิดบัญชี เราจะลบหรือทำให้ไม่สามารถระบุตัวตนได้ภายใน 90 วัน ยกเว้นข้อมูลที่กฎหมายกำหนดให้เก็บ',
+      },
+      {
+        en: 'Accounting and contract records: for the period required by Thai accounting and tax law.',
+        th: 'หลักฐานทางบัญชีและสัญญา: ตามระยะเวลาที่กฎหมายบัญชีและภาษีของไทยกำหนด',
+      },
+      {
+        en: 'Security logs and website logs: up to 1 year, unless needed longer to handle a specific incident.',
+        th: 'บันทึกความปลอดภัยและบันทึกของเว็บไซต์: ไม่เกิน 1 ปี เว้นแต่จำเป็นต้องเก็บนานกว่านั้นเพื่อจัดการเหตุการณ์เฉพาะ',
+      },
+      {
+        en: 'Database backups: kept for at most 30 days. Data we have deleted disappears from the backups within that period.',
+        th: 'สำเนาสำรองของฐานข้อมูล: เก็บไม่เกิน 30 วัน ข้อมูลที่ลบแล้วจะหายจากสำเนาสำรองภายในระยะนั้น',
+      },
+    ],
+  },
+  {
+    h: { en: '7. Your rights', th: '7. สิทธิของคุณ' },
+    p: [
+      {
+        en: `Under the PDPA you may ask to access or get a copy of your data, have it transferred, correct it, delete or anonymise it, restrict or object to its use, and withdraw consent. Send your request to ${email}. We will reply within 30 days and may need to confirm your identity first. Some requests may be limited where the law allows (for example records we must keep). You may also complain to the Personal Data Protection Committee (PDPC).`,
+        th: `ตาม PDPA คุณมีสิทธิขอเข้าถึงหรือขอสำเนาข้อมูล ขอให้โอนข้อมูล ขอแก้ไข ขอลบหรือทำให้ไม่สามารถระบุตัวตนได้ ขอให้ระงับหรือคัดค้านการใช้ข้อมูล และถอนความยินยอม ส่งคำขอมาที่ ${email} เราจะตอบภายใน 30 วัน และอาจต้องยืนยันตัวตนก่อน คำขอบางอย่างอาจถูกจำกัดในกรณีที่กฎหมายอนุญาต (เช่น ข้อมูลที่ต้องเก็บตามกฎหมาย) คุณยังมีสิทธิร้องเรียนต่อคณะกรรมการคุ้มครองข้อมูลส่วนบุคคล (สคส.)`,
+      },
+    ],
+  },
+  {
+    h: {
+      en: '8. Cookies and browser storage',
+      th: '8. คุกกี้และการเก็บข้อมูลในเบราว์เซอร์',
+    },
+    li: [
+      {
+        en: 'bt_session: a strictly necessary cookie that keeps you signed in. Scripts cannot read it (HttpOnly), it is sent only over HTTPS and only to the account service.',
+        th: 'bt_session: คุกกี้ที่จำเป็นอย่างยิ่งเพื่อให้คุณอยู่ในระบบ สคริปต์อ่านค่าไม่ได้ (HttpOnly) ส่งผ่าน HTTPS เท่านั้นและส่งไปที่บริการบัญชีเท่านั้น',
+      },
+      {
+        en: 'A security token for your signed-in tab, kept in session storage and removed when you sign out or close the tab.',
+        th: 'token ความปลอดภัยของแท็บที่เข้าสู่ระบบ เก็บใน session storage และถูกลบเมื่อออกจากระบบหรือปิดแท็บ',
+      },
+      {
+        en: 'Your language choice, kept in local storage on your device and not sent to us.',
+        th: 'ภาษาที่คุณเลือก เก็บใน local storage บนเครื่องของคุณ และไม่ถูกส่งมาที่เรา',
+      },
+    ],
+    p: [
+      {
+        en: 'We use no other cookies, so no cookie consent is needed for these.',
+        th: 'เราไม่ใช้คุกกี้อื่น จึงไม่ต้องขอความยินยอมสำหรับรายการเหล่านี้',
+      },
+    ],
+  },
+  {
+    h: { en: '9. Security', th: '9. ความปลอดภัย' },
+    p: [
+      {
+        en: 'All traffic uses HTTPS. Passwords are hashed, one-time links are stored only as hashes, sign-in attempts are rate-limited, the database is not reachable from the internet, and staff access is limited and logged. No system is perfectly secure; if a breach is likely to put your rights at risk we will notify the PDPC and you as the PDPA requires.',
+        th: 'การรับส่งข้อมูลทั้งหมดใช้ HTTPS รหัสผ่านเก็บแบบ hash ลิงก์ใช้ครั้งเดียวเก็บเป็นค่า hash เท่านั้น การเข้าสู่ระบบมีการจำกัดจำนวนครั้ง ฐานข้อมูลไม่เปิดให้เข้าถึงจากอินเทอร์เน็ต และการเข้าถึงของเจ้าหน้าที่ถูกจำกัดและบันทึกไว้ ไม่มีระบบใดปลอดภัยสมบูรณ์ หากเกิดการละเมิดที่มีความเสี่ยงต่อสิทธิของคุณ เราจะแจ้ง สคส. และแจ้งคุณตามที่ PDPA กำหนด',
+      },
+    ],
+  },
+  {
+    h: { en: '10. Age', th: '10. อายุผู้ใช้' },
+    p: [
+      {
+        en: 'Our services are for businesses and professionals. Do not create an account if you are under 20 years old unless your organization or legal guardian has authorised it.',
+        th: 'บริการของเรามีไว้สำหรับธุรกิจและผู้ใช้ในวิชาชีพ ผู้ที่อายุต่ำกว่า 20 ปีไม่ควรสร้างบัญชี เว้นแต่ได้รับอนุญาตจากองค์กรหรือผู้แทนโดยชอบธรรม',
+      },
+    ],
+  },
+  {
+    h: { en: '11. Changes and contact', th: '11. การเปลี่ยนแปลงและการติดต่อ' },
+    p: [
+      {
+        en: `We will publish changes on this page with a new version and date, and email account holders before a material change applies to them. Questions and requests: ${email}.`,
+        th: `เราจะประกาศการเปลี่ยนแปลงในหน้านี้พร้อมฉบับและวันที่ใหม่ และแจ้งผู้มีบัญชีทางอีเมลก่อนการเปลี่ยนแปลงสาระสำคัญมีผลกับผู้นั้น คำถามและคำขอ: ${email}`,
+      },
+    ],
+  },
+];
 ---
 
 <LegalPage
   title="Privacy Policy"
   titleTh="นโยบายความเป็นส่วนตัว"
-  description="Draft privacy policy for the BIOTENSOR AI FORGE website."
-  updated="2026-12-13"
+  description="How BIOTENSOR handles personal data for the website, accounts and software licenses (PDPA)."
 >
-  <T as="h2" en="1. Scope" th="1. ขอบเขต" />
-  <T
-    as="p"
-    en="This policy covers this website. Privacy terms for Vision Forge, Vision Runtime and license activation will be published with those products."
-    th="นโยบายนี้ครอบคลุมเว็บไซต์นี้ นโยบายสำหรับ Vision Forge, Vision Runtime และการเปิดใช้งาน License จะเผยแพร่พร้อมผลิตภัณฑ์นั้น"
-  />
-  <T
-    as="h2"
-    en="2. What this website collects"
-    th="2. ข้อมูลที่เว็บไซต์นี้เก็บ"
-  />
-  <ul>
-    <T
-      as="li"
-      en="No forms, accounts, analytics or advertising trackers are used on this website at this time."
-      th="ขณะนี้เว็บไซต์ไม่มีแบบฟอร์ม บัญชีผู้ใช้ ระบบวิเคราะห์สถิติ หรือตัวติดตามโฆษณา"
-    />
-    <T
-      as="li"
-      en="Your language choice is saved in your own browser (localStorage) and is not sent to us."
-      th="ภาษาที่คุณเลือกบันทึกในเบราว์เซอร์ของคุณเอง (localStorage) และไม่ถูกส่งมาที่เรา"
-    />
-    <T
-      as="li"
-      en="Our web server keeps standard access logs (IP address, time, page requested, browser information) for security and operation."
-      th="เว็บเซิร์ฟเวอร์เก็บบันทึกการเข้าถึงตามมาตรฐาน (IP address เวลา หน้าที่เรียก และข้อมูลเบราว์เซอร์) เพื่อความปลอดภัยและการดูแลระบบ"
-    />
-  </ul>
-  <T as="h2" en="3. How long we keep it" th="3. ระยะเวลาการเก็บรักษา" />
-  <T
-    as="p"
-    en="The retention period for access logs will be specified in the final version."
-    th="ระยะเวลาเก็บบันทึกการเข้าถึงจะระบุในฉบับสมบูรณ์"
-  />
-  <T as="h2" en="4. Your rights" th="4. สิทธิของคุณ" />
-  <T
-    as="p"
-    en="You have rights under Thailand's Personal Data Protection Act B.E. 2562 (PDPA), including access, correction and deletion of your personal data."
-    th="คุณมีสิทธิตามพระราชบัญญัติคุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 (PDPA) รวมถึงสิทธิขอเข้าถึง แก้ไข และลบข้อมูลส่วนบุคคลของคุณ"
-  />
-  <T as="h2" en="5. Contact" th="5. ติดต่อ" />
-  <T
-    as="p"
-    en="Contact details for privacy requests will be published on the Contact page."
-    th="ช่องทางติดต่อเรื่องข้อมูลส่วนบุคคลจะประกาศในหน้าติดต่อเรา"
-  />
+  {
+    blocks.map((b) => (
+      <>
+        <T as="h2" en={b.h.en} th={b.h.th} />
+        {b.li && (
+          <ul>
+            {b.li.map((x) => (
+              <T as="li" en={x.en} th={x.th} />
+            ))}
+          </ul>
+        )}
+        {b.p?.map((x) => (
+          <T as="p" en={x.en} th={x.th} />
+        ))}
+      </>
+    ))
+  }
 </LegalPage>

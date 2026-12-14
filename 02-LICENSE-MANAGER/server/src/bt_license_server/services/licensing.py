@@ -45,6 +45,7 @@ def license_view(session: Session, lic: License, now: datetime) -> dict[str, Any
         "edition": lic.edition, "term": lic.term, "status": effective_status(lic, now), "seats": lic.seats,
         "seats_used": seats_used(session, lic.id), "starts_at": iso(lic.starts_at), "expires_at": iso(lic.expires_at),
         "custom_entitlements": lic.custom_entitlements or {}, "order_reference": lic.order_reference,
+        "trial_days": lic.trial_days if lic.term == "trial" else None,
     }
 
 
@@ -100,7 +101,7 @@ def start_trial(ctx: AppContext, session: Session, user: User, ip: str | None) -
                   status="active", catalog_version=ctx.catalog.version, custom_entitlements={})
     if not policy.TRIAL_STARTS_ON_FIRST_ACTIVATION:
         lic.starts_at = trunc(ctx.now())
-        lic.expires_at = lic.starts_at + timedelta(days=ctx.catalog.trial_days())
+        lic.expires_at = lic.starts_at + timedelta(days=lic.trial_days or ctx.catalog.trial_days())
     session.add(lic)
     try:
         session.flush()
@@ -253,7 +254,7 @@ def activate(ctx: AppContext, session: Session, *, user: User, license_id: uuid.
         raise ProblemError(errors.SEAT_LIMIT)
     if lic.term == "trial" and lic.starts_at is None:  # D-02: trial clock starts at first activation
         lic.starts_at = trunc(now)
-        lic.expires_at = lic.starts_at + timedelta(days=ctx.catalog.trial_days())
+        lic.expires_at = lic.starts_at + timedelta(days=lic.trial_days or ctx.catalog.trial_days())
     act = Activation(license_id=lic.id, seat_no=free, device_id=device.id, user_id=user.id, app_product=app_product,
                      app_version=app_version, os=os_name, last_refresh_at=now)
     session.add(act)
@@ -365,6 +366,48 @@ def admin_reset(ctx: AppContext, session: Session, *, actor: User, activation_id
         audit(session, "activation.reset", "activation", act.id, actor=actor.id, ip=ip, license_id=str(act.license_id))
 
 
+def _check_soft_max(length: timedelta, changes: dict[str, Any]) -> None:
+    """Owner 2026-12-14: trials should not exceed 30 days. Allowed, but only with a reason (kept in the audit log)."""
+    if length > timedelta(days=policy.TRIAL_SOFT_MAX_DAYS) and not (changes.get("reason") or "").strip():
+        raise ProblemError(errors.VALIDATION,
+                           f"reason is required for a trial longer than {policy.TRIAL_SOFT_MAX_DAYS} days")
+
+
+def _set_trial_length(lic: License, changes: dict[str, Any], roles: set[str]) -> None:
+    """bt_admin sets a trial's length (owner 2026-12-13: 7 days by default, longer at staff discretion).
+
+    trial_days = whole trial length counted from starts_at. Not started yet (expires_at NULL): stored and used at
+    the first activation. Started: expires_at = starts_at + trial_days. expires_at may be sent instead for a started
+    trial. Either way the end must be after starts_at and within TRIAL_MAX_DAYS of it.
+    """
+    if "bt_admin" not in roles:
+        raise ProblemError(errors.FORBIDDEN, "Only bt_admin can change a trial's length")
+    if "trial_days" in changes and "expires_at" in changes:
+        raise ProblemError(errors.VALIDATION, "Send trial_days or expires_at, not both")
+    if "trial_days" in changes:
+        days = changes["trial_days"]
+        if days is None:
+            raise ProblemError(errors.VALIDATION, "trial_days: a number of days is required")
+        _check_soft_max(timedelta(days=days), changes)
+        lic.trial_days = days
+        if lic.starts_at is not None:
+            lic.expires_at = lic.starts_at + timedelta(days=days)
+        return
+    new_exp = changes["expires_at"]
+    if lic.starts_at is None:
+        raise ProblemError(errors.CONFLICT, "This trial has not started yet: set trial_days instead")
+    if new_exp is None:
+        raise ProblemError(errors.VALIDATION, "A trial needs an expiry date")
+    new_exp = trunc(new_exp)
+    if new_exp <= lic.starts_at:
+        raise ProblemError(errors.VALIDATION, "expires_at must be after starts_at")
+    if new_exp - lic.starts_at > timedelta(days=policy.TRIAL_MAX_DAYS):
+        raise ProblemError(errors.VALIDATION, f"A trial cannot be longer than {policy.TRIAL_MAX_DAYS} days")
+    _check_soft_max(new_exp - lic.starts_at, changes)
+    lic.expires_at = new_exp
+    lic.trial_days = None if (new_exp - lic.starts_at) % timedelta(days=1) else (new_exp - lic.starts_at).days
+
+
 def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[str], license_id: uuid.UUID,
                  changes: dict[str, Any], ip: str | None) -> License:
     """PATCH /admin/licenses/{id}: renew (expires_at), suspend / revoke / reinstate (status), seats, custom entitlements."""
@@ -372,7 +415,7 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
     if lic is None:
         raise ProblemError(errors.NOT_FOUND, "licence not found")
     before = {"status": lic.status, "expires_at": iso(lic.expires_at), "seats": lic.seats,
-              "custom_entitlements": lic.custom_entitlements}
+              "custom_entitlements": lic.custom_entitlements, "trial_days": lic.trial_days}
     reason = changes.get("reason")
     actions: list[str] = []
     status = changes.get("status")
@@ -389,12 +432,15 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
             for act in session.execute(select(Activation).where(Activation.license_id == lic.id,
                                                                 Activation.status == "active")).scalars():
                 _end(ctx, act, "revoked", actor.id)
-    if "expires_at" in changes:
+    if lic.term == "trial" and ("trial_days" in changes or "expires_at" in changes):
+        _set_trial_length(lic, changes, roles)
+        actions.append("trial_length")
+    elif changes.get("trial_days") is not None:
+        raise ProblemError(errors.TERM_NOT_ALLOWED, "trial_days applies to trial licences only")
+    elif "expires_at" in changes:
         new_exp = changes["expires_at"]
         if lic.term == "lifetime" and new_exp is not None:
             raise ProblemError(errors.TERM_NOT_ALLOWED, "Lifetime licences have no expiry date")
-        if lic.term == "trial":
-            raise ProblemError(errors.TERM_NOT_ALLOWED, "Trial length is fixed by policy")
         if lic.term == "annual" and new_exp is None:
             raise ProblemError(errors.VALIDATION, "Annual licences need an expiry date")
         if new_exp is not None and lic.starts_at is not None and new_exp <= lic.starts_at:
@@ -420,5 +466,5 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
     session.flush()
     audit(session, "license.update", "license", lic.id, actor=actor.id, ip=ip, actions=actions, before=before,
           after={"status": lic.status, "expires_at": iso(lic.expires_at), "seats": lic.seats,
-                 "custom_entitlements": lic.custom_entitlements}, reason=reason)
+                 "custom_entitlements": lic.custom_entitlements, "trial_days": lic.trial_days}, reason=reason)
     return lic

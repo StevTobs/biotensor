@@ -75,6 +75,8 @@ class User(Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     password_hash: Mapped[str] = mapped_column(String(255))
     name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str | None] = mapped_column(String(16))     # E.164, e.g. +66812345678 (nullable: older accounts)
+    line_id: Mapped[str | None] = mapped_column(String(50))
     mfa_secret_enc: Mapped[bytes | None] = mapped_column(LargeBinary)
     mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)  # last accepted TOTP time step (replay guard)
     accepted_terms_version: Mapped[str] = mapped_column(String(40))
@@ -83,7 +85,9 @@ class User(Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
-    __table_args__ = (CheckConstraint("status IN ('active','locked','deleted')", name="ck_users_status"),)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)       # account closed (Terms 8), sign-in refused
+    anonymized_at: Mapped[datetime | None] = mapped_column(UTCDateTime)   # personal data removed (Privacy 6)
+    __table_args__ = (CheckConstraint("status IN ('active','locked','closed','deleted')", name="ck_users_status"),)
 
 
 class Membership(Base):
@@ -143,6 +147,7 @@ class License(Base):
     starts_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     custom_entitlements: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    trial_days: Mapped[int | None] = mapped_column(Integer)  # trial length set by bt_admin; NULL = catalog default
     catalog_version: Mapped[int] = mapped_column(Integer)
     order_reference: Mapped[str | None] = mapped_column(String(100))
     status_reason: Mapped[str | None] = mapped_column(String(500))

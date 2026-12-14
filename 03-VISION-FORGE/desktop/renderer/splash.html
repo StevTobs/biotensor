@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="th" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>BIOTENSOR Vision Forge</title>
+  </head>
+  <body class="bt-root splash-body">
+    <main class="bt-splash" aria-label="กำลังเปิด Vision Forge">
+      <div>
+        <img class="bt-splash__logo" id="splash-logo" alt="BIOTENSOR" />
+        <div class="bt-splash__product">Vision Forge</div>
+        <div class="bt-splash__meta"><span class="bt-num" id="splash-version"></span></div>
+      </div>
+      <div>
+        <div class="bt-splash__status" role="status"><span>กำลังเริ่มระบบ…</span></div>
+        <div class="bt-progress bt-progress--indeterminate"><div class="bt-progress__bar"></div></div>
+      </div>
+    </main>
+    <script type="module" src="./src/splash.ts"></script>
+  </body>
+</html>

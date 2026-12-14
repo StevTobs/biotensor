@@ -8,7 +8,7 @@ DC="docker compose -p bt-gw-localtest -f 08-INFRASTRUCTURE/docker-compose.yml -f
 pass=0; fail=0
 check() { if [ "$2" = "$3" ]; then echo "PASS $1"; pass=$((pass+1)); else echo "FAIL $1 (expected $3, got $2)"; fail=$((fail+1)); fi; }
 code() { $C -o /dev/null -w '%{http_code}' "$@"; }
-reg() { echo "{\"email\":\"$1\",\"password\":\"sample-pass-long-1\",\"name\":\"Sample\",\"accept_terms_version\":\"sample\"}"; }
+reg() { echo "{\"email\":\"$1\",\"password\":\"sample-pass-long-1\",\"name\":\"Sample\",\"organization\":\"Sample Org\",\"phone\":\"0812345678\",\"accept_terms_version\":\"sample\"}"; }
 psql() { $DC exec -T license-db psql -U bt_license -d bt_license -tAc "$1" | tr -d '\r'; }
 
 # 1. spoofed X-Forwarded-For is not trusted (gateway overwrites it)

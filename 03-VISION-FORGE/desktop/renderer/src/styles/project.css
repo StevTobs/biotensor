@@ -1,0 +1,71 @@
+/* Create Project dialog (BT-04.01.04) */
+.project-dialog {
+  width: min(560px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.project-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-4);
+}
+.project-dialog .bt-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-1);
+}
+.project-dialog__problem {
+  color: var(--bt-danger);
+}
+.project-dialog__tasks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.project-dialog__task {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--bt-space-3);
+  padding: var(--bt-space-3);
+  border: 1px solid var(--bt-border);
+  border-radius: var(--bt-radius-md);
+  cursor: pointer;
+}
+.project-dialog__task:has(input:checked) {
+  border-color: var(--bt-accent);
+  background: var(--bt-surface);
+}
+.project-dialog__task[data-included='false'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.project-dialog__task > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.project-dialog__task input {
+  margin-top: 4px;
+}
+.project-dialog__location {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+.project-dialog__location code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: var(--bt-space-2);
+  border: 1px solid var(--bt-border);
+  border-radius: var(--bt-radius-sm);
+}
+.home__start .bt-alert {
+  margin-top: var(--bt-space-3);
+}
+.home__start .bt-mono {
+  overflow-wrap: anywhere;
+}

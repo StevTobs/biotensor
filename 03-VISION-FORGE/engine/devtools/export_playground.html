@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Native Export Playground · DEV TOOL</title>
+<style>
+  :root { --bg:#070E19; --panel:#0F1A2B; --line:#22324A; --text:#E6ECF5; --muted:#8FA0B8; --accent:#4C83FF; --ok:#2FBF71; --bad:#FF5C5C; --warn:#F2B33D; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 "Segoe UI", Tahoma, sans-serif }
+  main { max-width:1000px; margin:auto; padding:24px }
+  .banner { background:var(--warn); color:#1a1300; padding:8px 14px; border-radius:6px; font-weight:600; margin-bottom:18px }
+  h1 { font-size:22px; margin:0 0 4px } p.sub { color:var(--muted); margin:0 0 20px }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:16px }
+  h2 { font-size:16px; margin:0 0 12px }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+  button, select { background:var(--accent); color:#fff; border:0; border-radius:6px; padding:8px 14px; font:inherit; cursor:pointer }
+  select { background:#16243A; border:1px solid var(--line) }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text) }
+  button:disabled { opacity:.5; cursor:wait }
+  table { width:100%; border-collapse:collapse; font-size:14px; margin-top:10px }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { color:var(--muted); font-weight:600 }
+  .pass { color:var(--ok); font-weight:600 } .fail { color:var(--bad); font-weight:600 }
+  .muted { color:var(--muted) } code { font-family:Consolas, monospace; font-size:13px }
+  .status { margin-top:10px; min-height:1.5em }
+</style>
+</head>
+<body>
+<main>
+  <div class="banner">DEV TOOL — หน้าทดสอบสำหรับนักพัฒนา ไม่ใช่ UI ของ Vision Forge · ใช้โมเดลสังเคราะห์เท่านั้น</div>
+  <h1>Native Model Export Playground</h1>
+  <p class="sub">BT-05.01.01 · ไฟล์ทั้งหมดอยู่ในโฟลเดอร์ชั่วคราวและถูกลบเมื่อปิดเซิร์ฟเวอร์</p>
+
+  <section>
+    <h2>1. Export</h2>
+    <div class="row">
+      <select id="task">
+        <option value="classification">Classification</option>
+        <option value="detection">Object Detection</option>
+        <option value="instance-segmentation">Instance Segmentation</option>
+      </select>
+      <button id="export">Train โมเดลทดสอบ + Export</button>
+    </div>
+    <div class="status" id="exportStatus"></div>
+    <div id="exportResult"></div>
+  </section>
+
+  <section>
+    <h2>2. โหลดกลับและทำ Inference</h2>
+    <div class="row">
+      <select id="artifact"></select>
+      <button id="infer">Inference (ภาพสุ่ม 1 ภาพ)</button>
+      <button id="damage" class="ghost">ทดลองทำไฟล์เสีย แล้วโหลด</button>
+    </div>
+    <div class="status" id="inferStatus"></div>
+    <div id="inferResult"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, text, cls) { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+function table(headers, rows) {
+  const t = el('table'), h = t.insertRow();
+  headers.forEach(x => h.appendChild(el('th', x)));
+  rows.forEach(r => { const tr = t.insertRow(); r.forEach(c => { const td = tr.insertCell(); if (c instanceof Node) td.appendChild(c); else td.textContent = c; }); });
+  return t;
+}
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return r.json();
+}
+function busy(on) { ['export', 'infer', 'damage'].forEach(id => $(id).disabled = on); }
+function showError(target, d) { target.replaceChildren(el('span', `${d.code || 'ERROR'}: ${d.message}`, 'fail')); }
+
+async function refreshArtifacts(select) {
+  const d = await (await fetch('/api/artifacts')).json();
+  const s = $('artifact'); s.replaceChildren();
+  Object.entries(d.artifacts).forEach(([name, task]) => { const o = el('option', `${name}  (${task})`); o.value = name; s.appendChild(o); });
+  if (select) s.value = select;
+  if (!s.options.length) s.appendChild(el('option', '— ยังไม่มี export —'));
+}
+
+$('export').onclick = async () => {
+  busy(true); $('exportStatus').textContent = 'กำลัง train และ export …'; $('exportResult').replaceChildren();
+  try {
+    const d = await post('/api/export', { task: $('task').value });
+    if (!d.ok) { showError($('exportStatus'), d); return; }
+    const rep = d.report, failed = rep.checks.filter(c => !c.passed).length;
+    $('exportStatus').replaceChildren(el('span', `Export สำเร็จ: ${d.name} · ผ่าน ${rep.checks.length - failed}/${rep.checks.length} รายการ`, failed ? 'fail' : 'pass'));
+    const out = $('exportResult');
+    out.appendChild(el('div', 'ไฟล์ที่ได้', 'muted'));
+    out.appendChild(table(['ไฟล์', 'ขนาด (bytes)'], Object.entries(d.files)));
+    out.appendChild(el('div', `Device: ${rep.environment.device} · ${rep.environment.framework} · tolerance rtol ${rep.reference_inference.tolerance.rtol}, atol ${rep.reference_inference.tolerance.atol}`, 'muted'));
+    out.appendChild(table(['การตรวจ', 'ผล', 'ค่าที่วัด'], rep.checks.map(c => {
+      const extra = Object.entries(c).filter(([k]) => k !== 'name' && k !== 'passed').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(' · ');
+      return [el('code', c.name), el('span', c.passed ? 'ผ่าน' : 'ไม่ผ่าน', c.passed ? 'pass' : 'fail'), extra];
+    })));
+    await refreshArtifacts(d.name);
+  } catch (e) { $('exportStatus').textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'; }
+  finally { busy(false); }
+};
+
+$('infer').onclick = async () => {
+  if (!$('artifact').value || $('artifact').value.startsWith('—')) return;
+  busy(true); $('inferStatus').textContent = 'กำลังโหลดและ inference …'; $('inferResult').replaceChildren();
+  try {
+    const d = await post('/api/infer', { name: $('artifact').value });
+    if (!d.ok) { showError($('inferStatus'), d); return; }
+    $('inferStatus').replaceChildren(el('span', `โหลดกลับสำเร็จ · ${d.predictions.length} ผลลัพธ์ (ภาพสุ่ม ไม่มีความหมายจริง)`, 'pass'));
+    if (d.task === 'classification') {
+      $('inferResult').appendChild(table(['Class', 'Probability'], d.predictions.map(p => [p.class, p.score])));
+    } else {
+      const seg = d.task === 'instance-segmentation';
+      const head = ['Class', 'Score', 'Box (cx, cy, w, h)'].concat(seg ? ['Mask pixels'] : []);
+      $('inferResult').appendChild(table(head, d.predictions.map(p => [p.class, p.score, p.box_cxcywh.join(', ')].concat(seg ? [`${p.mask_pixels} / ${p.mask_shape.join('×')}`] : []))));
+    }
+  } catch (e) { $('inferStatus').textContent = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้'; }
+  finally { busy(false); }
+};
+
+$('damage').onclick = async () => {
+  if (!$('artifact').value || $('artifact').value.startsWith('—')) return;
+  busy(true); $('inferResult').replaceChildren();
+  try {
+    const d = await post('/api/damage', { name: $('artifact').value });
+    if (!d.ok) { showError($('inferStatus'), d); return; }
+    $('inferStatus').replaceChildren(d.refused
+      ? el('span', `ระบบปฏิเสธไฟล์เสียถูกต้อง → ${d.code}: ${d.message}`, 'pass')
+      : el('span', d.message, 'fail'));
+  } finally { busy(false); }
+};
+refreshArtifacts();
+</script>
+</body>
+</html>

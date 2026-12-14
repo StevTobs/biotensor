@@ -36,7 +36,8 @@ URL = "/v1/accounts"
 
 
 def body(email: str = "new.user@example.com", **extra) -> dict:
-    data = {"email": email, "password": PASSWORD, "name": "Sample User", "accept_terms_version": "2026-12"}
+    data = {"email": email, "password": PASSWORD, "name": "Sample User", "organization": "Sample Org",
+            "accept_terms_version": "2026-12"}
     data.update(extra)
     return data
 
@@ -69,7 +70,7 @@ def test_01_valid_registration_creates_one_account(client, ctx):
     assert count(ctx, EmailOutbox, EmailOutbox.to_addr == "new.user@example.com") == 1  # verification mail queued
 
 
-@pytest.mark.parametrize("missing", ["email", "password", "name", "accept_terms_version"])
+@pytest.mark.parametrize("missing", ["email", "password", "name", "organization", "accept_terms_version"])
 def test_02_missing_required_field(client, ctx, missing):
     data = body()
     del data[missing]

@@ -1,48 +1,173 @@
 ---
+// BT-02.01.17 Terms of Service: website and BIOTENSOR account. Software use is covered by the EULA,
+// paid licenses also by a commercial agreement (00-MASTER/COMMERCIAL_LICENSE_AGREEMENT.md).
 import LegalPage from '../../../components/LegalPage.astro';
 import T from '../../../components/T.astro';
+import { legal } from '../../../data/site';
+
+type L = { en: string; th: string };
+type Block = { h: L; p?: L[]; li?: L[] };
+
+const email = legal.privacyEmail;
+const blocks: Block[] = [
+  {
+    h: { en: '1. About these terms', th: '1. เกี่ยวกับข้อกำหนดนี้' },
+    p: [
+      {
+        en: 'These terms apply to www.biotensor.tech and to BIOTENSOR accounts, provided by BIOTENSOR (the provider named at the top of this page, "we"). By creating an account or using the website you agree to them. BIOTENSOR software is covered by the EULA; paid licenses are also covered by the order form or commercial agreement you sign with us, which prevails over these terms where they differ.',
+        th: 'ข้อกำหนดนี้ใช้กับ www.biotensor.tech และบัญชี BIOTENSOR ซึ่งให้บริการโดย BIOTENSOR (ผู้ให้บริการที่ระบุด้านบนของหน้านี้ หรือ "เรา") การสร้างบัญชีหรือใช้เว็บไซต์ถือว่าคุณยอมรับข้อกำหนดนี้ ซอฟต์แวร์ BIOTENSOR อยู่ภายใต้ EULA ส่วน License แบบชำระเงินอยู่ภายใต้ใบสั่งซื้อหรือสัญญาเชิงพาณิชย์ที่ทำกับเราด้วย ซึ่งมีผลเหนือข้อกำหนดนี้ในส่วนที่ต่างกัน',
+      },
+    ],
+  },
+  {
+    h: { en: '2. Your account', th: '2. บัญชีของคุณ' },
+    li: [
+      {
+        en: 'Give true and current information and use an email address you control. One account is for one person.',
+        th: 'ให้ข้อมูลที่ถูกต้องและเป็นปัจจุบัน และใช้อีเมลที่คุณควบคุมได้ หนึ่งบัญชีใช้สำหรับหนึ่งคน',
+      },
+      {
+        en: 'Keep your password secret and tell us at once if you think someone else has used your account. You are responsible for activity under your account.',
+        th: 'เก็บรหัสผ่านเป็นความลับ และแจ้งเราทันทีหากคิดว่ามีผู้อื่นใช้บัญชีของคุณ คุณรับผิดชอบการใช้งานที่เกิดขึ้นภายใต้บัญชีของคุณ',
+      },
+      {
+        en: 'If you sign up for an organization, you confirm you are allowed to act for it. Sign-up creates an organization record that holds its licenses.',
+        th: 'หากสมัครในนามองค์กร คุณยืนยันว่ามีอำนาจกระทำการแทนองค์กรนั้น การสมัครจะสร้างข้อมูลองค์กรซึ่งเป็นผู้ถือ License',
+      },
+      {
+        en: 'You must be at least 20 years old, or have permission from your organization or legal guardian.',
+        th: 'คุณต้องมีอายุอย่างน้อย 20 ปี หรือได้รับอนุญาตจากองค์กรหรือผู้แทนโดยชอบธรรม',
+      },
+    ],
+  },
+  {
+    h: { en: '3. Trials and licenses', th: '3. สิทธิ์ทดลองและ License' },
+    li: [
+      {
+        en: 'Vision Forge Lite trial: one trial per organization and per computer. Its 7 days start when you first activate the software on a computer.',
+        th: 'สิทธิ์ทดลอง Vision Forge Lite: ได้ 1 ครั้งต่อองค์กรและต่อเครื่อง นับ 7 วันเมื่อเปิดใช้งานซอฟต์แวร์บนเครื่องครั้งแรก',
+      },
+      {
+        en: 'Professional and Enterprise licenses are sold by our sales team. Prices are not shown on this website; contact sales for a quotation.',
+        th: 'License รุ่น Professional และ Enterprise จำหน่ายผ่านฝ่ายขาย เว็บไซต์นี้ไม่แสดงราคา โปรดติดต่อฝ่ายขายเพื่อขอใบเสนอราคา',
+      },
+      {
+        en: 'Products marked "Coming Soon" are not yet available. Plans, features and dates on this website may change.',
+        th: 'ผลิตภัณฑ์ที่ระบุว่า "Coming Soon" ยังไม่เปิดให้ใช้งาน แผน ฟีเจอร์ และกำหนดการบนเว็บไซต์อาจเปลี่ยนแปลงได้',
+      },
+    ],
+  },
+  {
+    h: { en: '4. Acceptable use', th: '4. การใช้งานที่ยอมรับได้' },
+    p: [{ en: 'You must not:', th: 'คุณต้องไม่:' }],
+    li: [
+      {
+        en: 'attack, overload, scan for weaknesses in or try to gain unauthorised access to the website or the license service;',
+        th: 'โจมตี ทำให้ระบบรับภาระเกิน สแกนหาช่องโหว่ หรือพยายามเข้าถึงเว็บไซต์หรือบริการตรวจสอบสิทธิ์โดยไม่ได้รับอนุญาต',
+      },
+      {
+        en: 'create accounts automatically or in bulk, or use false identities, to get extra trials;',
+        th: 'สร้างบัญชีแบบอัตโนมัติหรือจำนวนมาก หรือใช้ตัวตนปลอม เพื่อให้ได้สิทธิ์ทดลองเพิ่ม',
+      },
+      {
+        en: 'bypass, change or interfere with license checks, including changing a computer’s clock;',
+        th: 'หลีกเลี่ยง แก้ไข หรือรบกวนการตรวจสอบสิทธิ์ รวมถึงการปรับเวลาของเครื่อง',
+      },
+      {
+        en: 'share download links or license files with people who are not entitled to them, or use the services against the law.',
+        th: 'แชร์ลิงก์ดาวน์โหลดหรือไฟล์สิทธิ์ให้ผู้ที่ไม่มีสิทธิ์ หรือใช้บริการในทางที่ขัดต่อกฎหมาย',
+      },
+    ],
+  },
+  {
+    h: { en: '5. Intellectual property', th: '5. ทรัพย์สินทางปัญญา' },
+    p: [
+      {
+        en: 'The website, its content, the software and the BIOTENSOR name and logo belong to us or our licensors. Your data, and the models you train with BIOTENSOR software, belong to you as described in the EULA.',
+        th: 'เว็บไซต์ เนื้อหา ซอฟต์แวร์ ชื่อและโลโก้ BIOTENSOR เป็นของเราหรือผู้อนุญาตให้สิทธิ์แก่เรา ข้อมูลของคุณและโมเดลที่คุณฝึกด้วยซอฟต์แวร์ BIOTENSOR เป็นของคุณตามที่ระบุใน EULA',
+      },
+    ],
+  },
+  {
+    h: { en: '6. Availability', th: '6. ความพร้อมให้บริการ' },
+    p: [
+      {
+        en: 'We work to keep the website and account service available but do not guarantee uninterrupted service. We may change, suspend or stop parts of the website, with notice where reasonable. Installed software keeps working offline as described in the EULA.',
+        th: 'เราพยายามให้เว็บไซต์และบริการบัญชีพร้อมใช้งาน แต่ไม่รับประกันว่าจะไม่หยุดชะงัก เราอาจเปลี่ยนแปลง ระงับ หรือยุติบางส่วนของเว็บไซต์ โดยแจ้งล่วงหน้าเมื่อทำได้ตามสมควร ซอฟต์แวร์ที่ติดตั้งแล้วยังทำงานแบบออฟไลน์ได้ตามที่ระบุใน EULA',
+      },
+    ],
+  },
+  {
+    h: { en: '7. Liability', th: '7. ความรับผิด' },
+    p: [
+      {
+        en: 'The website and free services are provided "as is". To the extent Thai law allows, we are not liable for indirect loss, lost profit or lost data arising from the website or a free account. Nothing in these terms limits liability for intentional acts, gross negligence, or anything else that cannot be limited by law. Liability for paid licenses is set in the commercial agreement.',
+        th: 'เว็บไซต์และบริการที่ไม่มีค่าใช้จ่ายให้บริการ "ตามสภาพ" เท่าที่กฎหมายไทยอนุญาต เราไม่รับผิดในความเสียหายทางอ้อม การสูญเสียกำไร หรือข้อมูลสูญหายที่เกิดจากเว็บไซต์หรือบัญชีที่ไม่มีค่าใช้จ่าย ข้อกำหนดนี้ไม่จำกัดความรับผิดจากการกระทำโดยจงใจ ประมาทเลินเล่ออย่างร้ายแรง หรือเรื่องอื่นที่กฎหมายไม่อนุญาตให้จำกัด ความรับผิดสำหรับ License แบบชำระเงินเป็นไปตามสัญญาเชิงพาณิชย์',
+      },
+    ],
+  },
+  {
+    h: {
+      en: '8. Suspension and closing your account',
+      th: '8. การระงับและการปิดบัญชี',
+    },
+    p: [
+      {
+        en: `You can ask us to close your account at any time by emailing ${email} from the account’s address. We may suspend or close an account that breaks these terms or puts the service or other users at risk; where possible we will tell you why first. Closing an account ends its trials; paid licenses follow their agreement.`,
+        th: `คุณขอปิดบัญชีได้ทุกเมื่อโดยส่งอีเมลจากที่อยู่อีเมลของบัญชีมาที่ ${email} เราอาจระงับหรือปิดบัญชีที่ฝ่าฝืนข้อกำหนดนี้ หรือก่อความเสี่ยงต่อบริการหรือผู้ใช้อื่น โดยจะแจ้งเหตุผลก่อนเมื่อทำได้ การปิดบัญชีทำให้สิทธิ์ทดลองสิ้นสุด ส่วน License แบบชำระเงินเป็นไปตามสัญญา`,
+      },
+    ],
+  },
+  {
+    h: { en: '9. Changes to these terms', th: '9. การเปลี่ยนแปลงข้อกำหนด' },
+    p: [
+      {
+        en: 'Each version has a version name shown at the top of this page; your account records the version you accepted. We will email account holders before a material change applies to them. If you do not agree with a change, you can close your account.',
+        th: 'แต่ละฉบับมีชื่อฉบับแสดงด้านบนของหน้านี้ และบัญชีของคุณบันทึกฉบับที่คุณยอมรับไว้ เราจะแจ้งผู้มีบัญชีทางอีเมลก่อนการเปลี่ยนแปลงสาระสำคัญมีผลกับผู้นั้น หากไม่ยอมรับการเปลี่ยนแปลง คุณปิดบัญชีได้',
+      },
+    ],
+  },
+  {
+    h: { en: '10. Law and language', th: '10. กฎหมายและภาษา' },
+    p: [
+      {
+        en: 'These terms are governed by the laws of Thailand and disputes go to the Thai courts. They are published in Thai and English; if the versions differ, the Thai version prevails.',
+        th: 'ข้อกำหนดนี้อยู่ภายใต้กฎหมายไทย และข้อพิพาทอยู่ในเขตอำนาจของศาลไทย ข้อกำหนดนี้เผยแพร่เป็นภาษาไทยและภาษาอังกฤษ หากความหมายต่างกัน ให้ถือฉบับภาษาไทยเป็นหลัก',
+      },
+    ],
+  },
+  {
+    h: { en: '11. Contact', th: '11. ติดต่อ' },
+    p: [
+      {
+        en: `Questions about these terms: ${email}.`,
+        th: `คำถามเกี่ยวกับข้อกำหนดนี้: ${email}`,
+      },
+    ],
+  },
+];
 ---
 
 <LegalPage
   title="Terms of Service"
-  titleTh="ข้อกำหนดการใช้งาน"
-  description="Draft terms of service for the BIOTENSOR AI FORGE website."
-  updated="2026-12-13"
+  titleTh="ข้อกำหนดการใช้บริการ"
+  description="Terms for using the BIOTENSOR website and BIOTENSOR accounts."
 >
-  <T as="h2" en="1. About this website" th="1. เกี่ยวกับเว็บไซต์นี้" />
-  <T
-    as="p"
-    en="This website provides information about BIOTENSOR AI FORGE products and services. Using the website means you accept these terms."
-    th="เว็บไซต์นี้ให้ข้อมูลเกี่ยวกับผลิตภัณฑ์และบริการของ BIOTENSOR AI FORGE การใช้งานเว็บไซต์ถือว่าคุณยอมรับข้อกำหนดนี้"
-  />
-  <T as="h2" en="2. Product information" th="2. ข้อมูลผลิตภัณฑ์" />
-  <T
-    as="p"
-    en="Products described here may still be in development. Features, editions and availability may change. Status labels show the current state of each product."
-    th="ผลิตภัณฑ์ที่กล่าวถึงอาจยังอยู่ระหว่างพัฒนา ฟีเจอร์ รุ่น และกำหนดเปิดตัวอาจเปลี่ยนแปลงได้ ป้ายสถานะแสดงสถานะปัจจุบันของแต่ละผลิตภัณฑ์"
-  />
-  <T as="h2" en="3. Illustrations" th="3. ภาพประกอบ" />
-  <T
-    as="p"
-    en="Images and sample data marked as illustrations are examples and are not customer results or measurements."
-    th="ภาพและข้อมูลที่ระบุว่าเป็นภาพประกอบหรือตัวอย่าง ไม่ใช่ผลงานหรือผลวัดของลูกค้า"
-  />
-  <T as="h2" en="4. Intellectual property" th="4. ทรัพย์สินทางปัญญา" />
-  <T
-    as="p"
-    en="The BIOTENSOR name, logo and website content belong to BIOTENSOR and may not be used without permission."
-    th="ชื่อ โลโก้ และเนื้อหาบนเว็บไซต์ BIOTENSOR เป็นของ BIOTENSOR ห้ามนำไปใช้โดยไม่ได้รับอนุญาต"
-  />
-  <T as="h2" en="5. Software licenses" th="5. สิทธิ์การใช้ซอฟต์แวร์" />
-  <T
-    as="p"
-    en="Use of BIOTENSOR software is governed by its End User License Agreement (EULA) and any Commercial License Agreement, not by these website terms."
-    th="การใช้ซอฟต์แวร์ของ BIOTENSOR อยู่ภายใต้ข้อตกลงสิทธิ์การใช้งาน (EULA) และ Commercial License Agreement ไม่ใช่ข้อกำหนดของเว็บไซต์นี้"
-  />
-  <T as="h2" en="6. Governing law" th="6. กฎหมายที่ใช้บังคับ" />
-  <T
-    as="p"
-    en="These terms are governed by the laws of Thailand."
-    th="ข้อกำหนดนี้อยู่ภายใต้กฎหมายไทย"
-  />
+  {
+    blocks.map((b) => (
+      <>
+        <T as="h2" en={b.h.en} th={b.h.th} />
+        {b.p?.slice(0, b.li ? 1 : undefined).map((x) => (
+          <T as="p" en={x.en} th={x.th} />
+        ))}
+        {b.li && (
+          <ul>
+            {b.li.map((x) => (
+              <T as="li" en={x.en} th={x.th} />
+            ))}
+          </ul>
+        )}
+      </>
+    ))
+  }
 </LegalPage>

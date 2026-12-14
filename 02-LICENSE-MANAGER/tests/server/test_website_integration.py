@@ -73,7 +73,7 @@ def test_verify_token_expired(api):
     assert r.status_code == 400 and r.json()["code"] == "BT-LIC-0402"
     # recovery: registering again sends a fresh link that works
     assert api.c.post("/v1/accounts", json={"email": email, "password": PASSWORD, "name": "Sample User",
-                                            "accept_terms_version": "2026-12"}).status_code == 202
+                                            "organization": "Sample Org", "accept_terms_version": "2026-12"}).status_code == 202
     assert api.c.post("/v1/accounts/verify-email", json={"token": api.outbox_token(email)}).status_code == 204
 
 
@@ -117,7 +117,7 @@ def test_web_sign_in_sets_httponly_cookie_and_hides_token(api, ctx):
     session_token = cookie.split(";")[0].split("=", 1)[1]
     assert session_token not in r.text  # page scripts never see the session token
     body = r.json()
-    assert set(body) == {"csrf_token", "user_id", "email", "name", "email_verified"}
+    assert set(body) == {"csrf_token", "user_id", "email", "name", "email_verified", "phone", "line_id"}
     assert body["email"] == email and body["email_verified"] is True
     assert "access_token" not in body and "refresh_token" not in body
 
@@ -249,7 +249,8 @@ def smtp_down(ctx):
 
 
 def test_register_when_smtp_is_down_saves_nothing_and_retry_works(api, ctx, smtp_down):
-    body = {"email": "smtp.down@example.com", "password": PASSWORD, "name": "Sample User", "accept_terms_version": "2026-12"}
+    body = {"email": "smtp.down@example.com", "password": PASSWORD, "name": "Sample User", "organization": "Sample Org",
+            "accept_terms_version": "2026-12"}
     r = api.c.post("/v1/accounts", json=body)
     assert r.status_code == 503 and r.json()["code"] == "BT-LIC-5504"
     assert r.headers["retry-after"] == "60"
@@ -279,7 +280,7 @@ def test_password_reset_when_smtp_is_down(api, ctx):
 def test_smtp_failure_is_logged_without_secrets(api, ctx, smtp_down, caplog):
     set_setting(ctx, smtp_password="smtp-secret-value")
     api.c.post("/v1/accounts", json={"email": "log.check@example.com", "password": PASSWORD, "name": "Sample User",
-                                     "accept_terms_version": "2026-12"})
+                                     "organization": "Sample Org", "accept_terms_version": "2026-12"})
     failed = [r for r in caplog.records if getattr(r, "event", "") == "email.failed"]
     assert failed and failed[0].error in ("ConnectionRefusedError", "TimeoutError", "OSError")
     assert "smtp-secret-value" not in caplog.text and PASSWORD not in caplog.text

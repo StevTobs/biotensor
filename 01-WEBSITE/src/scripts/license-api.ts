@@ -28,6 +28,9 @@ export type WebSession = {
   email: string;
   name: string;
   email_verified: boolean;
+  /** API 0.4.0+: E.164, null for accounts created before phone was collected. */
+  phone?: string | null;
+  line_id?: string | null;
 };
 
 export type License = {
@@ -219,9 +222,28 @@ const fieldNames: Record<string, Text> = {
   password: { en: 'Password', th: 'รหัสผ่าน' },
   new_password: { en: 'New password', th: 'รหัสผ่านใหม่' },
   name: { en: 'Name', th: 'ชื่อ' },
-  organization: { en: 'Organization', th: 'องค์กร' },
+  organization: { en: 'Workplace / organization', th: 'สถานที่ทำงาน / องค์กร' },
   token: { en: 'Link', th: 'ลิงก์' },
+  phone: { en: 'Phone number', th: 'เบอร์โทร' },
+  line_id: { en: 'LINE ID', th: 'LINE ID' },
 };
+
+/**
+ * Same phone rule as the License Server (API 0.4.0): 0-9, +, -, spaces, 9–20 characters; without spaces and
+ * dashes a Thai number 0 + 8–9 digits, or + and 8–15 digits not starting with 0. Returns the compact number
+ * to send, or null when it is not valid. The server checks again and stores E.164.
+ */
+export function compactPhone(raw: string): string | null {
+  const value = raw.trim();
+  if (!/^[0-9+\-\s]{9,20}$/.test(value)) return null;
+  const compact = value.replace(/[\s-]/g, '');
+  return /^0\d{8,9}$/.test(compact) || /^\+[1-9]\d{7,14}$/.test(compact)
+    ? compact
+    : null;
+}
+
+/** LINE ID rule of API 0.4.0: optional @, then 1–50 of A-Z a-z 0-9 . _ - */
+export const LINE_ID_RE = /^@?[A-Za-z0-9._-]{1,50}$/;
 
 /** Where a message is shown changes the wording for link and sign-in errors. */
 export type MessageContext =

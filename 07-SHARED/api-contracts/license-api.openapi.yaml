@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.3.1
+  version: 0.5.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,16 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.5.0: Vision Forge Lite trial is 7 days (was 90, owner 2026-12-13), still counted from the first
+    activation. PATCH /admin/licenses/{id} accepts trial_days (bt_admin) and expires_at for started trials; License
+    gains trial_days. Client SDK checks once a day after the licence end, so an extension or renewal reaches the app.
+    CHANGELOG 0.4.0: RegisterRequest gains phone (E.164 after normalisation; required once the server enables
+    it) and line_id (optional, may start with @); organization becomes required (the website already requires it).
+    GET /me adds organization (name). GET /me and GET /auth/session return phone, line_id (null for older accounts) and
+    /me also marketing_opt_in. New PATCH /me for the person's own name / phone / LINE ID / newsletter choice.
+    Additive: existing clients keep working.
+    CHANGELOG 0.3.2: /auth/session error responses (POST 401/403, GET 401, DELETE 403) now reference the
+    Problem schema (problem+json body was already returned; documentation only, no behaviour change).
     CHANGELOG 0.3.1 (BT-03.01.01): POST /accounts documents what the server already enforces —
     RegisterRequest rejects unknown fields (additionalProperties false), accept_terms_version length 1–40,
     email normalisation, a per-email limit on top of the per-IP limit, and 503 when the database is down.
@@ -141,8 +151,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WebSession' }
-        '401': { description: BT-LIC-1402 wrong email or password (same answer for unknown email) }
-        '403': { description: BT-LIC-1403 email not verified, BT-LIC-1408 account locked }
+        '401': { $ref: '#/components/responses/Problem', description: BT-LIC-1402 wrong email or password (same answer for unknown email) }
+        '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1403 email not verified, BT-LIC-1408 account locked }
         '429': { $ref: '#/components/responses/Problem' }
     get:
       tags: [account]
@@ -155,7 +165,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/WebSession' }
-        '401': { description: BT-LIC-1401 not signed in or session ended }
+        '401': { $ref: '#/components/responses/Problem', description: BT-LIC-1401 not signed in or session ended }
     delete:
       tags: [account]
       summary: Website sign-out. Always clears the cookie; a live session needs X-CSRF-Token.
@@ -163,7 +173,7 @@ paths:
         - webSession: []
       responses:
         '204': { description: Signed out }
-        '403': { description: BT-LIC-1405 CSRF token missing or wrong }
+        '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1405 CSRF token missing or wrong }
   /auth/token:
     post:
       tags: [account]
@@ -225,16 +235,33 @@ paths:
           description: OK
           content:
             application/json:
-              schema:
-                type: object
-                required: [user_id, email, email_verified, organizations]
-                properties:
-                  user_id: { type: string, format: uuid }
-                  email: { type: string }
-                  name: { type: string }
-                  email_verified: { type: boolean }
-                  organizations: { type: array, items: { type: string, format: uuid } }
+              schema: { $ref: '#/components/schemas/Me' }
         '401': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [account]
+      summary: The person edits their own name, phone, LINE ID or newsletter choice (PDPA correction)
+      description: |
+        Send only the fields to change. `line_id: null` removes it; `phone` cannot be removed (send a new number).
+        Same phone / LINE ID rules as POST /accounts. Cookie callers send X-CSRF-Token. Audit records field names only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateMeRequest' }
+      responses:
+        '200':
+          description: Updated. Body = GET /me plus `changed` (field names).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Me' }
+                  - type: object
+                    properties:
+                      changed: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/Problem', description: 'BT-LIC-0400 detail starts with phone / line_id / name, or unknown field' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1405 CSRF token missing or wrong (cookie) }
   /me/licenses:
     get:
       tags: [account]
@@ -264,7 +291,7 @@ paths:
   /trials:
     post:
       tags: [activation]
-      summary: Create the Vision Forge Lite trial (one per organization and per computer); the 90 days start at first activation
+      summary: Create the Vision Forge Lite trial (one per organization and per computer); the trial (default 7 days, catalog trial_days) starts at first activation
       responses:
         '201':
           description: Trial license created
@@ -569,7 +596,13 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
     patch:
       tags: [admin]
-      summary: Renew (expires_at), suspend / reinstate / revoke (status, bt_admin), seats, custom entitlements (bt_admin); audited
+      summary: Renew (expires_at), suspend / reinstate / revoke (status, bt_admin), seats, custom entitlements (bt_admin), trial length (bt_admin); audited
+      description: |
+        Trial licences (bt_admin only): `trial_days` sets the whole trial length counted from starts_at (1–365).
+        Not started yet: stored and applied at the first activation. Started: expires_at = starts_at + trial_days.
+        A started trial may get `expires_at` instead (after starts_at, at most 365 days after it). Not both at once.
+        Longer than 30 days (owner 2026-12-14: should not exceed 30) needs `reason`, else 400.
+        The audit log keeps before / after (expires_at, trial_days) and who did it.
       security:
         - adminSession: []
       parameters:
@@ -589,6 +622,7 @@ paths:
                 seats: { type: integer, minimum: 1 }
                 reason: { type: string, maxLength: 500, description: required for suspended / revoked }
                 custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
+                trial_days: { type: integer, minimum: 1, maximum: 365, description: trial licences only (bt_admin) }
       responses:
         '200':
           description: Updated
@@ -731,14 +765,52 @@ components:
       type: object
       additionalProperties: false
       description: Allow-list. Any other field (status, role, email_verified, license, entitlements, device_limit …) is rejected with 400.
-      required: [email, password, name, accept_terms_version]
+      required: [email, password, name, organization, accept_terms_version]
       properties:
         email: { type: string, format: email, maxLength: 254, description: Trimmed and lower-cased by the server before the uniqueness check }
         password: { type: string, minLength: 10, maxLength: 256, writeOnly: true, description: Characters, not bytes. Never truncated; never returned or logged. }
         name: { type: string, minLength: 1, maxLength: 120 }
-        organization: { type: string, maxLength: 200, description: Name of the user's own organisation; defaults to name }
+        organization: { type: string, minLength: 1, maxLength: 200, pattern: '\S', description: "Workplace / organisation name (required from 0.4.0; not only spaces)" }
         accept_terms_version: { type: string, minLength: 1, maxLength: 40, description: EULA / Privacy Policy version accepted }
         marketing_opt_in: { type: boolean, default: false }
+        phone:
+          type: string
+          minLength: 9
+          maxLength: 20
+          pattern: '^[0-9+\-\s]{9,20}$'
+          description: |
+            Required for new registrations once the server sets BT_LICENSE_REGISTER_REQUIRE_PHONE=true (after the
+            website form sends it); optional until then. Spaces and hyphens are ignored. Thai numbers may start with 0
+            (0 + 8–9 digits, e.g. 081-234-5678 → +66812345678); other countries must start with + (E.164, 8–15
+            digits). Stored and returned as E.164. Errors: 400 BT-LIC-0400 detail "phone: …".
+        line_id:
+          type: string
+          minLength: 1
+          maxLength: 51
+          pattern: '^@?[A-Za-z0-9._-]{1,50}$'
+          description: 'Optional LINE ID, may start with @ (official accounts). Stored lower-case. Errors: detail starts with line_id.'
+    UpdateMeRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        phone: { type: string, minLength: 9, maxLength: 20, pattern: '^[0-9+\-\s]{9,20}$', description: Same rules as RegisterRequest.phone }
+        line_id: { type: [string, 'null'], minLength: 1, maxLength: 51, pattern: '^@?[A-Za-z0-9._-]{1,50}$', description: null removes it }
+        marketing_opt_in: { type: boolean }
+    Me:
+      type: object
+      required: [user_id, email, email_verified, organizations]
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        email_verified: { type: boolean }
+        phone: { type: [string, 'null'], description: E.164; null for accounts created before 0.4.0 }
+        line_id: { type: [string, 'null'] }
+        marketing_opt_in: { type: boolean }
+        organization: { type: [string, 'null'], description: Name of the organisation the person registered with (the one they own) }
+        organizations: { type: array, items: { type: string, format: uuid } }
     TokenRequest:
       type: object
       required: [token]
@@ -753,6 +825,8 @@ components:
         email: { type: string, format: email }
         name: { type: string }
         email_verified: { type: boolean }
+        phone: { type: [string, 'null'], description: E.164; null for older accounts }
+        line_id: { type: [string, 'null'] }
     TokenPair:
       type: object
       required: [access_token, refresh_token, token_type, expires_in]
@@ -781,6 +855,7 @@ components:
         expires_at: { type: [string, 'null'], format: date-time }
         organization: { type: string }
         order_reference: { type: [string, 'null'] }
+        trial_days: { type: [integer, 'null'], description: 'Trial length set by staff; null = catalog default (7 days). Always null for non-trial licences.' }
         custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
         entitlements: { $ref: '#/components/schemas/Entitlements' }
     ActivationSummary:

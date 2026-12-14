@@ -38,6 +38,9 @@ export const IPC = {
   workImportVideo: 'forge:work:import-video',
   workImportAnnotations: 'forge:work:import-annotations',
   workExportDataset: 'forge:work:export-dataset',
+  workPredictVideo: 'forge:work:predict-video',
+  workPredictFrame: 'forge:work:predict-frame',
+  workReportPdf: 'forge:work:report-pdf',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -361,7 +364,9 @@ export interface JobInfo<R = unknown> {
     | 'benchmark'
     | 'quality'
     | 'dataset_export'
-    | 'autolabel';
+    | 'autolabel'
+    | 'speed'
+    | 'predict_video';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -680,7 +685,17 @@ export interface TrainingRun {
   started_at: string | null;
   ended_at: string | null;
   hardware: { device: string; gpu?: string | null } | null;
-  model: { id: number; name: string } | null;
+  /** BT-04.06.15 model versions: v1, v2 … in creation order, with a short weights hash. */
+  model: {
+    id: number;
+    name: string;
+    version?: number | null;
+    sha256?: string;
+    created_at?: string | null;
+  } | null;
+  dataset_version?: { id: number; name: string } | null;
+  /** All Test-set numbers of the run (BT-04.06.14 compare). */
+  test_metrics?: Record<string, number>;
   test_accuracy: number | null;
 }
 
@@ -698,6 +713,35 @@ export interface ExportInfo {
   architecture: string;
   classes: string[];
   created_at: string | null;
+  speed?: SpeedResult | null;
+}
+
+export interface SpeedResult {
+  device: 'cpu' | 'cuda';
+  device_name: string;
+  input: [number, number];
+  runs: number;
+  mean_ms: number;
+  p50_ms: number;
+  p95_ms: number;
+  fps: number | null;
+  measured_at?: string;
+}
+
+/** BT-04.06.11 model test on a video (evenly spaced frames). */
+export interface VideoTestResult {
+  video: string;
+  fps: number;
+  total_frames: number;
+  threshold: number;
+  counts: Record<string, number>;
+  frames: {
+    frame: number;
+    time_s: number;
+    label?: { class: string | null; score: number };
+    objects?: { class: string | null; score: number; box: [number, number, number, number] }[];
+    error?: string;
+  }[];
 }
 
 export interface Prediction {
@@ -818,6 +862,8 @@ export interface WorkMethods {
   'train.run': { params: { run_id: number }; result: RunDetail };
   'export.run': { params: { model_id: number }; result: { job_id: string; name: string } };
   'export.list': { params: Record<string, never>; result: { exports: ExportInfo[] } };
+  /** BT-04.06.13 inference speed (batch 1) on this computer; the result is kept with the export. */
+  'export.speed': { params: { name: string; device?: 'auto' | 'cpu' | 'cuda' }; result: { job_id: string } };
   // BT-04.01.12 Undo / Redo (labels of the next step, null when there is none)
   'history.state': { params: Record<string, never>; result: HistoryState };
   'history.undo': { params: Record<string, never>; result: HistoryState & { done: string } };
@@ -851,6 +897,15 @@ export interface WorkBridge {
   importAnnotations(format: AnnotationFormat): Promise<ForgeResult<{ job_id: string }> | null>;
   /** BT-04.03.20: folder dialog, then the dataset (or a frozen version) as <split>/<class>/<image> + labels.csv. */
   exportDataset(versionId: number | null): Promise<ForgeResult<{ job_id: string; folder: string }> | null>;
+  /** BT-04.06.11: video dialog, then the model on `frames` evenly spaced frames. null = cancelled. */
+  predictVideo(
+    exportName: string,
+    opts: { frames: number; threshold: number },
+  ): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.06.12: one camera frame (PNG / JPEG data URL, at most 8 MB) through the model. */
+  predictFrame(exportName: string, dataUrl: string): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.06.16: save dialog, then the run's evaluation report as PDF. null = cancelled. */
+  reportPdf(runId: number): Promise<ForgeResult<{ file: string }> | null>;
 }
 
 export type AnnotationFormat = 'imagefolder' | 'yolo' | 'coco' | 'voc';

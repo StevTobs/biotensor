@@ -614,3 +614,42 @@
   border: none;
   padding: 0;
 }
+
+/* BT-04.06.11-16 model tests, compare, versions */
+.export__speed,
+.export__video {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bt-space-2, 8px);
+  margin-top: var(--bt-space-2, 8px);
+}
+.export__video > div {
+  flex-basis: 100%;
+}
+.export__camera-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-3, 12px);
+  margin: var(--bt-space-2, 8px) 0;
+}
+.export__camera-view video,
+.export__camera-shot {
+  max-width: min(100%, 480px);
+  border-radius: 6px;
+  background: #000;
+}
+.compare__pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bt-space-3, 12px);
+  margin-bottom: var(--bt-space-2, 8px);
+}
+.compare__best {
+  font-weight: 700;
+}
+.autolabel__body {
+  display: grid;
+  gap: var(--bt-space-2, 8px);
+  max-width: 640px;
+}

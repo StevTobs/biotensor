@@ -507,6 +507,27 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return { job_id: 'export-job', name: 'sample-model1' };
       case 'export.list':
         return { exports: state.exports ?? [] };
+      case 'export.speed': {
+        state.jobs.set('speed-job', {
+          id: 'speed-job',
+          kind: 'speed',
+          status: 'completed',
+          progress: 1,
+          detail: {},
+          result: {
+            device: 'cpu',
+            device_name: 'CPU',
+            input: [224, 224],
+            runs: 40,
+            mean_ms: 12.5,
+            p50_ms: 12,
+            p95_ms: 15,
+            fps: 80,
+          },
+          error: null,
+        });
+        return { job_id: 'speed-job' };
+      }
       case 'history.state':
         return { undo: state.undoLabel ?? null, redo: null };
       case 'history.undo':
@@ -536,6 +557,9 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
     reveal: vi.fn(async () => true),
     importVideo: vi.fn(async () => ok({ job_id: 'video-job' })),
     importAnnotations: vi.fn(async () => ok({ job_id: 'annotations-job' })),
+    predictVideo: vi.fn(() => Promise.resolve({ ok: true as const, value: { job_id: 'video-job' } })),
+    predictFrame: vi.fn(() => Promise.resolve({ ok: true as const, value: { job_id: 'frame-job' } })),
+    reportPdf: vi.fn(() => Promise.resolve({ ok: true as const, value: { file: 'evaluation-run-1.pdf' } })),
     exportDataset: vi.fn(async () => ok({ job_id: 'dataset-export-job', folder: 'D:\\Out\\Sample-dataset' })),
   };
 }

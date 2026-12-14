@@ -51,6 +51,8 @@ import {
 import { loadWindowState, saveWindowState, trackWindowState } from './window-state';
 import { SettingsStore, sanitizeSettingsPatch } from './app-settings';
 import { LogFile, redact } from './log-file';
+import { decodeFrame, reportHtml, type ReportDetail, type ReportRun } from './report';
+import { randomUUID } from 'node:crypto';
 import {
   IMAGE_FILE_FILTERS,
   WORK_TIMEOUT_MS,
@@ -177,11 +179,27 @@ if (!app.requestSingleInstanceLock()) {
 
   function hardenSession(): void {
     const ses = session.defaultSession;
-    ses.setPermissionRequestHandler((_wc, permission, callback) => {
+    // BT-04.06.12: the camera (video only, never the microphone) for the app's own page; everything else is denied.
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const media = details as { mediaTypes?: string[] };
+      const cameraOnly =
+        permission === 'media' &&
+        Array.isArray(media.mediaTypes) &&
+        media.mediaTypes.length > 0 &&
+        media.mediaTypes.every((t) => t === 'video');
+      if (cameraOnly && isTrustedSender(wc, wc.getURL())) {
+        callback(true);
+        return;
+      }
       log('warn', 'permission_denied', { permission });
       callback(false);
     });
-    ses.setPermissionCheckHandler(() => false);
+    ses.setPermissionCheckHandler((wc, permission, _origin, details) => {
+      const media = details as { mediaType?: string };
+      return (
+        permission === 'media' && media.mediaType === 'video' && !!wc && isTrustedSender(wc, wc.getURL())
+      );
+    });
     ses.setDevicePermissionHandler(() => false);
   }
 
@@ -667,6 +685,110 @@ if (!app.requestSingleInstanceLock()) {
         );
       },
     );
+    ipcMain.handle(
+      IPC.workPredictVideo,
+      async (event, name: unknown, opts: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        const o = (opts ?? {}) as { frames?: unknown; threshold?: unknown };
+        const frames = o.frames;
+        const threshold = o.threshold;
+        if (!isExportName(name)) return null;
+        if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 1 || frames > 300)
+          return null;
+        if (
+          typeof threshold !== 'number' ||
+          !Number.isFinite(threshold) ||
+          threshold < 0.05 ||
+          threshold > 0.99
+        )
+          return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกวิดีโอสำหรับทดสอบโมเดล',
+          properties: ['openFile', 'dontAddToRecent'],
+          filters: [{ name: 'Video', extensions: ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'm4v', 'webm'] }],
+        });
+        const file = picked.filePaths[0];
+        if (picked.canceled || !file) return null;
+        return engine.call('export.predictVideo', { name, video: file, frames, threshold }, 30_000);
+      },
+    );
+    // Camera frames are written to the app's temp folder only for the engine to read, then removed.
+    const frameDir = path.join(app.getPath('temp'), 'biotensor-forge-camera');
+    const cleanFrames = async (maxAgeMs: number) => {
+      const now = Date.now();
+      for (const f of await fs.readdir(frameDir).catch(() => [] as string[])) {
+        const p = path.join(frameDir, f);
+        const st = await fs.stat(p).catch(() => null);
+        if (st && now - st.mtimeMs > maxAgeMs) await fs.rm(p, { force: true }).catch(() => undefined);
+      }
+    };
+    app.on('will-quit', () => {
+      void fs.rm(frameDir, { recursive: true, force: true }).catch(() => undefined);
+    });
+    ipcMain.handle(
+      IPC.workPredictFrame,
+      async (event, name: unknown, dataUrl: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine) return null;
+        if (!isExportName(name)) return null;
+        const frame = decodeFrame(dataUrl);
+        if (!frame) return { ok: false, error: { code: 'BT-ENG-0400', message: 'not a camera frame' } };
+        await fs.mkdir(frameDir, { recursive: true });
+        await cleanFrames(60_000);
+        const file = path.join(frameDir, `${randomUUID()}.${frame.ext}`);
+        await fs.writeFile(file, frame.bytes);
+        return engine.call('export.predict', { name, image: file }, 30_000);
+      },
+    );
+    ipcMain.handle(IPC.workReportPdf, async (event, runId: unknown): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      if (typeof runId !== 'number' || !Number.isInteger(runId) || runId < 1) return null;
+      const [runs, detail, current] = await Promise.all([
+        engine.call('train.runs', {}, 30_000),
+        engine.call('train.run', { run_id: runId }, 30_000),
+        engine.call('project.current', {}, 30_000),
+      ]);
+      if (!runs.ok) return runs;
+      if (!detail.ok) return detail;
+      const run = ((runs.value as { runs?: ReportRun[] }).runs ?? []).find((r) => r.id === runId);
+      if (!run) return { ok: false, error: { code: 'BT-ENG-2204', message: 'no such training run' } };
+      const projectName =
+        current.ok && current.value && typeof (current.value as { name?: unknown }).name === 'string'
+          ? (current.value as { name: string }).name
+          : 'Vision Forge project';
+      const stamp = new Date().toISOString().slice(0, 10);
+      const picked = await dialog.showSaveDialog(mainWindow, {
+        title: 'บันทึกรายงานผลการประเมินโมเดล (PDF)',
+        defaultPath: path.join(app.getPath('documents'), `evaluation-run-${String(runId)}-${stamp}.pdf`),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        properties: ['dontAddToRecent'],
+      });
+      if (picked.canceled || !picked.filePath) return null;
+      const html = reportHtml(run, detail.value as ReportDetail, projectName, new Date());
+      const win = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          javascript: false,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          partition: 'bt-report', // in-memory session of its own: the request filter below touches nothing else
+        },
+      });
+      try {
+        win.webContents.session.webRequest.onBeforeRequest((d, cb) => {
+          cb({ cancel: !d.url.startsWith('data:') });
+        });
+        await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+        const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
+        await fs.writeFile(picked.filePath, pdf);
+        return { ok: true, value: { file: path.basename(picked.filePath) } };
+      } catch {
+        log('warn', 'report_pdf_failed');
+        return { ok: false, error: { code: 'BT-ENG-2113', message: 'the report could not be saved' } };
+      } finally {
+        win.destroy();
+      }
+    });
     ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
         return false;

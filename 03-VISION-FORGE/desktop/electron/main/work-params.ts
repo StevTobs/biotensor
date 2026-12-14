@@ -290,6 +290,12 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'train.run': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
   'export.run': only(['model_id'], (r) => (isId(r['model_id']) ? { model_id: r['model_id'] } : null)),
   'export.list': none,
+  'export.speed': only(['name', 'device'], (r) => {
+    const device = r['device'];
+    if (!isExportName(r['name'])) return null;
+    if (device === undefined) return { name: r['name'] };
+    return device === 'auto' || device === 'cpu' || device === 'cuda' ? { name: r['name'], device } : null;
+  }),
   'history.state': none,
   'history.undo': none,
   'history.redo': none,

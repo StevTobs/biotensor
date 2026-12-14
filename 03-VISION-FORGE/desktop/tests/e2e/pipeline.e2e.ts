@@ -5,7 +5,7 @@
  * Skipped when the AI engine venv or the pretrained weights are not installed on this machine.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { APP_DIR, SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
@@ -135,6 +135,18 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   await expect(page.getByTestId('evaluation-confusion')).toBeVisible();
   await page.screenshot({ path: path.join(SHOTS, 'core-evaluation.png'), fullPage: true });
 
+  // BT-04.06.15 model versions; BT-04.06.16 PDF report (when the licence includes it)
+  await expect(page.getByTestId('model-versions')).toContainText('v1');
+  if (await page.getByTestId('evaluation-pdf').isVisible()) {
+    const pdf = path.join(work, 'report.pdf');
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+    }, pdf);
+    await page.getByTestId('evaluation-pdf').click();
+    await expect(page.getByTestId('evaluation-pdf-note')).toContainText('report.pdf', { timeout: 60_000 });
+    expect(readFileSync(pdf).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  }
+
   // Export, then test with a new picture
   await go(page, 'export');
   await page.getByTestId('export-run').first().click();
@@ -145,6 +157,9 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   await expect(page.getByTestId('export-predict').locator('li').first()).toContainText(/circle|square/, {
     timeout: 120_000,
   });
+  // BT-04.06.13 inference speed on this computer
+  await page.getByTestId('export-speed-run').first().click();
+  await expect(page.getByTestId('export-speed-result').first()).toContainText('ms', { timeout: 120_000 });
   await page.screenshot({ path: path.join(SHOTS, 'core-export.png'), fullPage: true });
 
   // The export is on disk inside the Project

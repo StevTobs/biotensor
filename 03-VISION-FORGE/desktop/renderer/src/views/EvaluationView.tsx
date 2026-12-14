@@ -22,6 +22,8 @@ import { t, useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, percent, useLoad, workErrorMessage } from '../work/work';
 import { EpochCharts } from './TrainingView';
+import { CompareRuns, ModelVersions, OverfitWarning, ReportButton } from './EvaluationExtras';
+import { can, type LicenseContextValue } from '../license/LicenseContext';
 
 const STATUS: Record<TrainingRun['status'], () => string> = {
   queued: () => t('รอคิว', 'Queued'),
@@ -224,7 +226,14 @@ export function useRuns() {
   return { runs: value?.runs ?? null, error };
 }
 
-export function EvaluationView({ project }: { project?: OpenProjectInfo }) {
+export function EvaluationView({
+  project,
+  license = null,
+}: {
+  project?: OpenProjectInfo;
+  license?: LicenseContextValue | null;
+}) {
+  const status = license?.status ?? null;
   const tr = useT();
   const { runs, error } = useRuns();
   const [picked, setPicked] = useState<number | null>(null);
@@ -417,6 +426,8 @@ export function EvaluationView({ project }: { project?: OpenProjectInfo }) {
         )
       )}
 
+      {detail && <OverfitWarning epochs={detail.epochs} />}
+
       {detail && detail.epochs.length > 0 && (
         <section className="bt-card">
           <h2 className="bt-h3">
@@ -426,11 +437,30 @@ export function EvaluationView({ project }: { project?: OpenProjectInfo }) {
         </section>
       )}
 
-      {run?.model && (
-        <a className="bt-btn bt-btn--primary" href={hrefFor('export')} data-testid="evaluation-to-export">
-          {tr('Export โมเดลนี้', 'Export this model')}
-        </a>
+      {runs && (
+        <CompareRuns
+          runs={runs}
+          allowed={can(status, 'forge.eval.compare_models')}
+          detection={project ? project.task !== 'classification' : !!ev && isDetectionEvaluation(ev)}
+        />
       )}
+      {runs && (
+        <ModelVersions
+          runs={runs}
+          detection={project ? project.task !== 'classification' : !!ev && isDetectionEvaluation(ev)}
+        />
+      )}
+
+      <div className="annotate__nav">
+        {run?.model && (
+          <a className="bt-btn bt-btn--primary" href={hrefFor('export')} data-testid="evaluation-to-export">
+            {tr('Export โมเดลนี้', 'Export this model')}
+          </a>
+        )}
+        {run?.status === 'completed' && ev && (
+          <ReportButton runId={run.id} allowed={can(status, 'forge.eval.pdf_report')} />
+        )}
+      </div>
     </div>
   );
 }

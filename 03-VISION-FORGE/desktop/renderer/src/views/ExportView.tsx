@@ -13,6 +13,7 @@ import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, percent, useJob, useLoad, workErrorMessage } from '../work/work';
 import { useRuns } from './EvaluationView';
+import { CameraTest, SpeedTest, VideoTest } from './ModelTests';
 
 interface ExportResult {
   name: string;
@@ -87,7 +88,7 @@ export function ExportView({
               <tr>
                 <th scope="col">{tr('โมเดล', 'Model')}</th>
                 <th scope="col">{tr('สถาปัตยกรรม', 'Architecture')}</th>
-                <th scope="col">Accuracy (Test)</th>
+                <th scope="col">{tr('ผล Test', 'Test result')}</th>
                 <th scope="col">
                   <span className="visually-hidden">{tr('คำสั่ง', 'Actions')}</span>
                 </th>
@@ -98,7 +99,11 @@ export function ExportView({
                 <tr key={r.id}>
                   <th scope="row">{r.model?.name}</th>
                   <td>{r.architecture}</td>
-                  <td className="bt-num">{percent(r.test_accuracy)}</td>
+                  <td className="bt-num">
+                    {r.test_map50 !== null && r.test_map50 !== undefined
+                      ? `mAP@0.5 ${percent(r.test_map50)}`
+                      : `Accuracy ${percent(r.test_accuracy)}`}
+                  </td>
                   <td>
                     <button
                       type="button"
@@ -164,6 +169,8 @@ export function ExportView({
                     {tr('เปิดโฟลเดอร์', 'Open folder')}
                   </button>
                 </div>
+                <VideoTest name={e.name} />
+                <SpeedTest info={e} onDone={reloadExports} />
                 {predictJob?.name === e.name && pjob && (
                   <div className="export__predict" aria-live="polite" data-testid="export-predict">
                     {pjob.status === 'running' ? (
@@ -199,6 +206,12 @@ export function ExportView({
               </li>
             ))}
           </ul>
+        )}
+        {exports.length > 0 && (
+          <>
+            <h3 className="bt-h4">{tr('ทดสอบกับกล้องสด', 'Live camera test')}</h3>
+            <CameraTest exports={exports} allowed={can(license?.status ?? null, 'forge.eval.live_camera')} />
+          </>
         )}
         <p className="bt-caption">
           {tr(

@@ -16,6 +16,7 @@ import json
 import os
 import random
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -36,6 +37,10 @@ TRAINING_RUNNING = "BT-ENG-2203"
 MODEL_NOT_FOUND = "BT-ENG-2204"
 ENGINE_FAILED = "BT-ENG-2205"
 QUEUE_FEATURE = "forge.training.queue"
+VIDEO_UNREADABLE = "BT-ENG-2115"
+VIDEO_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm")
+MAX_VIDEO_FRAMES = 300
+LABEL_TIMEOUT = 6 * 3600
 
 EXPORT_FEATURE = "forge.export.native"
 MIN_PER_CLASS = 3
@@ -607,11 +612,13 @@ class TrainingService:
         conn = current.conn
         out = []
         running_ids = {(j.detail or {}).get("run_id") for j in self.jobs.running("train")}
-        for run_id, base, cfg, status, err, started, ended, hw in conn.execute(
-                "SELECT id, base_model, config, status, error_code, started_at, ended_at, hardware FROM training_run "
-                "ORDER BY id DESC LIMIT 50").fetchall():
-            model = conn.execute("SELECT id, name FROM model_version WHERE run_id = ? ORDER BY id DESC LIMIT 1",
-                                 (run_id,)).fetchone()
+        versions = {mid: n + 1 for n, (mid,) in enumerate(conn.execute("SELECT id FROM model_version ORDER BY id"))}
+        for run_id, base, cfg, status, err, started, ended, hw, dv_id, dv_name in conn.execute(
+                "SELECT r.id, r.base_model, r.config, r.status, r.error_code, r.started_at, r.ended_at, r.hardware, "
+                "d.id, d.name FROM training_run r LEFT JOIN dataset_version d ON d.id = r.version_id "
+                "ORDER BY r.id DESC LIMIT 50").fetchall():
+            model = conn.execute("SELECT id, name, sha256, created_at FROM model_version WHERE run_id = ? "
+                                 "ORDER BY id DESC LIMIT 1", (run_id,)).fetchone()
             test = dict(conn.execute("SELECT name, value FROM metric WHERE run_id = ? AND split = 'test'",
                                      (run_id,)).fetchall())
             if status == "running" and run_id not in running_ids:
@@ -622,7 +629,10 @@ class TrainingService:
                         "resumable": resumable, "test_map50": test.get("map50"),
                         "error_code": err, "started_at": started, "ended_at": ended,
                         "hardware": json.loads(hw) if hw else None,
-                        "model": {"id": model[0], "name": model[1]} if model else None,
+                        "model": {"id": model[0], "name": model[1], "version": versions.get(model[0]),
+                                  "sha256": (model[2] or "")[:12], "created_at": model[3]} if model else None,
+                        "dataset_version": {"id": dv_id, "name": dv_name} if dv_id is not None else None,
+                        "test_metrics": {k: v for k, v in test.items() if isinstance(v, (int, float))},
                         "test_accuracy": test.get("accuracy")})
         running = self.jobs.running("train")
         return {"runs": out, "running_job": running[0].id if running else None}
@@ -718,8 +728,20 @@ class TrainingService:
                         arch_name = arch.get("name") if isinstance(arch, dict) else arch
                         out.append({"name": d.name, "task": info.get("task"), "architecture": arch_name,
                                     "classes": [c.get("name") for c in info.get("classes", [])][:100],
-                                    "created_at": info.get("created_at") or info.get("exported_at")})
+                                    "created_at": info.get("created_at") or info.get("exported_at"),
+                                    "speed": self._speed_of(d)})
         return {"exports": out}
+
+    @staticmethod
+    def _speed_of(folder: Path) -> dict[str, Any] | None:
+        f = folder / "speed.json"
+        if not f.is_file() or f.stat().st_size > 64 * 1024:
+            return None
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
 
     def export_path(self, params: dict[str, Any]) -> dict[str, Any]:
         """Folder of an export, for the desktop main process (Show in folder); never sent to the page."""
@@ -742,6 +764,140 @@ class TrainingService:
                               lambda j: self._run_once(j, "predict", "--artifact", str(artifact), "--image", image))
         return {"job_id": job.id}
 
+    # ------------------------------------------------------------------ batch prediction (BT-04.04.12, BT-04.06.11)
+
+    def label_images(self, job: Job, workdir: Path, artifact: Path, items: list[dict[str, Any]],
+                     threshold: float, share: float = 0.95) -> list[dict[str, Any]] | None:
+        """Runs the engine `label` command on pictures; returns one result per picture, None when cancelled."""
+        workdir.mkdir(parents=True, exist_ok=True)
+        lst, out = workdir / f"label-{job.id}.json", workdir / f"label-{job.id}-out.json"
+        lst.write_text(json.dumps(items), encoding="utf-8")
+        try:
+            proc = self._spawn("label", "--artifact", str(artifact), "--list", str(lst), "--out", str(out),
+                               "--threshold", str(threshold))
+            self._procs[job.id] = proc
+            job.on_cancel = proc.kill
+            error: dict[str, Any] | None = None
+            try:
+                for ev in self._events(proc):
+                    if ev.get("event") == "progress" and isinstance(ev.get("total"), int) and ev["total"] > 0:
+                        job.detail = {**(job.detail or {}), "done": ev.get("done"), "total": ev["total"]}
+                        job.progress = min(share, share * float(ev.get("done", 0)) / ev["total"])
+                    elif ev.get("event") == "error":
+                        error = ev
+                proc.wait(LABEL_TIMEOUT)
+            finally:
+                self._procs.pop(job.id, None)
+            if job.cancel.is_set():
+                return None
+            if error is not None or not out.is_file():
+                msg = str((error or {}).get("message", "the AI engine stopped unexpectedly"))[:300]
+                raise JobFailed(ENGINE_FAILED, msg, engine_code=(error or {}).get("code"))
+            results = json.loads(out.read_text(encoding="utf-8")).get("results", [])
+            return results if isinstance(results, list) else []
+        finally:
+            for f in (lst, out):
+                with contextlib.suppress(OSError):
+                    f.unlink(missing_ok=True)
+
+    def speed(self, params: dict[str, Any]) -> dict[str, Any]:
+        """BT-04.06.13 Inference speed of an exported model (batch 1) on this computer."""
+        current = self.projects.require_open()
+        name = params.get("name")
+        artifact = Path(self.export_path({"name": name})["path"])
+        device = params.get("device", "auto")
+        if device not in ("auto", "cpu", "cuda"):
+            raise RpcError(INVALID_PARAMS, "device must be auto, cpu or cuda")
+        if self.jobs.running("speed"):
+            raise app_error(TRAINING_RUNNING, "a speed test is already running", reason="speed")
+
+        def work(j: Job) -> dict[str, Any]:
+            res = self._run_once(j, "speed", "--artifact", str(artifact), "--device", device)
+            res.pop("event", None)
+            res["measured_at"] = _now()
+            with contextlib.suppress(OSError):
+                (artifact / "speed.json").write_text(json.dumps(res), encoding="utf-8")
+            return res
+
+        return {"job_id": self.jobs.start("speed", str(current.path), work).id}
+
+    def predict_video(self, params: dict[str, Any]) -> dict[str, Any]:
+        """BT-04.06.11 Test a model on a video: evenly spaced frames, results per frame and a summary."""
+        current = self.projects.require_open()
+        artifact = Path(self.export_path({"name": params.get("name")})["path"])
+        video = params.get("video")
+        if not isinstance(video, str) or not Path(video).is_absolute() or not Path(video).is_file() \
+                or Path(video).suffix.lower() not in VIDEO_SUFFIXES:
+            raise RpcError(INVALID_PARAMS, "video must be an existing video file")
+        frames = params.get("frames", 30)
+        if not isinstance(frames, int) or isinstance(frames, bool) or not 1 <= frames <= MAX_VIDEO_FRAMES:
+            raise RpcError(INVALID_PARAMS, f"frames must be 1-{MAX_VIDEO_FRAMES}")
+        threshold = params.get("threshold", 0.5)
+        if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0.05 <= threshold <= 0.99:
+            raise RpcError(INVALID_PARAMS, "threshold must be 0.05-0.99")
+        folder = current.path
+
+        def work(j: Job) -> dict[str, Any] | None:
+            import cv2
+
+            tmp = folder / "cache" / f"video-{j.id}"
+            tmp.mkdir(parents=True, exist_ok=True)
+            try:
+                cap = cv2.VideoCapture(video)
+                try:
+                    if not cap.isOpened():
+                        raise JobFailed(VIDEO_UNREADABLE, "the video cannot be read")
+                    fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+                    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+                    if total <= 0:
+                        raise JobFailed(VIDEO_UNREADABLE, "the video has no frames")
+                    picks = sorted({int(i * total / frames) for i in range(frames)})
+                    items = []
+                    for n, index in enumerate(picks):
+                        if j.cancel.is_set():
+                            return None
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, index)
+                        ok, frame = cap.read()
+                        if not ok:
+                            continue
+                        f = tmp / f"{n:05d}.jpg"
+                        if cv2.imwrite(str(f), frame, [cv2.IMWRITE_JPEG_QUALITY, 92]):
+                            items.append({"id": n, "path": str(f), "frame": index,
+                                          "time_s": round(index / fps, 2)})
+                        j.progress = 0.2 * (n + 1) / len(picks)
+                finally:
+                    cap.release()
+                if not items:
+                    raise JobFailed(VIDEO_UNREADABLE, "no frame could be read")
+                j.detail = {"phase": "predicting", "total": len(items)}
+                results = self.label_images(j, tmp, artifact, [{"id": i["id"], "path": i["path"]} for i in items],
+                                            float(threshold))
+                if results is None:
+                    return None
+                by_id = {r.get("id"): r for r in results if isinstance(r, dict)}
+                out_frames, counts = [], {}
+                for it in items:
+                    r = by_id.get(it["id"], {})
+                    entry: dict[str, Any] = {"frame": it["frame"], "time_s": it["time_s"]}
+                    if "objects" in r:
+                        objs = [{"class": o.get("class"), "score": o.get("score"), "box": o.get("box")}
+                                for o in r["objects"][:50]]
+                        entry["objects"] = objs
+                        for o in objs:
+                            counts[str(o["class"])] = counts.get(str(o["class"]), 0) + 1
+                    elif "label" in r:
+                        entry["label"] = r["label"]
+                        counts[str(r["label"].get("class"))] = counts.get(str(r["label"].get("class")), 0) + 1
+                    elif "error" in r:
+                        entry["error"] = r["error"]
+                    out_frames.append(entry)
+                return {"video": Path(video).name, "fps": round(fps, 2), "total_frames": total,
+                        "frames": out_frames, "counts": counts, "threshold": threshold}
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+
+        return {"job_id": self.jobs.start("predict_video", str(folder), work).id}
+
     def shutdown(self) -> None:
         for proc in list(self._procs.values()):
             with contextlib.suppress(OSError):
@@ -751,4 +907,5 @@ class TrainingService:
         return {"train.options": self.options, "train.start": self.start, "train.stop": self.stop,
                 "train.resume": self.resume, "train.queue": self.queue, "train.unqueue": self.unqueue,
                 "train.runs": self.runs, "train.run": self.run_detail, "export.run": self.export,
-                "export.list": self.exports, "export.path": self.export_path, "export.predict": self.predict}
+                "export.list": self.exports, "export.path": self.export_path, "export.predict": self.predict,
+                "export.speed": self.speed, "export.predictVideo": self.predict_video}

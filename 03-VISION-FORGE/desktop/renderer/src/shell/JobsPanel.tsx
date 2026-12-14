@@ -10,6 +10,12 @@ import { locale, t, useT } from '../i18n';
  */
 /** Getters, so the label follows the current language each time it is read. */
 export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
+  get speed() {
+    return t('วัดความเร็วโมเดล', 'Model speed test');
+  },
+  get predict_video() {
+    return t('ทดสอบโมเดลกับวิดีโอ', 'Model video test');
+  },
   get autolabel() {
     return t('Auto Label', 'Auto Label');
   },

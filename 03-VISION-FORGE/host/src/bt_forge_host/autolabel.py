@@ -16,18 +16,17 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import DatasetService
-from .jobs import Job, JobFailed, Jobs
+from .jobs import Job, Jobs
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error
 from .shapes import SHAPE_TASKS, ShapeService
-from .training import ENGINE_FAILED, MODEL_NOT_FOUND, TrainingService
+from .training import MODEL_NOT_FOUND, TrainingService
 
 AI_ASSIST_FEATURE = "forge.annotation.ai_assist"
 MODEL_TASK_MISMATCH = "BT-ENG-2122"   # the chosen model was trained for another task
 NOTHING_TO_LABEL = "BT-ENG-2123"      # no pictures match the chosen scope
 AUTO_LABEL_RUNNING = "BT-ENG-2124"
 MAX_IMAGES = 20000
-LABEL_JOB_TIMEOUT = 6 * 3600
 
 
 def _export_task(task: str | None) -> str:
@@ -94,35 +93,12 @@ class AutoLabelService:
 
     def _run(self, job: Job, folder: Path, artifact: Path, items: list[dict[str, Any]], threshold: float,
              task: str, replace_suggestions: bool) -> dict[str, Any] | None:
-        cache = folder / "cache"
-        cache.mkdir(exist_ok=True)
-        lst, out = cache / f"autolabel-{job.id}.json", cache / f"autolabel-{job.id}-out.json"
-        lst.write_text(json.dumps(items), encoding="utf-8")
         job.detail = {"phase": "predicting", "done": 0, "total": len(items)}
-        try:
-            proc = self.training._spawn("label", "--artifact", str(artifact), "--list", str(lst), "--out", str(out),
-                                        "--threshold", str(threshold))
-            job.on_cancel = proc.kill
-            error: dict[str, Any] | None = None
-            for ev in self.training._events(proc):
-                if ev.get("event") == "progress" and isinstance(ev.get("total"), int) and ev["total"] > 0:
-                    job.detail = {"phase": "predicting", "done": ev.get("done"), "total": ev["total"]}
-                    job.progress = min(0.95, 0.95 * float(ev.get("done", 0)) / ev["total"])
-                elif ev.get("event") == "error":
-                    error = ev
-            proc.wait(LABEL_JOB_TIMEOUT)
-            if job.cancel.is_set():
-                return None  # the job manager reports "cancelled"; nothing was saved
-            if error is not None or not out.is_file():
-                msg = str((error or {}).get("message", "the AI engine stopped unexpectedly"))[:300]
-                raise JobFailed(ENGINE_FAILED, msg, engine_code=(error or {}).get("code"))
-            data = json.loads(out.read_text(encoding="utf-8"))
-            job.detail = {"phase": "saving", "done": len(items), "total": len(items)}
-            return self._save(folder, data.get("results", []), task, replace_suggestions)
-        finally:
-            for f in (lst, out):
-                with contextlib.suppress(OSError):
-                    f.unlink(missing_ok=True)
+        results = self.training.label_images(job, folder / "cache", artifact, items, threshold)
+        if results is None:
+            return None  # cancelled: the job manager reports it; nothing was saved
+        job.detail = {"phase": "saving", "done": len(items), "total": len(items)}
+        return self._save(folder, results, task, replace_suggestions)
 
     def _save(self, folder: Path, results: list[dict[str, Any]], task: str,
               replace_suggestions: bool) -> dict[str, Any]:

@@ -177,3 +177,40 @@ def test_queue_needs_the_training_queue_feature(tmp_path):
         wait(jobs, busy.id)
     projects.close({})
     assert ds
+
+
+@needs_engine
+def test_speed_and_video_test_of_an_exported_model(tmp_path):
+    import cv2
+    import numpy as np
+
+    tr, _ds, projects, jobs, _folder, _shapes, _cid = shape_project(tmp_path, "detection", n=8)
+    assert wait(jobs, tr.start({"epochs": 1, "batch_size": 2, "image_size": 96})["job_id"], timeout=600)["status"] \
+        == "completed"
+    model = tr.runs({})["runs"][0]["model"]
+    assert wait(jobs, tr.export({"model_id": model["id"]})["job_id"], timeout=300)["status"] == "completed"
+    name = tr.exports({})["exports"][0]["name"]
+
+    sp = wait(jobs, tr.speed({"name": name, "device": "cpu"})["job_id"], timeout=300)
+    assert sp["status"] == "completed", sp
+    assert sp["result"]["device"] == "cpu" and sp["result"]["mean_ms"] > 0 and sp["result"]["runs"] >= 5
+    assert tr.exports({})["exports"][0]["speed"]["mean_ms"] == sp["result"]["mean_ms"]  # kept with the export
+
+    video = tmp_path / "sample.avi"  # synthetic sample video
+    out = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (96, 72))
+    for i in range(20):
+        frame = np.full((72, 96, 3), 40, np.uint8)
+        cv2.rectangle(frame, (10 + i, 10), (50 + i, 40), (200, 120, 60), -1)
+        out.write(frame)
+    out.release()
+    with pytest.raises(RpcError):
+        tr.predict_video({"name": name, "video": str(tmp_path / "missing.mp4")})
+    with pytest.raises(RpcError):
+        tr.predict_video({"name": name, "video": str(video), "frames": 0})
+    res = wait(jobs, tr.predict_video({"name": name, "video": str(video), "frames": 5, "threshold": 0.05})["job_id"],
+               timeout=300)
+    assert res["status"] == "completed", res
+    assert len(res["result"]["frames"]) == 5 and res["result"]["total_frames"] == 20
+    assert all("objects" in f for f in res["result"]["frames"])
+    assert not list((_folder / "cache").glob("video-*"))
+    projects.close({})

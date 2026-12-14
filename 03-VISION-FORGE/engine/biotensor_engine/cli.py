@@ -236,6 +236,44 @@ def cmd_label(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) 
     emit({"event": "result", "images": len(results)})
 
 
+def cmd_speed(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """BT-04.06.13: time one picture through an exported model (batch 1, after warm-up) on CPU or GPU."""
+    import statistics
+    import time
+
+    import torch
+
+    from biotensor_engine.export.native import load_native
+    from biotensor_engine.models.catalog import production_registry
+
+    device = "cuda" if args.device != "cpu" and torch.cuda.is_available() else "cpu"
+    native = load_native(Path(args.artifact), production_registry(), device=device)
+    inp = native.descriptor["input"]
+    x = torch.rand(1, 3, inp["height"], inp["width"], device=device)
+
+    def once() -> float:
+        start = time.perf_counter()
+        with torch.inference_mode():
+            native.model(x)
+        if device == "cuda":
+            torch.cuda.synchronize()
+        return (time.perf_counter() - start) * 1000.0
+
+    for _ in range(3):
+        once()
+    times: list[float] = []
+    deadline = time.perf_counter() + args.seconds
+    while len(times) < 5 or (time.perf_counter() < deadline and len(times) < 500):
+        times.append(once())
+    times.sort()
+    mean = statistics.fmean(times)
+    emit({"event": "result", "device": device,
+          "device_name": torch.cuda.get_device_name(0) if device == "cuda" else "CPU",
+          "input": [inp["height"], inp["width"]], "runs": len(times), "mean_ms": round(mean, 2),
+          "p50_ms": round(times[len(times) // 2], 2), "p95_ms": round(times[min(len(times) - 1, int(len(times) * 0.95))], 2),
+          "fps": round(1000.0 / mean, 1) if mean > 0 else None})
+
+
 def _kept(out: Any, threshold: float) -> list[int]:
     """Query indices in the same order as ``unpack`` (best first), to find each detection's mask."""
     probs = out["pred_logits"][0].softmax(-1)
@@ -275,6 +313,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--threshold", type=float, default=0.5)
     p.add_argument("--max-objects", type=int, default=100)
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    p = sub.add_parser("speed")
+    p.add_argument("--artifact", required=True)
+    p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    p.add_argument("--seconds", type=float, default=3.0)
     p = sub.add_parser("benchmark")
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     p.add_argument("--architecture", default="mobilenet_v3_large")
@@ -285,7 +327,7 @@ def main(argv: list[str] | None = None) -> int:
 
     emit = _emitter(_protocol_stream())
     commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict,
-                "label": cmd_label, "benchmark": cmd_benchmark}
+                "label": cmd_label, "speed": cmd_speed, "benchmark": cmd_benchmark}
     from biotensor_engine.errors import EngineError, TrainErrorCode
 
     try:

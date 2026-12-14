@@ -58,6 +58,9 @@ const IPC = {
   workImportVideo: 'forge:work:import-video',
   workImportAnnotations: 'forge:work:import-annotations',
   workExportDataset: 'forge:work:export-dataset',
+  workPredictVideo: 'forge:work:predict-video',
+  workPredictFrame: 'forge:work:predict-frame',
+  workReportPdf: 'forge:work:report-pdf',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -147,6 +150,16 @@ const bridge: ForgeBridge = {
         job_id: string;
         folder: string;
       }> | null>,
+    predictVideo: (name: string, opts: { frames: number; threshold: number }) =>
+      ipcRenderer.invoke(IPC.workPredictVideo, name, { ...opts }) as Promise<ForgeResult<{
+        job_id: string;
+      }> | null>,
+    predictFrame: (name: string, dataUrl: string) =>
+      ipcRenderer.invoke(IPC.workPredictFrame, name, dataUrl) as Promise<ForgeResult<{
+        job_id: string;
+      }> | null>,
+    reportPdf: (runId: number) =>
+      ipcRenderer.invoke(IPC.workReportPdf, runId) as Promise<ForgeResult<{ file: string }> | null>,
   }),
 };
 

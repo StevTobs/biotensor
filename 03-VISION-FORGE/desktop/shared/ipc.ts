@@ -269,6 +269,8 @@ export interface OpenProjectInfo extends ProjectSummary {
   read_only_reason: ReadOnlyReason | null;
   /** Result of `has()` for the Project's task feature key. */
   task_included: boolean;
+  /** BT-04.01.11: what was cleaned up after the app last ended abnormally, or null. */
+  recovered?: { interrupted_runs: number; temp_files: number } | null;
 }
 
 // ---------------------------------------------------------------- dataset, labels, training, export

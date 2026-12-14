@@ -15,6 +15,7 @@ Nothing about a Project is sent anywhere: this module only touches the local dis
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import shutil
@@ -65,6 +66,7 @@ DAMAGED = "BT-ENG-2011"
 TASK_LOCKED = "BT-ENG-2012"        # the task cannot change once the project has annotations or training runs
 NO_OPEN_PROJECT = "BT-ENG-2013"
 PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
+INTERRUPTED = "BT-ENG-2207"        # a training run was cut off by a crash or power loss (crash recovery)
 
 SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
 
@@ -299,14 +301,45 @@ class ProjectService:
                 lock.release()
             raise app_error(DAMAGED, "the project database cannot be opened") from None
 
+        recovered = self._recover(folder, conn) if reason is None else None
         feature = TASK_FEATURES.get(info["task"])
         summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
-                   "task_included": bool(st and feature and st.has(feature))}
+                   "task_included": bool(st and feature and st.has(feature)), "recovered": recovered}
         self._open = OpenProject(folder, conn, lock, summary)
         if self.recent:
             self.recent.record(summary)
         log("project_opened", task=info["task"], read_only=reason is not None, reason=reason)
         return summary
+
+    @staticmethod
+    def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:
+        """BT-04.01.11: clean up after a crash or power loss. Only runs with the edit lock held (no other writer).
+
+        A training run still marked running cannot be running (the lock is ours), so it is marked failed; half
+        written files (*.part) and stop signals left in the Project folders are removed. Returns what was done,
+        or None when there was nothing to recover.
+        """
+        runs = temp = 0
+        try:
+            with conn:
+                runs = conn.execute(
+                    "UPDATE training_run SET status = 'failed', error_code = ?, ended_at = ? "
+                    "WHERE status IN ('running', 'queued', 'paused')", (INTERRUPTED, _now())).rowcount
+        except sqlite3.Error:
+            runs = 0
+        for sub in SUBFOLDERS:
+            base = folder / sub
+            if not base.is_dir():
+                continue
+            for p in list(base.rglob("*.part")) + list(base.glob("*/STOP")):
+                with contextlib.suppress(OSError):
+                    if p.is_file():
+                        p.unlink()
+                        temp += 1
+        if runs or temp:
+            log("project_recovered", interrupted_runs=runs, temp_files=temp)
+            return {"interrupted_runs": runs, "temp_files": temp}
+        return None
 
     def close(self, _params: dict[str, Any]) -> dict[str, Any]:
         if self._open:

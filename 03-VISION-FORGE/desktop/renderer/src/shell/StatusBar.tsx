@@ -1,6 +1,7 @@
 import type { AppInfo } from '../../../shared/ipc';
 import type { LicenseContextValue } from '../license/LicenseContext';
 import { editionLabel, stateMessage } from '../license/messages';
+import { useLastSaved } from '../work/work';
 
 type Dot = 'ok' | 'warn' | 'error' | 'off';
 
@@ -10,6 +11,7 @@ type Dot = 'ok' | 'warn' | 'error' | 'off';
  */
 export function StatusBar({ info, license }: { info: AppInfo | null; license: LicenseContextValue | null }) {
   const status = license?.status ?? null;
+  const saved = useLastSaved();
   let engineText = 'ยังไม่เชื่อมต่อ';
   let engineDot: Dot = 'off';
   if (license?.engineError) {
@@ -38,6 +40,16 @@ export function StatusBar({ info, license }: { info: AppInfo | null; license: Li
       <span className="shell__status-item" data-testid="status-license">
         <span className="shell__dot" data-state={licenseDot} aria-hidden="true" />
         สิทธิ์ใช้งาน: {licenseText}
+      </span>
+      <span
+        className="shell__status-item"
+        data-testid="status-saved"
+        title="ทุกการเปลี่ยนแปลงบันทึกลง Project ทันที"
+      >
+        บันทึกอัตโนมัติ
+        {saved
+          ? ` · ล่าสุด ${saved.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
+          : ''}
       </span>
       <span className="shell__spacer" />
       {info?.development && <span className="bt-badge bt-badge--warning">Development</span>}

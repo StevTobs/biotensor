@@ -6,13 +6,41 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ForgeError, ForgeResult, JobInfo, WorkMethod, WorkMethods } from '../../../shared/ipc';
 import { settingsErrorMessage } from '../project/project';
 
-export function call<M extends WorkMethod>(
+/**
+ * BT-04.01.10 Auto Save: every change is written to the Project database by the engine host as it happens
+ * (one transaction per action), so there is no Save button. The status bar shows when the last change was saved.
+ */
+const SAVING_METHODS: ReadonlySet<WorkMethod> = new Set<WorkMethod>([
+  'class.create',
+  'class.update',
+  'class.delete',
+  'annotation.setLabel',
+  'dataset.remove',
+]);
+const savedListeners = new Set<(at: Date) => void>();
+export function markSaved(at = new Date()): void {
+  for (const l of savedListeners) l(at);
+}
+export function useLastSaved(): Date | null {
+  const [at, setAt] = useState<Date | null>(null);
+  useEffect(() => {
+    savedListeners.add(setAt);
+    return () => {
+      savedListeners.delete(setAt);
+    };
+  }, []);
+  return at;
+}
+
+export async function call<M extends WorkMethod>(
   method: M,
   params: WorkMethods[M]['params'],
 ): Promise<ForgeResult<WorkMethods[M]['result']>> {
   const bridge = window.forge?.work;
-  if (!bridge) return Promise.resolve({ ok: false, error: { code: 'BT-ENG-0400', message: 'no bridge' } });
-  return bridge.call(method, params);
+  if (!bridge) return { ok: false, error: { code: 'BT-ENG-0400', message: 'no bridge' } };
+  const res = await bridge.call(method, params);
+  if (res.ok && SAVING_METHODS.has(method)) markSaved();
+  return res;
 }
 
 const JOB_POLL_MS = 600;
@@ -106,6 +134,7 @@ const WORK_ERRORS: Record<string, string> = {
   'BT-ENG-2302': 'พื้นที่ว่างในโฟลเดอร์ปลายทางไม่พอสำหรับไฟล์สำรอง',
   'BT-ENG-2303': 'ใช้โฟลเดอร์นี้เก็บไฟล์สำรองไม่ได้ (ไม่มีอยู่, เขียนไม่ได้ หรืออยู่ในโฟลเดอร์ Project) เลือกโฟลเดอร์อื่น',
   'BT-ENG-2304': 'สร้างไฟล์สำรองไม่สำเร็จ ไม่มีไฟล์ค้างไว้ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
+  'BT-ENG-2207': 'การ Train ครั้งนี้ถูกขัดจังหวะเพราะโปรแกรมหรือเครื่องปิดไม่ปกติ เริ่ม Train ใหม่ได้',
   'BT-ENG-2305': 'ไฟล์นี้ไม่ใช่ไฟล์ Project ของ Vision Forge ที่ใช้ได้ (เสียหาย, ถูกแก้ไข หรือมาจากโปรแกรมรุ่นใหม่กว่า)',
   'BT-ENG-2306': 'นำเข้า Project ไม่สำเร็จ ไม่มีไฟล์ค้าง ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
   'BT-ENG-3002': 'ข้อมูลไม่พอสำหรับ Train',

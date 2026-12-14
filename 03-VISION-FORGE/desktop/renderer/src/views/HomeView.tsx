@@ -276,6 +276,18 @@ function OpenProjectCard({
           <div>{readOnlyMessage(project.read_only_reason)}</div>
         </div>
       )}
+      {project.recovered && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-recovered">
+          <span aria-hidden="true">!</span>
+          <div>
+            โปรแกรมปิดไม่ปกติครั้งก่อน ข้อมูลที่บันทึกแล้วอยู่ครบ
+            {project.recovered.interrupted_runs > 0 &&
+              ` · การ Train ที่ค้าง ${String(project.recovered.interrupted_runs)} รอบถูกบันทึกว่าถูกขัดจังหวะ (เริ่มใหม่ได้)`}
+            {project.recovered.temp_files > 0 &&
+              ` · ลบไฟล์ที่เขียนไม่เสร็จ ${String(project.recovered.temp_files)} ไฟล์`}
+          </div>
+        </div>
+      )}
       {!project.read_only && !project.task_included && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-task-locked">
           <span aria-hidden="true">!</span>

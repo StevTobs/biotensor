@@ -20,7 +20,7 @@ import {
   shell,
   type WebContents,
 } from 'electron';
-import { IPC, type AppInfo, type ForgeResult } from '../../shared/ipc';
+import { IPC, type AppInfo, type ForgeResult, type SettingsView } from '../../shared/ipc';
 import { EngineClient } from './engine';
 import { resolveEngineLaunch } from './engine-launch';
 import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
@@ -49,6 +49,7 @@ import {
   resolveAppRequest,
 } from './policy';
 import { loadWindowState, saveWindowState, trackWindowState } from './window-state';
+import { SettingsStore, sanitizeSettingsPatch } from './app-settings';
 import {
   IMAGE_FILE_FILTERS,
   WORK_TIMEOUT_MS,
@@ -102,10 +103,16 @@ if (!app.requestSingleInstanceLock()) {
   const projectLocations = new ProjectLocations(); // where new Projects may be created
   const openableProjects = new ProjectLocations(); // Projects the user picked, created or opened
 
+  const settings = new SettingsStore(path.join(app.getPath('userData'), 'settings.json'));
+  const settingsLoaded = settings.load();
   const defaultProjectsDir = (): string =>
     projectsDirOverride
       ? path.resolve(projectsDirOverride)
-      : path.join(app.getPath('documents'), DEFAULT_PROJECTS_FOLDER);
+      : (settings.get().projectsFolder ?? path.join(app.getPath('documents'), DEFAULT_PROJECTS_FOLDER));
+  const settingsView = (): SettingsView => ({
+    settings: settings.get(),
+    projectsFolder: defaultProjectsDir(),
+  });
 
   const pageUrl = (page: 'index.html' | 'splash.html', query = ''): string =>
     DEV_SERVER_URL ? new URL(page + query, DEV_SERVER_URL).toString() : `${APP_ORIGIN}/${page}${query}`;
@@ -319,6 +326,42 @@ if (!app.requestSingleInstanceLock()) {
         return engine.call(method, clean, LICENSE_TIMEOUT_MS[method]);
       },
     );
+    ipcMain.handle(IPC.settingsGet, async (event): Promise<SettingsView | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return null;
+      await settingsLoaded;
+      return settingsView();
+    });
+    ipcMain.handle(IPC.settingsSet, async (event, raw: unknown): Promise<SettingsView | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return null;
+      const patch = sanitizeSettingsPatch(raw);
+      if (!patch) return null;
+      await settingsLoaded;
+      try {
+        await settings.update(patch);
+      } catch {
+        log('warn', 'settings_save_failed');
+        return null;
+      }
+      return settingsView();
+    });
+    ipcMain.handle(IPC.settingsChooseProjectsFolder, async (event): Promise<SettingsView | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return null;
+      await settingsLoaded;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์เริ่มต้นสำหรับ Project ใหม่',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      try {
+        await settings.update({ projectsFolder: folder });
+      } catch {
+        log('warn', 'settings_save_failed');
+        return null;
+      }
+      return settingsView();
+    });
     ipcMain.handle(IPC.projectDefaultLocation, async (event): Promise<ForgeResult<string>> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url))
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };

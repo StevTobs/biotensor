@@ -7,6 +7,9 @@
 
 export const IPC = {
   getAppInfo: 'forge:app:get-info',
+  settingsGet: 'forge:settings:get',
+  settingsSet: 'forge:settings:set',
+  settingsChooseProjectsFolder: 'forge:settings:choose-projects-folder',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
@@ -43,9 +46,37 @@ export interface AppInfo {
   development: boolean;
 }
 
+/** BT-04.01.15 Application Settings (stored by the main process). */
+export interface AppSettings {
+  theme: 'dark' | 'light' | 'system';
+  language: 'th' | 'en';
+  /** System notifications when the window is in the background (BT-04.01.14). */
+  desktopNotifications: boolean;
+  /** Where new Projects go; null = Documents\BIOTENSOR Projects. Set only through the folder dialog. */
+  projectsFolder: string | null;
+}
+
+export interface AppSettingsPatch {
+  theme?: AppSettings['theme'];
+  language?: AppSettings['language'];
+  desktopNotifications?: boolean;
+  resetProjectsFolder?: true;
+}
+
+export interface SettingsView {
+  settings: AppSettings;
+  /** The folder new Projects actually go to (the default when projectsFolder is null). */
+  projectsFolder: string;
+}
+
 export interface ForgeBridge {
   readonly app: {
     getInfo(): Promise<AppInfo>;
+    getSettings(): Promise<SettingsView>;
+    /** Resolves null when the change is refused. */
+    setSettings(patch: AppSettingsPatch): Promise<SettingsView | null>;
+    /** System folder dialog; null when cancelled. */
+    chooseProjectsFolder(): Promise<SettingsView | null>;
   };
   readonly shell: {
     /** Opens an allow-listed https URL in the system browser. Resolves false when refused. */

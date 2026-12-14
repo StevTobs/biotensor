@@ -92,9 +92,15 @@ export function resetNotices(): void {
   emit();
 }
 
+let desktopEnabled = true;
+/** BT-04.01.15: the user can turn system notifications off in Settings. */
+export function setDesktopNotices(enabled: boolean): void {
+  desktopEnabled = enabled;
+}
+
 /** When the window is in the background, a finished job also shows a system notification (text only). */
 function desktopNotice(n: Notice): void {
-  if (typeof document === 'undefined' || document.hasFocus()) return;
+  if (!desktopEnabled || typeof document === 'undefined' || document.hasFocus()) return;
   if (typeof Notification === 'undefined' || Notification.permission === 'denied') return;
   try {
     new Notification(n.title, { body: n.body, silent: n.level !== 'danger' });

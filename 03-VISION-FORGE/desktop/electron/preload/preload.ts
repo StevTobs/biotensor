@@ -8,6 +8,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppInfo,
+  AppSettingsPatch,
+  SettingsView,
   CreateProjectRequest,
   ForgeBridge,
   ForgeResult,
@@ -24,6 +26,9 @@ import type {
 
 const IPC = {
   getAppInfo: 'forge:app:get-info',
+  settingsGet: 'forge:settings:get',
+  settingsSet: 'forge:settings:set',
+  settingsChooseProjectsFolder: 'forge:settings:choose-projects-folder',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
@@ -59,6 +64,11 @@ function call<M extends LicenseMethod>(
 const bridge: ForgeBridge = {
   app: Object.freeze({
     getInfo: () => ipcRenderer.invoke(IPC.getAppInfo) as Promise<AppInfo>,
+    getSettings: () => ipcRenderer.invoke(IPC.settingsGet) as Promise<SettingsView>,
+    setSettings: (patch: AppSettingsPatch) =>
+      ipcRenderer.invoke(IPC.settingsSet, patch) as Promise<SettingsView | null>,
+    chooseProjectsFolder: () =>
+      ipcRenderer.invoke(IPC.settingsChooseProjectsFolder) as Promise<SettingsView | null>,
   }),
   shell: Object.freeze({
     openExternal: (url: string) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<boolean>,

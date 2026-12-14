@@ -22,6 +22,8 @@ import type {
   WorkMethod,
   WorkMethods,
   AiStatus,
+  AppSettingsPatch,
+  SettingsView,
 } from '../../shared/ipc';
 
 export const appInfo: AppInfo = {
@@ -311,6 +313,21 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
   };
 }
 
+export const DEFAULT_PROJECTS = 'C:\\Users\\sample\\Documents\\BIOTENSOR Projects';
+/** Settings seen by the fake app bridge (reset by resetSettings). */
+export const settingsState: { view: SettingsView } = {
+  view: {
+    settings: { theme: 'dark', language: 'th', desktopNotifications: true, projectsFolder: null },
+    projectsFolder: DEFAULT_PROJECTS,
+  },
+};
+export function resetSettings(): void {
+  settingsState.view = {
+    settings: { theme: 'dark', language: 'th', desktopNotifications: true, projectsFolder: null },
+    projectsFolder: DEFAULT_PROJECTS,
+  };
+}
+
 export function installBridge(
   license: LicenseBridge = licenseBridge(),
   getInfo: () => Promise<AppInfo> = async () => appInfo,
@@ -318,7 +335,29 @@ export function installBridge(
   work: WorkBridge = workBridge(),
 ): ForgeBridge {
   const bridge: ForgeBridge = {
-    app: { getInfo: vi.fn(getInfo) },
+    app: {
+      getInfo: vi.fn(getInfo),
+      getSettings: vi.fn(async () => settingsState.view),
+      setSettings: vi.fn(async (patch: AppSettingsPatch) => {
+        const { resetProjectsFolder, ...rest } = patch;
+        settingsState.view = {
+          settings: {
+            ...settingsState.view.settings,
+            ...rest,
+            ...(resetProjectsFolder ? { projectsFolder: null } : {}),
+          },
+          projectsFolder: resetProjectsFolder ? DEFAULT_PROJECTS : settingsState.view.projectsFolder,
+        };
+        return settingsState.view;
+      }),
+      chooseProjectsFolder: vi.fn(async () => {
+        settingsState.view = {
+          settings: { ...settingsState.view.settings, projectsFolder: 'D:\\Work\\Projects' },
+          projectsFolder: 'D:\\Work\\Projects',
+        };
+        return settingsState.view;
+      }),
+    },
     shell: { openExternal: vi.fn(async () => true), rendererReady: vi.fn() },
     license,
     project,

@@ -603,6 +603,70 @@ if (!app.requestSingleInstanceLock()) {
       if (picked.canceled || !file) return null;
       return engine.call('export.predict', { name, image: file }, 30_000);
     });
+    ipcMain.handle(
+      IPC.workImportVideo,
+      async (event, opts: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        const o = (opts ?? {}) as { every_seconds?: unknown; max_frames?: unknown };
+        const every = o.every_seconds;
+        const max = o.max_frames;
+        if (typeof every !== 'number' || !Number.isFinite(every) || every < 0.04 || every > 3600) return null;
+        if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > 5000) return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกวิดีโอที่จะดึงเฟรม',
+          properties: ['openFile', 'multiSelections', 'dontAddToRecent'],
+          filters: [{ name: 'Video', extensions: ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'm4v', 'webm'] }],
+        });
+        if (picked.canceled || picked.filePaths.length === 0) return null;
+        return engine.call(
+          'dataset.importVideo',
+          { paths: picked.filePaths.slice(0, 100), every_seconds: every, max_frames: max },
+          30_000,
+        );
+      },
+    );
+    ipcMain.handle(
+      IPC.workImportAnnotations,
+      async (event, format: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        if (format !== 'imagefolder' && format !== 'yolo' && format !== 'coco' && format !== 'voc')
+          return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title:
+            format === 'coco'
+              ? 'เลือกไฟล์ COCO (.json) ที่อยู่ในโฟลเดอร์เดียวกับรูป'
+              : 'เลือกโฟลเดอร์ Dataset ที่มีรูปและ Annotation',
+          properties:
+            format === 'coco' ? ['openFile', 'dontAddToRecent'] : ['openDirectory', 'dontAddToRecent'],
+          ...(format === 'coco' ? { filters: [{ name: 'COCO JSON', extensions: ['json'] }] } : {}),
+        });
+        const target = picked.filePaths[0];
+        if (picked.canceled || !target) return null;
+        return engine.call('dataset.importAnnotations', { format, path: target }, 30_000);
+      },
+    );
+    ipcMain.handle(
+      IPC.workExportDataset,
+      async (event, versionId: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        if (
+          versionId !== null &&
+          (typeof versionId !== 'number' || !Number.isInteger(versionId) || versionId < 1)
+        )
+          return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกโฟลเดอร์ปลายทางสำหรับ Export Dataset',
+          properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+        });
+        const dest = picked.filePaths[0];
+        if (picked.canceled || !dest) return null;
+        return engine.call(
+          'dataset.export',
+          versionId === null ? { dest } : { dest, version_id: versionId },
+          30_000,
+        );
+      },
+    );
     ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
         return false;

@@ -21,6 +21,7 @@ import { readOnlyMessage } from '../project/project';
 import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, useJob, useLoad, workErrorMessage } from '../work/work';
+import { DatasetToolsPanel } from './DatasetTools';
 
 const PAGE = 120;
 const datasetStats = () => call('dataset.stats', {});
@@ -602,6 +603,14 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           </p>
         </section>
       </div>
+      <DatasetToolsPanel
+        project={project}
+        readOnly={readOnly}
+        onChanged={() => {
+          load();
+          reloadClasses();
+        }}
+      />
     </div>
   );
 }

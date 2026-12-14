@@ -2,6 +2,8 @@ import { vi } from 'vitest';
 import type {
   AppInfo,
   BenchmarkResult,
+  DatasetVersion,
+  QualityReport,
   HardwareInfo,
   CreateProjectRequest,
   ForgeBridge,
@@ -238,6 +240,8 @@ export interface FakeWork {
   undoLabel?: string;
   ai?: AiStatus;
   hardware?: HardwareInfo;
+  quality?: QualityReport;
+  versions?: DatasetVersion[];
   fail: Partial<Record<WorkMethod, { code: string; message: string; reason?: string; classes?: string[] }>>;
 }
 
@@ -311,6 +315,66 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       }
       case 'job.cancel':
         return { cancelled: true };
+      case 'dataset.quality':
+        state.quality = {
+          assessed_at: '2026-12-15T01:00:00Z',
+          images: 4,
+          issues: { blurry: 1, dark: 1 },
+          flagged: [
+            { id: 1, issues: ['blurry'], score: 0.2 },
+            { id: 2, issues: ['dark'], score: 0.4 },
+          ],
+          near_duplicate_groups: 1,
+          near_duplicate_images: 2,
+        };
+        state.jobs.set('7a3c2f4e-0000-4000-8000-0000000000e1', {
+          id: '7a3c2f4e-0000-4000-8000-0000000000e1',
+          kind: 'quality',
+          status: 'completed',
+          progress: 1,
+          detail: {},
+          result: state.quality,
+          error: null,
+        });
+        return { job_id: '7a3c2f4e-0000-4000-8000-0000000000e1' };
+      case 'dataset.qualityReport':
+        return state.quality ?? { assessed_at: null };
+      case 'dataset.analysis': {
+        const per = state.classes.map((c) => ({
+          class_id: c.id,
+          name: c.name,
+          count: state.images.filter((i) => i.class_id === c.id).length,
+        }));
+        const present = per.map((p) => p.count).filter((n) => n > 0);
+        const ratio = present.length ? Math.max(...present) / Math.min(...present) : null;
+        return {
+          per_class: per,
+          labeled: present.reduce((a, b) => a + b, 0),
+          imbalance_ratio: ratio,
+          warnings: ratio !== null && ratio >= 3 ? [{ code: 'imbalanced', ratio }] : [],
+          groups: 1,
+          leakage: { by_image: 1, by_session: 0 },
+          quality_checked: Boolean(state.quality),
+        };
+      }
+      case 'dataset.versions':
+        return { versions: state.versions ?? [] };
+      case 'dataset.freeze': {
+        const list = state.versions ?? [];
+        const v: DatasetVersion = {
+          id: list.length + 1,
+          name: String(params['name']),
+          split_by: params['split_by'] === 'session' ? 'session' : 'image',
+          seed: 42,
+          created_at: '2026-12-15T01:00:00Z',
+          sha256: 'a'.repeat(64),
+          images: 10,
+          runs: 0,
+          split: { train: 7, val: 2, test: 1 },
+        };
+        state.versions = [v, ...list];
+        return { id: v.id, split: { train: 7, val: 2, test: 1 } };
+      }
       case 'hardware.info':
         return state.hardware ?? sampleHardware();
       case 'hardware.benchmark': {
@@ -395,6 +459,9 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
     importImages: vi.fn(async () => ok({ job_id: 'import-job' })),
     predict: vi.fn(async () => ok({ job_id: 'predict-job' })),
     reveal: vi.fn(async () => true),
+    importVideo: vi.fn(async () => ok({ job_id: 'video-job' })),
+    importAnnotations: vi.fn(async () => ok({ job_id: 'annotations-job' })),
+    exportDataset: vi.fn(async () => ok({ job_id: 'dataset-export-job', folder: 'D:\\Out\\Sample-dataset' })),
   };
 }
 

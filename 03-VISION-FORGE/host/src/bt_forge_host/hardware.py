@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .jobs import Job, JobFailed, Jobs
-from .rpc import INVALID_PARAMS, RpcError
+from .rpc import INVALID_PARAMS, RpcError, app_error
 
 GIB = 1024**3
 PROBE_TIMEOUT = 20
@@ -282,9 +282,9 @@ class HardwareService:
             if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
                 raise RpcError(INVALID_PARAMS, "image_size or batch_size is out of range")
         if not self.training or not self.training._available():
-            raise RpcError(BENCH_UNAVAILABLE, "the AI engine is not installed")
+            raise app_error(BENCH_UNAVAILABLE, "the AI engine is not installed")
         if self.jobs.running("benchmark") or self.jobs.running("train"):
-            raise RpcError(BENCH_RUNNING, "a benchmark or training is already running")
+            raise app_error(BENCH_RUNNING, "a benchmark or training is already running")
 
         def work(job: Job) -> dict[str, Any]:
             try:

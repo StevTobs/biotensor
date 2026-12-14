@@ -34,6 +34,12 @@ export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
   get benchmark() {
     return t('ทดสอบความเร็วเครื่อง', 'Hardware benchmark');
   },
+  get quality() {
+    return t('ตรวจคุณภาพรูป', 'Image quality check');
+  },
+  get dataset_export() {
+    return t('Export Dataset', 'Dataset export');
+  },
 };
 
 export const JOB_STATUS_LABEL: Readonly<Record<JobSummary['status'], string>> = {

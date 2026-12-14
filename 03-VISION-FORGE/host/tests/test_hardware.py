@@ -213,14 +213,14 @@ def test_benchmark_needs_engine_and_one_at_a_time(tmp_path: Path) -> None:
     svc, _jobs, _ = service(tmp_path, FakeTraining(available=False))
     with pytest.raises(RpcError) as e:
         svc.benchmark({})
-    assert e.value.code == hw.BENCH_UNAVAILABLE
+    assert e.value.data["code"] == hw.BENCH_UNAVAILABLE
     import threading
     gate = threading.Event()
     svc2, jobs2, _ = service(tmp_path)
     jobs2.start("train", "p", lambda j: gate.wait(5))
     with pytest.raises(RpcError) as e:
         svc2.benchmark({})
-    assert e.value.code == hw.BENCH_RUNNING
+    assert e.value.data["code"] == hw.BENCH_RUNNING
     gate.set()
 
 

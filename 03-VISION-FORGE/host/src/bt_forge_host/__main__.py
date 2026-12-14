@@ -24,6 +24,7 @@ from .ai_setup import AiSetupService, venv_python
 from .backup import BackupService
 from .config import ConfigError, HostConfig, load_config
 from .dataset import DatasetService
+from .dataset_tools import DatasetTools
 from .hardware import HardwareService
 from .jobs import Jobs
 from .license_service import PRODUCT, LicenseService
@@ -52,9 +53,11 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     projects = ProjectService(app_version, service.current_status, recent=RecentProjects(data_dir))
     jobs = Jobs()
     dataset = DatasetService(projects, jobs)
+    tools = DatasetTools(projects, jobs, dataset)
     if ai_home and not ai_python and (ai_home / ".venv" / "bt-ready").is_file():
         ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
+    training.tools = tools
     ai_setup = AiSetupService(jobs, ai_home, uv, engine_wheels, weights_manifest, data_dir / "weights",
                               on_ready=training.use_engine)
     backups = BackupService(projects, jobs, app_version)
@@ -72,7 +75,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                 "licensing_configured": config.licensing_configured}
 
     return {"engine.hello": hello, **service.handlers(), **projects.handlers(), **jobs.handlers(),
-            **dataset.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers(),
+            **dataset.handlers(),
+            **tools.handlers(), **training.handlers(), **backups.handlers(), **ai_setup.handlers(),
             **hardware.handlers()}
 
 

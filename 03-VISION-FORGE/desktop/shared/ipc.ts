@@ -35,6 +35,9 @@ export const IPC = {
   workImport: 'forge:work:import',
   workPredict: 'forge:work:predict',
   workReveal: 'forge:work:reveal',
+  workImportVideo: 'forge:work:import-video',
+  workImportAnnotations: 'forge:work:import-annotations',
+  workExportDataset: 'forge:work:export-dataset',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -345,7 +348,17 @@ export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface JobInfo<R = unknown> {
   id: string;
-  kind: 'import' | 'train' | 'export' | 'predict' | 'backup' | 'project_import' | 'ai_install' | 'benchmark';
+  kind:
+    | 'import'
+    | 'train'
+    | 'export'
+    | 'predict'
+    | 'backup'
+    | 'project_import'
+    | 'ai_install'
+    | 'benchmark'
+    | 'quality'
+    | 'dataset_export';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -363,6 +376,46 @@ export interface AiStatus {
   installing: boolean;
   /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
   gpu: boolean;
+}
+
+/** BT-04.03.13 quality check summary. */
+export interface QualityReport {
+  assessed_at: string | null;
+  images?: number;
+  issues?: Partial<Record<QualityIssue, number>>;
+  flagged?: { id: number; issues: QualityIssue[]; score: number | null }[];
+  near_duplicate_groups?: number;
+  near_duplicate_images?: number;
+}
+export type QualityIssue = 'blurry' | 'dark' | 'bright' | 'low_contrast' | 'small' | 'unreadable';
+
+/** BT-04.03.14 / 16: balance and leakage. */
+export interface DatasetAnalysis {
+  per_class: { class_id: number; name: string; count: number }[];
+  labeled: number;
+  imbalance_ratio: number | null;
+  warnings: {
+    code: 'imbalanced' | 'minority' | 'empty';
+    class_id?: number;
+    ratio?: number;
+    share?: number;
+  }[];
+  groups: number;
+  leakage: { by_image: number; by_session: number };
+  quality_checked: boolean;
+}
+
+/** BT-04.03.18 frozen dataset version. */
+export interface DatasetVersion {
+  id: number;
+  name: string;
+  split_by: 'image' | 'session';
+  seed: number;
+  created_at: string;
+  sha256: string;
+  images: number;
+  runs: number;
+  split: Partial<Record<'train' | 'val' | 'test', number>>;
 }
 
 /** BT-04.02: what the hardware check found (all detected locally; nothing leaves the computer). */
@@ -560,6 +613,14 @@ export interface WorkMethods {
   'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
   'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
   'ai.status': { params: Record<string, never>; result: AiStatus };
+  'dataset.quality': { params: Record<string, never>; result: { job_id: string } };
+  'dataset.qualityReport': { params: Record<string, never>; result: QualityReport };
+  'dataset.analysis': { params: { seed?: number }; result: DatasetAnalysis };
+  'dataset.versions': { params: Record<string, never>; result: { versions: DatasetVersion[] } };
+  'dataset.freeze': {
+    params: { name: string; split_by?: 'image' | 'session'; seed?: number };
+    result: { id: number; split: Record<'train' | 'val' | 'test', number> };
+  };
   'hardware.info': { params: { refresh?: boolean }; result: HardwareInfo };
   'hardware.benchmark': {
     params: {
@@ -580,7 +641,7 @@ export interface WorkMethods {
   };
   'train.options': { params: Record<string, never>; result: TrainOptions };
   'train.start': {
-    params: Partial<TrainConfig>;
+    params: Partial<TrainConfig> & { split_by?: 'image' | 'session'; version_id?: number };
     result: { job_id: string; run_id: number; split: Record<'train' | 'val' | 'test', number> };
   };
   'train.stop': { params: Record<string, never>; result: { stopping: boolean } };
@@ -615,7 +676,18 @@ export interface WorkBridge {
   predict(exportName: string): Promise<ForgeResult<{ job_id: string }> | null>;
   /** Shows an exported model's folder in the system file manager. */
   reveal(exportName: string): Promise<boolean>;
+  /** BT-04.03.03-04: video dialog, then frames every `every_seconds` (at most `max_frames` per video). */
+  importVideo(opts: {
+    every_seconds: number;
+    max_frames: number;
+  }): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.03.05-08: folder (or COCO .json) dialog, then pictures with their existing annotations. */
+  importAnnotations(format: AnnotationFormat): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.03.20: folder dialog, then the dataset (or a frozen version) as <split>/<class>/<image> + labels.csv. */
+  exportDataset(versionId: number | null): Promise<ForgeResult<{ job_id: string; folder: string }> | null>;
 }
+
+export type AnnotationFormat = 'imagefolder' | 'yolo' | 'coco' | 'voc';
 
 /** URL of an image of the open project for <img src> (served by the main process, never a file path). */
 export function imageUrl(projectId: string, imageId: number, kind: 'thumb' | 'full' = 'thumb'): string {

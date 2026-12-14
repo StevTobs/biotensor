@@ -22,6 +22,7 @@ import type {
   RecentProject,
   WorkMethod,
   WorkMethods,
+  AnnotationFormat,
 } from '../../shared/ipc';
 
 const IPC = {
@@ -54,6 +55,9 @@ const IPC = {
   workImport: 'forge:work:import',
   workPredict: 'forge:work:predict',
   workReveal: 'forge:work:reveal',
+  workImportVideo: 'forge:work:import-video',
+  workImportAnnotations: 'forge:work:import-annotations',
+  workExportDataset: 'forge:work:export-dataset',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -132,6 +136,17 @@ const bridge: ForgeBridge = {
     predict: (name: string) =>
       ipcRenderer.invoke(IPC.workPredict, name) as Promise<ForgeResult<{ job_id: string }> | null>,
     reveal: (name: string) => ipcRenderer.invoke(IPC.workReveal, name) as Promise<boolean>,
+    importVideo: (opts: { every_seconds: number; max_frames: number }) =>
+      ipcRenderer.invoke(IPC.workImportVideo, opts) as Promise<ForgeResult<{ job_id: string }> | null>,
+    importAnnotations: (format: AnnotationFormat) =>
+      ipcRenderer.invoke(IPC.workImportAnnotations, format) as Promise<ForgeResult<{
+        job_id: string;
+      }> | null>,
+    exportDataset: (versionId: number | null) =>
+      ipcRenderer.invoke(IPC.workExportDataset, versionId) as Promise<ForgeResult<{
+        job_id: string;
+        folder: string;
+      }> | null>,
   }),
 };
 

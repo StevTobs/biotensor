@@ -92,6 +92,7 @@ class TrainingService:
         self._probe: dict[str, Any] | None = None
         self._probe_lock = threading.Lock()
         self._procs: dict[str, subprocess.Popen[str]] = {}
+        self.tools: Any = None  # DatasetTools, set by the host (session-aware split)
 
     def use_engine(self, ai_python: Path, ai_dir: Path) -> None:
         """A freshly installed AI engine (BT-06.03.03): use it from now on and probe it again."""
@@ -187,14 +188,36 @@ class TrainingService:
         if self.jobs.running("import"):
             raise app_error(DATASET_NOT_READY, "wait for the import to finish", reason="import_running")
         conn = current.conn
-        rows = conn.execute(
-            "SELECT i.id, i.path, i.sha256, a.class_id FROM image i JOIN annotation a ON a.image_id = i.id "
-            "JOIN class c ON c.id = a.class_id WHERE i.status = 'ok' AND a.kind = 'label' AND c.deleted = 0 "
-            "ORDER BY i.id").fetchall()
+        split_by = params.get("split_by", "image")
+        version_id = params.get("version_id")
+        if split_by not in ("image", "session"):
+            raise RpcError(INVALID_PARAMS, "split_by must be image or session")
+        if version_id is not None and (not isinstance(version_id, int) or isinstance(version_id, bool)):
+            raise RpcError(INVALID_PARAMS, "version_id must be an integer")
+        names = dict(conn.execute("SELECT id, name FROM class WHERE deleted = 0").fetchall())
+        fixed_split: dict[int, str] | None = None
+        if version_id is not None:  # BT-04.03.18: train on a frozen dataset version
+            snap_file = current.path / "versions" / f"{version_id}.json"
+            if not conn.execute("SELECT 1 FROM dataset_version WHERE id = ?", (version_id,)).fetchone() \
+                    or not snap_file.is_file():
+                raise app_error(DATASET_NOT_READY, "the dataset version does not exist", reason="version")
+            snap = json.loads(snap_file.read_text(encoding="utf-8"))
+            by_name = {n.casefold(): i for i, n in names.items()}
+            info = {r[0]: r[1:] for r in conn.execute("SELECT id, path, sha256 FROM image WHERE status = 'ok'")}
+            rows, fixed_split = [], {}
+            for it in snap["items"]:
+                cid = by_name.get(str(it["class"]).casefold())
+                if it["image_id"] in info and cid is not None:
+                    rows.append((it["image_id"], *info[it["image_id"]], cid))
+                    fixed_split[it["image_id"]] = it["split"]
+        else:
+            rows = conn.execute(
+                "SELECT i.id, i.path, i.sha256, a.class_id FROM image i JOIN annotation a ON a.image_id = i.id "
+                "JOIN class c ON c.id = a.class_id WHERE i.status = 'ok' AND a.kind = 'label' AND c.deleted = 0 "
+                "ORDER BY i.id").fetchall()
         by_class: dict[int, list[int]] = {}
         for image_id, _p, _s, class_id in rows:
             by_class.setdefault(class_id, []).append(image_id)
-        names = dict(conn.execute("SELECT id, name FROM class WHERE deleted = 0").fetchall())
         small = [names[c] for c, ids in by_class.items() if len(ids) < MIN_PER_CLASS]
         if len(by_class) < 2:
             raise app_error(DATASET_NOT_READY, "label images of at least 2 classes", reason="classes")
@@ -220,20 +243,30 @@ class TrainingService:
         order = [c for (c,) in conn.execute("SELECT id FROM class WHERE deleted = 0 ORDER BY sort_order, id")
                  if c in by_class]
         index = {c: i for i, c in enumerate(order)}
-        split = stratified_split(by_class, int(config["seed"]))
+        if fixed_split is not None:
+            split = fixed_split
+        elif split_by == "session" and self.tools is not None:
+            from .dataset_tools import group_split
+
+            split = group_split({r[0]: r[3] for r in rows}, self.tools.groups(current.path, conn), int(config["seed"]))
+        else:
+            split = stratified_split(by_class, int(config["seed"]))
         items = [{"image_id": r[0], "path": r[1], "sha256": r[2], "label": index[r[3]], "split": split[r[0]]}
                  for r in rows]
+        if not any(i["split"] == "val" for i in items) or not any(i["split"] == "train" for i in items):
+            raise app_error(DATASET_NOT_READY, "the split has no validation or training images", reason="split")
         manifest_sha = hashlib.sha256(json.dumps(
             [[i["sha256"], i["label"], i["split"]] for i in items], separators=(",", ":")).encode()).hexdigest()
         classes = [{"id": index[c], "name": names[c], "project_class_id": c} for c in order]
         now = _now()
         with conn:
-            version_id = conn.execute(
-                "INSERT INTO dataset_version (name, split_seed, split_by, ratios, created_at, manifest_sha256) "
-                "VALUES (?, ?, 'image', ?, ?, ?)",
-                (f"v{now}", config["seed"], json.dumps(RATIOS), now, manifest_sha)).lastrowid
-            conn.executemany("INSERT INTO dataset_item (version_id, image_id, split) VALUES (?, ?, ?)",
-                             [(version_id, i["image_id"], i["split"]) for i in items])
+            if version_id is None:
+                version_id = conn.execute(
+                    "INSERT INTO dataset_version (name, split_seed, split_by, ratios, created_at, manifest_sha256) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (f"v{now}", config["seed"], split_by, json.dumps(RATIOS), now, manifest_sha)).lastrowid
+                conn.executemany("INSERT INTO dataset_item (version_id, image_id, split) VALUES (?, ?, ?)",
+                                 [(version_id, i["image_id"], i["split"]) for i in items])
             run_id = conn.execute(
                 "INSERT INTO training_run (version_id, base_model, config, status, started_at) "
                 "VALUES (?, ?, ?, 'running', ?)",

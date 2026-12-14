@@ -68,6 +68,25 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     r['active'] === undefined ? {} : typeof r['active'] === 'boolean' ? { active: r['active'] } : null,
   ),
   'ai.status': none,
+  'dataset.quality': none,
+  'dataset.qualityReport': none,
+  'dataset.analysis': only(['seed'], (r) =>
+    r['seed'] === undefined ? {} : isInt(r['seed'], 0, 2 ** 31 - 1) ? { seed: r['seed'] } : null,
+  ),
+  'dataset.versions': none,
+  'dataset.freeze': only(['name', 'split_by', 'seed'], (r) => {
+    if (typeof r['name'] !== 'string' || r['name'].trim().length === 0 || r['name'].length > 80) return null;
+    const out: Clean = { name: r['name'] };
+    if (r['split_by'] !== undefined) {
+      if (r['split_by'] !== 'image' && r['split_by'] !== 'session') return null;
+      out['split_by'] = r['split_by'];
+    }
+    if (r['seed'] !== undefined) {
+      if (!isInt(r['seed'], 0, 2 ** 31 - 1)) return null;
+      out['seed'] = r['seed'];
+    }
+    return out;
+  }),
   'hardware.info': only(['refresh'], (r) =>
     r['refresh'] === undefined ? {} : typeof r['refresh'] === 'boolean' ? { refresh: r['refresh'] } : null,
   ),
@@ -110,7 +129,17 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   ),
   'train.options': none,
   'train.start': only(
-    ['architecture', 'epochs', 'batch_size', 'learning_rate', 'image_size', 'device', 'pretrained'],
+    [
+      'architecture',
+      'epochs',
+      'batch_size',
+      'learning_rate',
+      'image_size',
+      'device',
+      'pretrained',
+      'split_by',
+      'version_id',
+    ],
     (r) => {
       const out: Clean = {};
       if (r['architecture'] !== undefined) {
@@ -136,6 +165,14 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
       if (r['device'] !== undefined) {
         if (r['device'] !== 'auto' && r['device'] !== 'cpu' && r['device'] !== 'cuda') return null;
         out['device'] = r['device'];
+      }
+      if (r['split_by'] !== undefined) {
+        if (r['split_by'] !== 'image' && r['split_by'] !== 'session') return null;
+        out['split_by'] = r['split_by'];
+      }
+      if (r['version_id'] !== undefined) {
+        if (!isId(r['version_id'])) return null;
+        out['version_id'] = r['version_id'];
       }
       if (r['pretrained'] !== undefined) {
         if (typeof r['pretrained'] !== 'boolean') return null;

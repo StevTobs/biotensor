@@ -139,3 +139,78 @@
   color: var(--bt-text-muted);
   text-align: left;
 }
+
+/* BT-04.01.13 Background Job Manager */
+.jobs {
+  position: relative;
+}
+.jobs__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bt-space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.jobs__toggle:hover,
+.jobs__toggle[aria-expanded='true'] {
+  text-decoration: underline;
+}
+.jobs__panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: 360px;
+  max-height: 60vh;
+  overflow: auto;
+  padding: var(--bt-space-3);
+  border: 1px solid var(--bt-border);
+  border-radius: var(--bt-radius-md, 8px);
+  background: var(--bt-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 25%);
+}
+.jobs__title {
+  margin: 0 0 var(--bt-space-2);
+  font-size: 0.95rem;
+}
+.jobs__list {
+  display: grid;
+  gap: var(--bt-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jobs__item {
+  display: grid;
+  gap: var(--bt-space-1, 4px);
+  padding: var(--bt-space-2);
+  border: 1px solid var(--bt-border);
+  border-radius: 6px;
+}
+.jobs__row {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+.jobs__row progress {
+  flex: 1;
+}
+.jobs__status {
+  color: var(--bt-text-muted);
+}
+.jobs__time {
+  margin-left: auto;
+  color: var(--bt-text-muted);
+}
+.jobs__error {
+  margin: 0;
+  color: var(--bt-danger, #e5484d);
+}
+.jobs__empty {
+  margin: 0;
+  color: var(--bt-text-muted);
+}

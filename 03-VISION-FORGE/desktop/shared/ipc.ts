@@ -309,7 +309,13 @@ export interface JobInfo<R = unknown> {
   detail: Record<string, unknown>;
   result: R | null;
   error: ForgeError | null;
+  /** Seconds since the epoch (host clock). Absent from very old hosts. */
+  started_at?: number;
+  finished_at?: number | null;
 }
+
+/** BT-04.01.13: what `job.list` returns per job (no result payload). */
+export type JobSummary = Omit<JobInfo, 'result'>;
 
 export interface ImportCounts {
   total: number;
@@ -425,6 +431,7 @@ export interface WorkMethods {
   };
   'job.get': { params: { id: string }; result: JobInfo };
   'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
+  'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
   'train.options': { params: Record<string, never>; result: TrainOptions };
   'train.start': {
     params: Partial<TrainConfig>;

@@ -2,6 +2,7 @@ import type { AppInfo } from '../../../shared/ipc';
 import type { LicenseContextValue } from '../license/LicenseContext';
 import { editionLabel, stateMessage } from '../license/messages';
 import { useLastSaved } from '../work/work';
+import { JobsButton } from './JobsPanel';
 
 type Dot = 'ok' | 'warn' | 'error' | 'off';
 
@@ -51,6 +52,7 @@ export function StatusBar({ info, license }: { info: AppInfo | null; license: Li
           ? ` · ล่าสุด ${saved.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
           : ''}
       </span>
+      <JobsButton />
       <span className="shell__spacer" />
       {info?.development && <span className="bt-badge bt-badge--warning">Development</span>}
       <span className="bt-num" data-testid="status-version">

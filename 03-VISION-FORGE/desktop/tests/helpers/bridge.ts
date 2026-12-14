@@ -253,6 +253,14 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       }
       case 'job.cancel':
         return { cancelled: true };
+      case 'job.list':
+        return {
+          jobs: [...state.jobs.values()].map((j) => {
+            const rest: Partial<JobInfo> = { ...j };
+            delete rest.result;
+            return rest;
+          }),
+        };
       case 'train.options':
         return state.options;
       case 'train.runs':

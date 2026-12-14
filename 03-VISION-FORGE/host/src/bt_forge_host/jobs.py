@@ -6,6 +6,7 @@ started and are cancelled before that project closes. Only the fields in `public
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -29,10 +30,19 @@ class Job:
         self.cancel = threading.Event()
         self.thread: threading.Thread | None = None
         self.on_cancel: Callable[[], None] | None = None
+        self.started_at = time.time()
+        self.finished_at: float | None = None
 
     def public(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "status": self.status, "progress": self.progress,
-                "detail": dict(self.detail), "result": self.result, "error": self.error}
+                "detail": dict(self.detail), "result": self.result, "error": self.error,
+                "started_at": self.started_at, "finished_at": self.finished_at}
+
+    def summary(self) -> dict[str, Any]:
+        """What the job manager lists: no result payload (it can be large)."""
+        out = self.public()
+        out.pop("result")
+        return out
 
 
 class JobFailed(Exception):
@@ -63,6 +73,8 @@ class Jobs:
                 log("job_crashed", kind=kind, error=type(exc).__name__)
                 with self._lock:
                     job.status, job.error = "failed", {"code": "BT-ENG-3010", "message": "unexpected error"}
+            with self._lock:
+                job.finished_at = time.time()
             log("job_finished", kind=kind, status=job.status)
 
         with self._lock:
@@ -91,12 +103,23 @@ class Jobs:
                 raise app_error(JOB_NOT_FOUND, "no such job")
             return job.public()
 
+    def list(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Jobs newest first; `active: true` keeps only running ones."""
+        active = params.get("active", False)
+        if not isinstance(active, bool) or set(params) - {"active"}:
+            raise RpcError(INVALID_PARAMS, "only `active` (bool) is accepted")
+        with self._lock:
+            jobs = sorted(self._jobs.values(), key=lambda j: j.started_at, reverse=True)
+            return {"jobs": [j.summary() for j in jobs if not active or j.status == "running"]}
+
     def cancel(self, params: dict[str, Any]) -> dict[str, Any]:
         job_id = params.get("id")
         with self._lock:
             job = self._jobs.get(job_id) if isinstance(job_id, str) else None
         if job is None:
             raise app_error(JOB_NOT_FOUND, "no such job")
+        if job.status != "running":
+            return {"cancelled": False}
         self._cancel(job)
         return {"cancelled": True}
 
@@ -117,4 +140,4 @@ class Jobs:
                 job.thread.join(timeout)
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
-        return {"job.get": self.get, "job.cancel": self.cancel}
+        return {"job.get": self.get, "job.list": self.list, "job.cancel": self.cancel}

@@ -64,6 +64,9 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'job.get': only(['id'], (r) =>
     typeof r['id'] === 'string' && UUID.test(r['id']) ? { id: r['id'] } : null,
   ),
+  'job.list': only(['active'], (r) =>
+    r['active'] === undefined ? {} : typeof r['active'] === 'boolean' ? { active: r['active'] } : null,
+  ),
   'job.cancel': only(['id'], (r) =>
     typeof r['id'] === 'string' && UUID.test(r['id']) ? { id: r['id'] } : null,
   ),

@@ -22,6 +22,7 @@ from ..services import (
     releases,
     staff,
     system,
+    telemetry,
     tickets,
     users,
 )
@@ -629,3 +630,15 @@ def system_status(request: Request) -> dict[str, Any]:
     with ctx.db.session() as s:
         current_staff(ctx, s, request, need("system.read"))
         return system.status(ctx, s, request.app.state.metrics.snapshot())
+
+
+# ------------------------------------------------------------------ telemetry (BT-06.01.14)
+
+
+@router.get("/telemetry")
+def telemetry_summary(request: Request, date_from: DateFrom = None, date_to: DateTo = None,
+                      product: Product | None = None) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, need("telemetry.read"))
+        return telemetry.summary(ctx, s, date_from=date_from, date_to=date_to, product=product)

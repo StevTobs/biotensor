@@ -416,6 +416,41 @@ def test_download_stats_in_browser(server, tmp_path):
         browser.close()
 
 
+def test_telemetry_summary_in_browser(server, tmp_path):
+    """BT-06.01.14: opt-in counters sent by a (sample) installation show up as aggregates; offline is handled."""
+    import uuid
+
+    import httpx
+
+    sample = {"schema_version": 1, "install_id": str(uuid.uuid4()), "product": "vision-forge", "app_version": "1.0.0",
+              "os": "windows", "events": [{"name": "app_started"}, {"name": "export", "value": "onnx", "count": 3}]}
+    r = httpx.post(f"{server.url}/v1/telemetry", json=sample, timeout=10)
+    assert r.status_code == 202, r.text
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        context = browser.new_context(viewport={"width": 1366, "height": 900})
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        _login(page, server)
+        page.click("[data-view=downloads]")
+        page.wait_for_selector("#telemetry-view .stats")
+        shots = Path(os.environ.get("BT_UI_SCREENSHOTS", tmp_path))
+        shots.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(shots / "telemetry.png"), full_page=True)
+        text = page.inner_text("#telemetry-view")
+        assert "Export โมเดล" in text and "onnx" in text and "1.0.0" in text
+        assert sample["install_id"] not in page.content()
+        page.select_option("[data-search=downloads] [name=product]", "vision-runtime")
+        page.click("[data-search=downloads] button[type=submit]")
+        page.wait_for_selector("#telemetry-view:has-text('ยังไม่มีข้อมูลการใช้งาน')")
+        context.set_offline(True)
+        page.click("[data-search=downloads] button[type=submit]")
+        page.wait_for_selector("#downloads-view .bt-alert--danger")
+        assert not [e for e in console_errors if "Content Security Policy" in e], console_errors
+        browser.close()
+
+
 def test_release_management_in_browser(server, tmp_path):
     """BT-06.01.07 / 08: register a SAMPLE draft, add the file, publish, see it in /v1/releases and the signed
     update manifest, then withdraw it."""

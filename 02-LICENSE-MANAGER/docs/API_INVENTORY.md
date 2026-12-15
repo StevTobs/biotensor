@@ -36,6 +36,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/catalog` | – | – | – | Product / Edition / Feature ที่ใช้งาน |
 | GET | `/v1/releases` | – | – | – | ตัวติดตั้งที่เผยแพร่แล้ว (ตอนนี้ว่าง) จาก `catalog/releases.v1.json` (BT-03.01.51) |
 | GET | `/v1/updates/{product}` | – | 600/ชม./IP | – | `current`, `channel`, `platform` → manifest ลงลายเซ็น Ed25519 (BT-06.01.08) · ไม่มีกุญแจ → 503 BT-LIC-5510 |
+| POST | `/v1/telemetry` | – | 120/ชม./IP | – | Telemetry แบบยินยอม: เหตุการณ์และค่าที่กำหนดไว้เท่านั้น ([telemetry-batch.schema.json](../../07-SHARED/api-contracts/telemetry-batch.schema.json)) → 202 (BT-06.01.14) |
 | POST | `/v1/support/tickets` | Bearer หรือ Cookie | 20/ชม./บัญชี (รวมการตอบ) | ไม่บังคับ | ต้องยืนยันอีเมล · ข้อความเท่านั้น ไม่มีไฟล์แนบ (BT-06.01.09) |
 | GET | `/v1/support/tickets` | Bearer หรือ Cookie | – | – | เฉพาะ Ticket ที่ตัวเองเปิด |
 | GET | `/v1/support/tickets/{id}` | Bearer หรือ Cookie | – | – | ไม่มีบันทึกภายในและชื่อเจ้าหน้าที่ · ของคนอื่น → 404 |
@@ -53,6 +54,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/admin/audit` | bt_admin, bt_support (`audit.read`) | – | – | action (prefix, wildcard เป็นตัวอักษร), target_type, target_id, actor (อีเมล), request_id, from/to (UTC) · บัญชีปิดแล้วแสดง "(บัญชีปิดแล้ว)" |
 | GET | `/v1/admin/reports/audit.csv` | bt_admin (`audit.export`) | – | – | ตัวกรองเดียวกัน · ≤ 50,000 แถว · กัน CSV injection · บันทึก audit |
 | GET | `/v1/admin/system` | bt_admin, bt_support (`system.read`) | – | – | ตรวจฐานข้อมูล, migration, กุญแจ, SMTP, อัตรา error + ตัวเลขคำขอของ process (BT-06.01.11) |
+| GET | `/v1/admin/telemetry` | staff ทุกบทบาท (`telemetry.read`) | – | – | สรุป Telemetry แบบรวม: เครื่องที่ใช้งานรายวัน, เหตุการณ์, การเปิดแอปตามรุ่น/OS (BT-06.01.14) |
 | GET | `/v1/admin/reports/licenses.csv` | bt_admin, bt_sales | – | – | กัน CSV formula injection |
 | POST | `/v1/admin/organizations` | bt_admin, bt_sales | – | ✓ (บังคับ) | สร้างองค์กรให้บัญชีที่มีอยู่แล้ว (BT-06.01.02) |
 | POST · PATCH · DELETE | `/v1/admin/organizations/{id}/members[/{user_id}]` | bt_admin, bt_sales | – | – | เพิ่ม / เปลี่ยนบทบาท / นำสมาชิกออก ต้องส่ง `version` |

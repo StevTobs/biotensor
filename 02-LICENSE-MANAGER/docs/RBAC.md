@@ -41,6 +41,7 @@
 | `audit.read` | ดู Audit Log | ✓ | – | ✓ |
 | `audit.export` | ส่งออก audit.csv | ✓ | – | – |
 | `system.read` | ดูสถานะระบบ | ✓ | – | ✓ |
+| `telemetry.read` | ดูสถิติ Telemetry (Opt-in) | ✓ | ✓ | ✓ |
 | `staff.read` | ดูเจ้าหน้าที่และบทบาท | ✓ | – | – |
 | `staff.manage` | เปลี่ยนบทบาทเจ้าหน้าที่ | ✓ | – | – |
 

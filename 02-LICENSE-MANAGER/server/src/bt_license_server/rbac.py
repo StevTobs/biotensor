@@ -50,6 +50,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "audit.read": _SUPPORT,
     "audit.export": _ADMIN,
     "system.read": _SUPPORT,             # BT-06.01.11 system status
+    "telemetry.read": _ALL,              # BT-06.01.14 opt-in usage aggregates
     "staff.read": _ADMIN,
     "staff.manage": _ADMIN,
 }

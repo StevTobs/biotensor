@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.15.0
+  version: 0.16.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,8 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.16.0 (BT-06.01.14 opt-in telemetry): POST /telemetry (no sign-in, enums and counts only,
+    telemetry-batch.schema.json); GET /admin/telemetry (all staff; telemetry.read). Additive.
     CHANGELOG 0.15.0 (BT-06.01.11 system monitoring): GET /admin/system (bt_admin, bt_support). Additive.
     CHANGELOG 0.14.0 (BT-06.01.10 audit log): GET /admin/audit adds target_type, actor, request_id, from, to
     (action stays a prefix, wildcards are literal); actor is hidden for closed accounts; GET /admin/reports/audit.csv
@@ -540,6 +542,32 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
+  /telemetry:
+    post:
+      tags: [public]
+      summary: Opt-in usage counters from Vision Forge / Runtime (BT-06.01.14); no sign-in, 120 / hour / IP
+      description: Sent only after the user opts in. The body holds fixed events and fixed values (or a BIOTENSOR
+        error code) - never a path, file name, class name, image or free text; unknown fields are rejected. The
+        server keeps daily counters and a per-day hash of install_id only; no IP or account is stored with it.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'telemetry-batch.schema.json' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: { type: integer }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /downloads:
     post:
       tags: [account]
@@ -1510,6 +1538,37 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /admin/telemetry:
+    get:
+      tags: [admin]
+      summary: Opt-in telemetry summary (all staff; telemetry.read) - aggregates only
+      description: Active installations per day (cannot be added up across days), event counts and app starts by
+        version and OS. Default range is the last 30 days; at most 366 days.
+      security:
+        - adminSession: []
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: product, in: query, schema: { enum: [vision-forge, vision-runtime] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, active_installs, by_event, app_starts_by_version]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  product: { type: [string, 'null'] }
+                  active_installs: { type: array, items: { type: object } }
+                  by_event: { type: array, items: { type: object } }
+                  app_starts_by_version: { type: array, items: { type: object } }
+                  note: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /admin/system:
     get:
       tags: [admin]

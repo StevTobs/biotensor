@@ -325,3 +325,22 @@ class PatchTicketRequest(Strict):
     def changes(self) -> dict[str, Any]:
         out = {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "row_version"}
         return out
+
+
+# ---------------------------------------------------------------- telemetry (BT-06.01.14)
+
+
+class TelemetryEvent(Strict):
+    name: str = Field(min_length=1, max_length=40, pattern=r"^[a-z_]+$")
+    value: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9+.-]*$")
+    count: int = Field(default=1, ge=1, le=10000)
+
+
+class TelemetryBatch(Strict):
+    """Only enums and numbers: there is no field where a path, file name, class name or free text could go."""
+    schema_version: Literal[1] = 1
+    install_id: uuid.UUID
+    product: Literal["vision-forge", "vision-runtime"]
+    app_version: str = Field(max_length=40, pattern=SEMVER_PATTERN)
+    os: Literal["windows", "linux"]
+    events: list[TelemetryEvent] = Field(min_length=1, max_length=50)

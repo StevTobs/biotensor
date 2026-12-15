@@ -48,7 +48,8 @@ def validator(name):
 
 
 examples = {p.name.removesuffix(".example.json"): load_json(p) for p in sorted((ROOT / "examples").glob("*.example.json"))}
-name_map = {"lease": "license-lease", "model-package": "model-package", "update-manifest": "update-manifest"}
+name_map = {"lease": "license-lease", "model-package": "model-package", "update-manifest": "update-manifest",
+            "telemetry-batch": "telemetry-batch"}
 for name, doc in examples.items():
     errs = list(validator(name_map[name]).iter_errors(doc))
     check(not errs, f"example {name} validates" + ("" if not errs else f": {errs[0].message}"))
@@ -77,6 +78,14 @@ bad_cases = {
         ("file name with path", lambda d: d["latest"]["files"][0].update(file_name="../evil.exe")),
         ("unknown platform", lambda d: d.update(platform="macos")),
         ("extra field", lambda d: d.update(debug=True)),
+    ],
+    "telemetry-batch": [
+        ("unknown event", lambda d: d["events"].append({"name": "file_opened"})),
+        ("value with a path", lambda d: d["events"][1].update(value="C:/data/cat.jpg")),
+        ("free text field", lambda d: d["events"][0].update(class_names=["cat"])),
+        ("extra top-level field", lambda d: d.update(hostname="lab-pc")),
+        ("bad install id", lambda d: d.update(install_id="user@example.com")),
+        ("too many events", lambda d: d.update(events=[{"name": "app_started"}] * 51)),
     ],
 }
 for schema_name, cases in bad_cases.items():

@@ -15,7 +15,7 @@ from ..context import iso
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..models import Activation, Device, License, SigningKey
-from ..services import accounts, downloads, licensing, tickets
+from ..services import accounts, downloads, licensing, telemetry, tickets
 from ..services import releases as release_service
 from . import schemas
 from .deps import CSRF_HEADER, WEB_COOKIE, bearer_token, client_ip, ctx_of, current_user, parse_uuid, web_session_token
@@ -445,6 +445,19 @@ def reply_my_ticket(ticket_id: str, body: schemas.TicketReplyRequest, request: R
     return _ticket_write(request, f"ticket-reply-{tid}", body.model_dump(mode="json"),
                          lambda ctx, s, user: tickets.customer_reply(ctx, s, user=user, ticket_id=tid, body=body.body,
                                                                      ip=client_ip(request)))
+
+
+# ------------------------------------------------------------------ telemetry (BT-06.01.14)
+
+
+@router.post("/v1/telemetry", status_code=202)
+def telemetry_batch(body: schemas.TelemetryBatch, request: Request) -> dict[str, Any]:
+    """Opt-in usage counters. No sign-in and no account link; the IP is used for the rate limit only."""
+    ctx = ctx_of(request)
+    rate_limit(ctx, "telemetry_ip", client_ip(request) or "-")
+    with ctx.db.session() as s:
+        return telemetry.record(ctx, s, install_id=str(body.install_id), product=body.product,
+                                app_version=body.app_version, os=body.os, events=body.model_dump()["events"])
 
 
 @router.get("/v1/downloads/{token}", include_in_schema=False)

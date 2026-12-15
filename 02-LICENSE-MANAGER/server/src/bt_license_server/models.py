@@ -373,3 +373,26 @@ class TicketMessage(Base):
     internal: Mapped[bool] = mapped_column(Boolean, default=False)  # staff-only note, never shown to the customer
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     __table_args__ = (Index("ix_ticket_messages_ticket", "ticket_id", "id"),)
+
+
+class TelemetryDaily(Base):
+    """Opt-in usage counters (BT-06.01.14): aggregates only, no install id, IP, file name or class name."""
+
+    __tablename__ = "telemetry_daily"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)  # YYYY-MM-DD (UTC)
+    product: Mapped[str] = mapped_column(String(30), primary_key=True)
+    app_version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    os: Mapped[str] = mapped_column(String(10), primary_key=True)
+    event: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(40), primary_key=True)  # "" when the event has no value
+    count: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class TelemetryInstall(Base):
+    """One row per installation per day, keyed by sha256(day + install id): counts active installations without
+    being able to follow one installation from one day to the next. Deleted after 90 days."""
+
+    __tablename__ = "telemetry_installs"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    install_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    product: Mapped[str] = mapped_column(String(30))

@@ -760,7 +760,42 @@ loaders.downloads = async () => {
       { label: "ดาวน์โหลด", render: (r) => r.downloads.toLocaleString("th-TH") }], d.by_version, null, "ไม่มีการดาวน์โหลดในช่วงนี้"),
     el("details", {}, el("summary", {}, "ดูเป็นตาราง"),
       table([{ label: unit, render: (r) => r.period }, { label: "ดาวน์โหลด", render: (r) => r.downloads.toLocaleString("th-TH") }], d.series)));
+  await loadTelemetry(qs);
 };
+
+// ------------------------------------------------------------------ opt-in telemetry (BT-06.01.14)
+
+const EVENT_TH = { app_started: "เปิดแอป", project_created: "สร้างโปรเจกต์", dataset_imported: "นำเข้า Dataset",
+  annotation_session: "เปิดหน้าทำ Annotation", auto_label_used: "ใช้ Auto Label", training_started: "เริ่ม Train",
+  training_finished: "Train จบ", export: "Export โมเดล", runtime_started: "เปิด Runtime",
+  inference_session: "รัน Inference", update_check: "ตรวจอัปเดต", error: "ข้อผิดพลาด" };
+
+async function loadTelemetry(qs) {
+  const box = $("#telemetry-view");
+  const params = new URLSearchParams([...qs].filter(([k]) => k !== "group"));
+  loading(box);
+  let t;
+  try { t = await api("GET", `/telemetry?${params}`); } catch (e) { loadFailed(box, e, () => loadTelemetry(qs)); return; }
+  const n = (v) => v.toLocaleString("th-TH");
+  const peak = Math.max(0, ...t.active_installs.map((r) => r.installs));
+  const latest = t.active_installs.at(-1)?.installs || 0;
+  if (!t.by_event.length) {
+    box.replaceChildren(el("div", { class: "bt-empty" }, "ยังไม่มีข้อมูลการใช้งานในช่วงนี้ (ผู้ใช้ยังไม่ได้เปิดยินยอม หรือยังไม่มีเครื่องส่งมา)"));
+    return;
+  }
+  box.replaceChildren(
+    el("div", { class: "stats" },
+      ...[["เครื่องที่ใช้งานวันล่าสุด", latest], ["เครื่องที่ใช้งานสูงสุดต่อวัน", peak]].map(([label, v]) =>
+        el("div", { class: "bt-card stat" }, el("div", { class: "bt-caption" }, label), el("div", { class: "stat__value" }, n(v))))),
+    el("h3", { class: "bt-h4" }, "เหตุการณ์"),
+    table([{ label: "เหตุการณ์", render: (r) => EVENT_TH[r.event] || r.event },
+      { label: "ค่า", render: (r) => el("span", { class: "bt-mono" }, r.value || "-") },
+      { label: "จำนวน", render: (r) => n(r.count) }], t.by_event),
+    el("h3", { class: "bt-h4" }, "การเปิดแอปแยกตามรุ่นและระบบปฏิบัติการ"),
+    table([{ label: "ผลิตภัณฑ์", render: (r) => r.product }, { label: "รุ่น", render: (r) => el("span", { class: "bt-mono" }, r.app_version) },
+      { label: "OS", render: (r) => r.os }, { label: "จำนวน", render: (r) => n(r.count) }], t.app_starts_by_version, null, "ยังไม่มีการเปิดแอปในช่วงนี้"),
+    el("p", { class: "bt-caption" }, "จำนวนเครื่องนับแยกรายวัน รวมข้ามวันไม่ได้ เพราะระบบไม่เก็บตัวระบุเครื่องที่ติดตามข้ามวัน"));
+}
 
 // ------------------------------------------------------------------ application versions (BT-06.01.07)
 

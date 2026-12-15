@@ -64,6 +64,7 @@ const IPC = {
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
   updateInstallDownloaded: 'forge:update:install-downloaded',
+  aiInstallOffline: 'forge:ai:install-offline',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -168,6 +169,11 @@ const bridge: ForgeBridge = {
       }> | null>,
     reportPdf: (runId: number) =>
       ipcRenderer.invoke(IPC.workReportPdf, runId) as Promise<ForgeResult<{ file: string }> | null>,
+    installAiOffline: () =>
+      ipcRenderer.invoke(IPC.aiInstallOffline) as Promise<ForgeResult<{
+        job_id: string;
+        variant: 'cuda' | 'cpu';
+      }> | null>,
     runWorkflowOnFolder: (params: { graph: FlowGraph; name?: string; debug?: boolean }) =>
       ipcRenderer.invoke(IPC.workWorkflowRunFolder, { ...params }) as Promise<ForgeResult<{
         job_id: string;

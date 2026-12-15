@@ -144,6 +144,7 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
       'importAnnotations',
       'importImages',
       'importVideo',
+      'installAiOffline',
       'predict',
       'predictFrame',
       'predictVideo',

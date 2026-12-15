@@ -749,6 +749,9 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       Promise.resolve({ ok: true as const, value: { job_id: 'wf-job', images: 2 } }),
     ),
     reportPdf: vi.fn(() => Promise.resolve({ ok: true as const, value: { file: 'evaluation-run-1.pdf' } })),
+    installAiOffline: vi.fn(() =>
+      Promise.resolve({ ok: true as const, value: { job_id: 'ai-job', variant: 'cpu' as const } }),
+    ),
     exportDataset: vi.fn(async () => ok({ job_id: 'dataset-export-job', folder: 'D:\\Out\\Sample-dataset' })),
   };
 }

@@ -11,6 +11,7 @@ import { t, useT } from '../i18n';
 const stepLabel = (step: string): string | undefined =>
   ({
     venv: t('เตรียมพื้นที่', 'Preparing'),
+    pack: t('ตรวจไฟล์ในชุดออฟไลน์', 'Checking the offline pack'),
     torch: t('ดาวน์โหลด PyTorch', 'Downloading PyTorch'),
     engine: t('ติดตั้ง BIOTENSOR AI Engine', 'Installing BIOTENSOR AI Engine'),
     verify: t('ตรวจสอบการติดตั้ง', 'Verifying installation'),
@@ -61,8 +62,17 @@ export function AiEngineSetup({ onInstalled }: { onInstalled?: () => void }) {
     else setError(res.error);
   };
 
+  // BT-06.03.09: no internet: install from an offline pack the IT team copied to this computer.
+  const startOffline = async () => {
+    setError(null);
+    const res = await window.forge?.work.installAiOffline();
+    if (!res) return; // dialog cancelled
+    if (res.ok) setJobId(res.value.job_id);
+    else setError(res.error);
+  };
+
   if (!st) return <span className="bt-caption">{tr('กำลังตรวจ…', 'Checking…')}</span>;
-  return <AiEngineState st={st} job={job} error={error} onStart={start} />;
+  return <AiEngineState st={st} job={job} error={error} onStart={start} onOffline={startOffline} />;
 }
 
 function AiEngineState({
@@ -70,11 +80,13 @@ function AiEngineState({
   job,
   error,
   onStart,
+  onOffline,
 }: {
   st: AiStatus;
   job: ReturnType<typeof useJob>;
   error: ForgeError | null;
   onStart: () => Promise<void>;
+  onOffline: () => Promise<void>;
 }) {
   const tr = useT();
   if (job?.status === 'running') {
@@ -158,6 +170,18 @@ function AiEngineState({
         onClick={() => void onStart()}
       >
         {tr('ติดตั้ง AI Engine', 'Install AI Engine')}
+      </button>
+      <button
+        type="button"
+        className="bt-btn bt-btn--ghost bt-btn--sm"
+        data-testid="ai-install-offline"
+        title={tr(
+          'สำหรับเครื่องที่ไม่มีอินเทอร์เน็ต: เลือกโฟลเดอร์ชุดออฟไลน์ที่ได้จากทีม IT หรือ BIOTENSOR',
+          'For computers without internet: pick the offline pack folder from your IT team or BIOTENSOR',
+        )}
+        onClick={() => void onOffline()}
+      >
+        {tr('ติดตั้งจากชุดออฟไลน์', 'Install from offline pack')}
       </button>
       {error && (
         <p className="bt-alert bt-alert--danger" role="alert" data-testid="ai-error">

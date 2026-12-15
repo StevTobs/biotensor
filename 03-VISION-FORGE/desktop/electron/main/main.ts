@@ -852,6 +852,17 @@ if (!app.requestSingleInstanceLock()) {
         return engine.call('workflow.run', { ...params, folder }, 30_000);
       },
     );
+    ipcMain.handle(IPC.aiInstallOffline, async (event): Promise<ForgeResult<unknown> | null> => {
+      // BT-06.03.09: the folder path comes from the system dialog here, never from the renderer.
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์ชุดติดตั้ง AI Engine แบบออฟไลน์ (มีไฟล์ offline-pack.json)',
+        properties: ['openDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return engine.call('ai.install', { offline_pack: folder }, 30_000);
+    });
     ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
         return false;

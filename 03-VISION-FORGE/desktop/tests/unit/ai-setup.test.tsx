@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AiStatus, JobInfo } from '../../shared/ipc';
 import { sanitizeWorkParams } from '../../electron/main/work-params';
 import { AiEngineSetup } from '../../renderer/src/views/AiEngineSetup';
@@ -92,6 +92,38 @@ describe('BT-06.03.03 AI engine install from Home', () => {
     expect(sanitizeWorkParams('ai.install', { variant: 'cpu' })).toEqual({ variant: 'cpu' });
     expect(sanitizeWorkParams('ai.install', { variant: 'rocm' })).toBeNull();
     expect(sanitizeWorkParams('ai.install', { path: 'C:/x' })).toBeNull();
+    // BT-06.03.09: the offline pack folder only comes from the main-process dialog, never from the renderer
+    expect(sanitizeWorkParams('ai.install', { offline_pack: 'C:/x' })).toBeNull();
     expect(sanitizeWorkParams('ai.status', { x: 1 })).toBeNull();
+  });
+});
+
+describe('BT-06.03.09 AI engine from an offline pack', () => {
+  it('installs from the folder picked in the dialog and shows the pack check step', async () => {
+    const work = setup(AI({}), [aiJob({ detail: { step: 'pack' }, progress: 0.04 })]);
+    render(<AiEngineSetup />);
+    await userEvent.click(await screen.findByTestId('ai-install-offline'));
+    expect(work.installAiOffline).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('ai-installing')).toHaveTextContent('ตรวจไฟล์ในชุดออฟไลน์');
+  });
+
+  it('a cancelled dialog changes nothing', async () => {
+    const work = setup(AI({}));
+    vi.mocked(work.installAiOffline).mockResolvedValueOnce(null);
+    render(<AiEngineSetup />);
+    await userEvent.click(await screen.findByTestId('ai-install-offline'));
+    expect(screen.getByTestId('ai-missing')).toBeInTheDocument();
+    expect(screen.queryByTestId('ai-error')).toBeNull();
+  });
+
+  it('a damaged pack is explained in Thai', async () => {
+    const work = setup(AI({}));
+    vi.mocked(work.installAiOffline).mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'BT-ENG-2405', message: 'a file of the offline pack is damaged' },
+    });
+    render(<AiEngineSetup />);
+    await userEvent.click(await screen.findByTestId('ai-install-offline'));
+    expect(await screen.findByTestId('ai-error')).toHaveTextContent('ชุดติดตั้งออฟไลน์ใช้ไม่ได้');
   });
 });

@@ -43,6 +43,7 @@ export const IPC = {
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
   updateInstallDownloaded: 'forge:update:install-downloaded',
+  aiInstallOffline: 'forge:ai:install-offline',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -982,7 +983,7 @@ export interface WorkMethods {
   };
   'ai.install': {
     params: { variant?: 'auto' | 'cuda' | 'cpu' };
-    result: { job_id: string; variant: 'cuda' | 'cpu' };
+    result: { job_id: string; variant: 'cuda' | 'cpu'; offline?: boolean };
   };
   'train.options': { params: Record<string, never>; result: TrainOptions };
   'train.start': {
@@ -1082,6 +1083,8 @@ export interface WorkBridge {
     name?: string;
     debug?: boolean;
   }): Promise<ForgeResult<{ job_id: string; images: number }> | null>;
+  /** BT-06.03.09: folder dialog, then the AI Engine from an offline pack (no internet). null = cancelled. */
+  installAiOffline(): Promise<ForgeResult<{ job_id: string; variant: 'cuda' | 'cpu' }> | null>;
 }
 
 export type AnnotationFormat = 'imagefolder' | 'yolo' | 'coco' | 'voc';

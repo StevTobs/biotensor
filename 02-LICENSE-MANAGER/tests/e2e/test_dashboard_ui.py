@@ -414,3 +414,52 @@ def test_download_stats_in_browser(server, tmp_path):
         page.wait_for_selector("#downloads-view .stats")
         assert not [e for e in console_errors if "Content Security Policy" in e], console_errors
         browser.close()
+
+
+def test_release_management_in_browser(server, tmp_path):
+    """BT-06.01.07 / 08: register a SAMPLE draft, add the file, publish, see it in /v1/releases and the signed
+    update manifest, then withdraw it."""
+    import httpx
+
+    sha = "cd" * 32
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+        page.click("[data-view=releases]")
+        page.wait_for_selector("#releases-table:has-text('ยังไม่มีเวอร์ชันที่ลงทะเบียน')")
+        page.click("#create-release")
+        page.fill("#dlg-version", "1.0.0")
+        page.fill("#dlg-release_notes", "SAMPLE: รุ่นทดสอบ (ตัวอย่าง)")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#release-detail:has-text('ยังไม่มีไฟล์')")
+        assert "1.0.0" in page.inner_text("#releases-table")
+
+        page.click("#release-detail button:has-text('เผยแพร่')")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('SHA-256')")  # 409: no file yet
+
+        page.click("#release-detail button:has-text('ตั้งค่าไฟล์ตัวติดตั้ง')")
+        page.fill("#dlg-file_name", "BIOTENSOR-Forge-1.0.0-Sample.exe")
+        page.fill("#dlg-sha256", sha.upper())
+        page.fill("#dlg-size", "1048576")
+        page.click("#dialog-ok")
+        page.wait_for_selector(f"#release-detail:has-text('{sha}')")
+        page.click("#release-detail button:has-text('เผยแพร่')")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#release-detail .bt-badge:has-text('published')")
+
+        rel = httpx.get(f"{server.url}/v1/releases").json()["releases"]
+        assert [(r["product"], r["version"]) for r in rel] == [("vision-forge", "1.0.0")]
+        m = httpx.get(f"{server.url}/v1/updates/vision-forge", params={"current": "0.9.0"}).json()
+        assert m["update_available"] and m["latest"]["files"][0]["sha256"] == sha and m["signature"]
+
+        page.click("#release-detail button:has-text('ถอนเวอร์ชันนี้')")
+        page.fill("#dlg-reason", "SAMPLE: ทดสอบการถอน")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#release-detail .bt-badge:has-text('withdrawn')")
+        assert httpx.get(f"{server.url}/v1/releases").json()["releases"] == []
+        assert not httpx.get(f"{server.url}/v1/updates/vision-forge", params={"current": "0.9.0"}).json()["update_available"]
+        assert page.locator("#release-detail button").count() == 0  # withdrawn is final
+        browser.close()

@@ -31,7 +31,8 @@ const fmtDate = (s) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "me
 const can = (...roles) => roles.some((r) => state.roles.includes(r));
 
 const STATUS_BADGE = { active: "success", not_started: "info", expired: "warning", suspended: "warning",
-  revoked: "danger", ended: "neutral", locked: "danger", closed: "neutral", deleted: "neutral" };
+  revoked: "danger", ended: "neutral", locked: "danger", closed: "neutral", deleted: "neutral",
+  draft: "info", published: "success", withdrawn: "danger" };
 function badge(status) {
   return el("span", { class: `bt-badge bt-badge--${STATUS_BADGE[status] || "neutral"}` }, status);
 }
@@ -759,6 +760,116 @@ loaders.downloads = async () => {
     el("details", {}, el("summary", {}, "ดูเป็นตาราง"),
       table([{ label: unit, render: (r) => r.period }, { label: "ดาวน์โหลด", render: (r) => r.downloads.toLocaleString("th-TH") }], d.series)));
 };
+
+// ------------------------------------------------------------------ application versions (BT-06.01.07)
+
+const PLATFORMS = ["windows-x64", "linux-x64", "linux-arm64"];
+const RELEASE_TH = { draft: "ร่าง", published: "เผยแพร่แล้ว", withdrawn: "ถอนแล้ว" };
+
+loaders.releases = async () => {
+  const box = $("#releases-table");
+  const form = document.querySelector('form[data-search="releases"]');
+  const qs = new URLSearchParams([...new FormData(form)].filter(([, v]) => v !== ""));
+  loading(box);
+  let d;
+  try { d = await api("GET", `/releases?${qs}`); } catch (e) { loadFailed(box, e, loaders.releases); return; }
+  box.replaceChildren(table([
+    { label: "ผลิตภัณฑ์", render: (r) => r.product },
+    { label: "เวอร์ชัน", render: (r) => el("span", { class: "bt-mono" }, r.version) },
+    { label: "Channel", render: (r) => r.channel },
+    { label: "สถานะ", render: (r) => badge(r.status) },
+    { label: "แพลตฟอร์ม", render: (r) => r.files.map((f) => f.platform).join(", ") || "—" },
+    { label: "เผยแพร่เมื่อ", render: (r) => fmtDate(r.published_at) },
+  ], d.items, (r) => openRelease(r), "ยังไม่มีเวอร์ชันที่ลงทะเบียน"));
+};
+
+function fileFields(f = {}) {
+  return [
+    { name: "platform", label: "แพลตฟอร์ม", options: PLATFORMS, value: f.platform || "windows-x64" },
+    { name: "file_name", label: "ชื่อไฟล์ตัวติดตั้ง (ไม่มี path)", value: f.file_name || "", maxlength: 200 },
+    { name: "sha256", label: "SHA-256 ของไฟล์ (64 ตัวอักษร hex ตัวเล็ก)", value: f.sha256 || "", maxlength: 64 },
+    { name: "size", label: "ขนาดไฟล์ (byte)", type: "number", value: f.size || "", min: 1 },
+  ];
+}
+const fileOf = (v) => ({ platform: v.platform, file_name: v.file_name, sha256: v.sha256.toLowerCase(), size: Number(v.size) });
+
+$("#create-release").addEventListener("click", async () => {
+  const v = await ask("ลงทะเบียนเวอร์ชันใหม่ (ร่าง)", [
+    { name: "product", label: "ผลิตภัณฑ์", options: ["vision-forge", "vision-runtime"] },
+    { name: "version", label: "เวอร์ชัน (เช่น 1.0.0 หรือ 1.1.0-beta.1)", required: true, maxlength: 40 },
+    { name: "channel", label: "Channel", options: ["stable", "beta"] },
+    ...fileFields(),
+    { name: "min_supported_version", label: "เวอร์ชันต่ำสุดที่ยังรองรับ (ต่ำกว่านี้ต้องอัปเดต, เว้นว่างได้)", maxlength: 40 },
+    { name: "release_notes", label: "Release notes (ลูกค้าเห็น)", type: "textarea", maxlength: 5000, rows: 4 },
+  ], "บันทึกเป็นร่าง");
+  if (!v || !v.version) return;
+  const body = { product: v.product, version: v.version, channel: v.channel,
+    files: v.file_name ? [fileOf(v)] : [], release_notes: v.release_notes || null,
+    min_supported_version: v.min_supported_version || null };
+  const r = await run(() => api("POST", "/releases", body, { "Idempotency-Key": crypto.randomUUID() }), "บันทึกร่างแล้ว");
+  if (r) { loaders.releases(); openRelease(r); }
+});
+
+async function releaseCall(method, r, path, body, msg) {
+  try {
+    const out = await api(method, `/releases/${encodeURIComponent(r.release_id)}${path}`, { row_version: r.row_version, ...body });
+    flash(msg, "success");
+    loaders.releases();
+    openRelease(out);
+  } catch (e) {
+    if (e.status === 401) return;
+    flash(errorText(e), "danger");
+    if (e.status === 409) loaders.releases();
+  }
+}
+
+function openRelease(r) {
+  const box = $("#release-detail");
+  box.hidden = false;
+  const rows = [["ผลิตภัณฑ์", r.product], ["เวอร์ชัน", el("span", { class: "bt-mono" }, r.version)], ["Channel", r.channel],
+    ["สถานะ", badge(r.status)], ["เวอร์ชันต่ำสุดที่รองรับ", r.min_supported_version || "—"],
+    ["สร้างเมื่อ", fmtDate(r.created_at)], ["เผยแพร่เมื่อ", fmtDate(r.published_at)],
+    ...(r.withdrawn_reason ? [["เหตุผลที่ถอน", r.withdrawn_reason]] : [])];
+  const acts = [];
+  if (can("bt_admin") && r.status !== "withdrawn") {
+    acts.push(btn("แก้ไข Release notes", async () => {
+      const v = await ask(`แก้ไข ${r.product} ${r.version}`, [
+        { name: "release_notes", label: "Release notes", type: "textarea", value: r.release_notes || "", maxlength: 5000, rows: 6 },
+        { name: "min_supported_version", label: "เวอร์ชันต่ำสุดที่ยังรองรับ (เว้นว่าง = ไม่บังคับ)", value: r.min_supported_version || "", maxlength: 40 },
+      ], "บันทึก");
+      if (v) await releaseCall("PATCH", r, "", { release_notes: v.release_notes || null, min_supported_version: v.min_supported_version || null }, "บันทึกแล้ว");
+    }, "secondary"));
+    if (r.status === "draft") {
+      acts.push(btn("ตั้งค่าไฟล์ตัวติดตั้ง", async () => {
+        const v = await ask("ไฟล์ตัวติดตั้ง (แทนไฟล์เดิมของแพลตฟอร์มเดียวกัน)", fileFields());
+        if (!v || !v.file_name) return;
+        const files = [...r.files.filter((f) => f.platform !== v.platform), fileOf(v)];
+        await releaseCall("PATCH", r, "", { files }, "บันทึกไฟล์แล้ว");
+      }, "secondary"));
+      acts.push(btn("เผยแพร่", async () => {
+        const v = await ask(`เผยแพร่ ${r.product} ${r.version} (${r.channel})`, [], "เผยแพร่");
+        if (v) await releaseCall("POST", r, "/publish", {}, "เผยแพร่แล้ว ลูกค้าเห็นในหน้าดาวน์โหลดและการตรวจอัปเดต");
+      }));
+    }
+    if (r.status === "published") acts.push(btn("ถอนเวอร์ชันนี้", async () => {
+      const v = await ask(`ถอน ${r.product} ${r.version}`, [{ name: "reason", label: "เหตุผล (บันทึกใน Audit Log)",
+        type: "textarea", required: true }], "ถอนเวอร์ชัน", true);
+      if (v && v.reason) await releaseCall("POST", r, "/withdraw", { reason: v.reason }, "ถอนเวอร์ชันแล้ว");
+    }, "danger"));
+  }
+  box.replaceChildren(
+    el("h2", { class: "bt-h3" }, `${r.product} ${r.version}`),
+    el("dl", { class: "detail__grid" }, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("h3", { class: "bt-h4" }, "ไฟล์ตัวติดตั้ง"),
+    table([{ label: "แพลตฟอร์ม", render: (f) => f.platform }, { label: "ไฟล์", render: (f) => f.file_name },
+      { label: "SHA-256", render: (f) => el("span", { class: "bt-mono" }, f.sha256) },
+      { label: "ขนาด", render: (f) => `${f.size.toLocaleString("th-TH")} byte` }], r.files, null, "ยังไม่มีไฟล์ (ต้องมีก่อนเผยแพร่)"),
+    el("h3", { class: "bt-h4" }, "Release notes"),
+    el("p", { class: "notes" }, r.release_notes || "—"),
+    el("div", { class: "actions" }, acts),
+  );
+  box.scrollIntoView({ block: "nearest" });
+}
 
 // ------------------------------------------------------------------ audit
 

@@ -311,3 +311,29 @@ class AuditLog(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     request_id: Mapped[str | None] = mapped_column(String(40))
     __table_args__ = (Index("ix_audit_target", "target_type", "target_id", "at"),)
+
+
+class Release(Base):
+    """Application versions managed in the admin console (BT-06.01.07) and served as signed update
+    manifests (BT-06.01.08). draft -> published -> withdrawn; a published version is never deleted."""
+
+    __tablename__ = "releases"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    product: Mapped[str] = mapped_column(String(30))
+    version: Mapped[str] = mapped_column(String(40))
+    channel: Mapped[str] = mapped_column(String(10), default="stable")
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    files: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)  # [{platform, file_name, sha256, size}]
+    release_notes: Mapped[str | None] = mapped_column(Text)
+    min_supported_version: Mapped[str | None] = mapped_column(String(40))
+    withdrawn_reason: Mapped[str | None] = mapped_column(String(500))
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    __table_args__ = (
+        CheckConstraint("product IN ('vision-forge','vision-runtime')", name="ck_release_product"),
+        CheckConstraint("channel IN ('stable','beta')", name="ck_release_channel"),
+        CheckConstraint("status IN ('draft','published','withdrawn')", name="ck_release_status"),
+        Index("ux_release_product_version", "product", "version", unique=True),
+    )

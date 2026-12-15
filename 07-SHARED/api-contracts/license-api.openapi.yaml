@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,9 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.12.0 (BT-06.01.07 version management, BT-06.01.08 update server): /admin/releases (list, create
+    draft, patch, publish, withdraw); GET /updates/{product} returns a signed manifest (update-manifest.schema.json);
+    /releases items add `channel` and now include releases published in the admin console. Additive.
     CHANGELOG 0.11.0 (BT-06.01.06 download statistics): GET /admin/downloads/stats and
     GET /admin/reports/downloads.csv (aggregates only, no personal data). Additive.
     CHANGELOG 0.10.0 (BT-06.01.05 licence management): License adds updated_at (microsecond precision);
@@ -443,6 +446,30 @@ paths:
                         version: { type: string }
                         released_at: { type: [string, 'null'], format: date }
                         platforms: { type: array, items: { type: string } }
+                        channel: { enum: [stable, beta] }
+  /updates/{product}:
+    get:
+      tags: [public]
+      summary: Signed update manifest for Vision Forge / Runtime (BT-06.01.08); no sign-in, 600 / hour / IP
+      description: Offers the newest published release for the channel (beta also sees stable) and platform that is
+        newer than `current`. Withdrawn and draft releases are never offered. Verify the signature as described in
+        update-manifest.schema.json; the installer itself still needs a signed-in, verified user (POST /downloads).
+      security: []
+      parameters:
+        - { name: product, in: path, required: true, schema: { enum: [vision-forge, vision-runtime] } }
+        - { name: current, in: query, required: true, schema: { $ref: '#/components/schemas/SemVer' } }
+        - { name: channel, in: query, schema: { enum: [stable, beta], default: stable } }
+        - { name: platform, in: query, schema: { enum: [windows-x64, linux-x64, linux-arm64], default: windows-x64 } }
+      responses:
+        '200':
+          description: Signed manifest
+          content:
+            application/json:
+              schema: { $ref: 'update-manifest.schema.json' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
   /downloads:
     post:
       tags: [account]
@@ -1172,6 +1199,130 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+  /admin/releases:
+    get:
+      tags: [admin]
+      summary: Application versions (all staff; releases.read), newest first per product
+      security:
+        - adminSession: []
+      parameters:
+        - { name: product, in: query, schema: { enum: [vision-forge, vision-runtime] } }
+        - { name: status, in: query, schema: { enum: [draft, published, withdrawn] } }
+      responses:
+        '200':
+          description: '{total, items}'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminRelease' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [admin]
+      summary: Register a built, signed and uploaded installer as a draft (bt_admin; releases.manage); audited
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product, version]
+              additionalProperties: false
+              properties:
+                product: { enum: [vision-forge, vision-runtime] }
+                version: { $ref: '#/components/schemas/SemVer' }
+                channel: { enum: [stable, beta], default: stable }
+                files: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ReleaseFile' } }
+                release_notes: { type: [string, 'null'], maxLength: 5000 }
+                min_supported_version: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SemVer' }] }
+      responses:
+        '201': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { description: product + version already exists, $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/releases/{release_id}:
+    patch:
+      tags: [admin]
+      summary: 'Edit a release (bt_admin). Draft - any field; published - release_notes and min_supported_version only'
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version]
+              additionalProperties: false
+              properties:
+                row_version: { type: integer, minimum: 1 }
+                channel: { enum: [stable, beta] }
+                files: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ReleaseFile' } }
+                release_notes: { type: [string, 'null'], maxLength: 5000 }
+                min_supported_version: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SemVer' }] }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: stale row_version, withdrawn, or field locked after publishing, $ref: '#/components/responses/Problem' }
+  /admin/releases/{release_id}/publish:
+    post:
+      tags: [admin]
+      summary: Publish a draft (needs at least one file with SHA-256). Repeating it returns the same result.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [row_version], additionalProperties: false, properties: { row_version: { type: integer, minimum: 1 } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/releases/{release_id}/withdraw:
+    post:
+      tags: [admin]
+      summary: Withdraw a published release; it leaves /releases and the update manifest and new download links are refused
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version, reason]
+              additionalProperties: false
+              properties:
+                row_version: { type: integer, minimum: 1 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /admin/reports/licenses.csv:
     get:
       tags: [admin]
@@ -1228,6 +1379,11 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    ReleaseId:
+      name: release_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     OptionalIdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1268,6 +1424,35 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    SemVer:
+      type: string
+      maxLength: 40
+      pattern: '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$'
+    ReleaseFile:
+      type: object
+      required: [platform, file_name, sha256, size]
+      additionalProperties: false
+      properties:
+        platform: { enum: [windows-x64, linux-x64, linux-arm64] }
+        file_name: { type: string, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$' }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        size: { type: integer, minimum: 1 }
+    AdminRelease:
+      type: object
+      properties:
+        release_id: { type: string, format: uuid }
+        product: { enum: [vision-forge, vision-runtime] }
+        version: { $ref: '#/components/schemas/SemVer' }
+        channel: { enum: [stable, beta] }
+        status: { enum: [draft, published, withdrawn] }
+        files: { type: array, items: { $ref: '#/components/schemas/ReleaseFile' } }
+        release_notes: { type: [string, 'null'] }
+        min_supported_version: { type: [string, 'null'] }
+        withdrawn_reason: { type: [string, 'null'] }
+        row_version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+        published_at: { type: [string, 'null'], format: date-time }
     Problem:
       type: object
       required: [type, title, status, code]

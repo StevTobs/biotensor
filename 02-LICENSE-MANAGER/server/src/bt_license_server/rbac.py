@@ -41,6 +41,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "licenses.export": _SALES,
     "downloads.read": _ALL,
     "downloads.export": _SALES,
+    "releases.read": _ALL,
+    "releases.manage": _ADMIN,           # register, publish, withdraw application versions
     "activations.read": _ALL,
     "activations.reset": _SUPPORT,
     "audit.read": _SUPPORT,

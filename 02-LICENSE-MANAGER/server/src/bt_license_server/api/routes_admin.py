@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -12,7 +12,7 @@ from .. import errors, policy, rbac
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..rbac import need
-from ..services import accounts, admin, customers, download_stats, licensing, organizations, staff, users
+from ..services import accounts, admin, customers, download_stats, licensing, organizations, releases, staff, users
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 from .schemas import Product
@@ -452,3 +452,67 @@ def _q(value: str | None) -> str | None:
     if len(value) > 100:
         raise ProblemError(errors.VALIDATION, "search text is too long")
     return value or None
+
+
+# ------------------------------------------------------------------ application versions (BT-06.01.07)
+
+ReleaseStatus = Literal["draft", "published", "withdrawn"]
+
+
+@router.get("/releases")
+def list_releases(request: Request, product: Product | None = None, status: ReleaseStatus | None = None) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, need("releases.read"))
+        return releases.list_releases(s, product=product, status=status)
+
+
+@router.post("/releases", status_code=201)
+def create_release(body: schemas.CreateReleaseRequest, request: Request) -> JSONResponse:
+    """Register an installer that the release pipeline built, signed and uploaded (draft; bt_admin)."""
+    ctx = ctx_of(request)
+    key = _required_idempotency_key(request)
+    payload = body.model_dump(mode="json")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("releases.manage"))
+        scope = f"admin-release-create:{user.id}"
+        cached = idempotency_lookup(s, scope, key, payload)
+        if cached:
+            return JSONResponse(cached[1], status_code=cached[0])
+        result = releases.create(ctx, s, actor=user, product=body.product, version=body.version, channel=body.channel,
+                                 files=payload["files"], release_notes=body.release_notes,
+                                 min_supported_version=body.min_supported_version, ip=client_ip(request))
+        idempotency_store(s, scope, key, payload, 201, result)
+    return JSONResponse(result, status_code=201)
+
+
+@router.patch("/releases/{release_id}")
+def patch_release(release_id: str, body: schemas.PatchReleaseRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    rid = parse_uuid(release_id, "release")
+    changes = body.changes()
+    if "files" in changes and changes["files"] is not None:
+        changes["files"] = body.model_dump(mode="json")["files"]
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("releases.manage"))
+        return releases.update(ctx, s, actor=user, release_id=rid, row_version=body.row_version, changes=changes,
+                               ip=client_ip(request))
+
+
+@router.post("/releases/{release_id}/publish")
+def publish_release(release_id: str, body: schemas.ReleaseActionRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    rid = parse_uuid(release_id, "release")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("releases.manage"))
+        return releases.publish(ctx, s, actor=user, release_id=rid, row_version=body.row_version, ip=client_ip(request))
+
+
+@router.post("/releases/{release_id}/withdraw")
+def withdraw_release(release_id: str, body: schemas.WithdrawReleaseRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    rid = parse_uuid(release_id, "release")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("releases.manage"))
+        return releases.withdraw(ctx, s, actor=user, release_id=rid, row_version=body.row_version,
+                                 reason=body.reason.strip(), ip=client_ip(request))

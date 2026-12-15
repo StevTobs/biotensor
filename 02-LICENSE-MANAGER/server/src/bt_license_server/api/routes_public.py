@@ -16,6 +16,7 @@ from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..models import Activation, Device, License, SigningKey
 from ..services import accounts, downloads, licensing
+from ..services import releases as release_service
 from . import schemas
 from .deps import CSRF_HEADER, WEB_COOKIE, bearer_token, client_ip, ctx_of, current_user, parse_uuid, web_session_token
 
@@ -341,6 +342,23 @@ def catalog(request: Request) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ downloads (BT-03.01.51)
+
+
+@router.get("/v1/updates/{product}")
+def update_check(product: str, request: Request, current: str = "", channel: str = "stable",
+                 platform: str = "windows-x64") -> dict[str, Any]:
+    """Signed update manifest for Vision Forge / Runtime (BT-06.01.08). No sign-in: an offline-licensed machine
+    can still learn that a fix exists. Sends nothing about the machine beyond what is in the query."""
+    ctx = ctx_of(request)
+    if product not in release_service.PRODUCTS:
+        raise ProblemError(errors.NOT_FOUND, "unknown product")
+    if channel not in release_service.CHANNELS or platform not in release_service.PLATFORMS or len(current) > 40:
+        raise ProblemError(errors.VALIDATION, "channel, platform or current is not valid")
+    rate_limit(ctx, "update_check_ip", client_ip(request) or "-")
+    with ctx.db.session() as s:
+        key = licensing.active_signing_key(ctx, s)
+        return release_service.update_manifest(ctx, s, key, product=product, current=current, channel=channel,
+                                        platform=platform)
 
 
 @router.get("/v1/releases")

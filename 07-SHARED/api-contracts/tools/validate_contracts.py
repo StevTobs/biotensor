@@ -48,7 +48,7 @@ def validator(name):
 
 
 examples = {p.name.removesuffix(".example.json"): load_json(p) for p in sorted((ROOT / "examples").glob("*.example.json"))}
-name_map = {"lease": "license-lease", "model-package": "model-package"}
+name_map = {"lease": "license-lease", "model-package": "model-package", "update-manifest": "update-manifest"}
 for name, doc in examples.items():
     errs = list(validator(name_map[name]).iter_errors(doc))
     check(not errs, f"example {name} validates" + ("" if not errs else f": {errs[0].message}"))
@@ -69,6 +69,14 @@ bad_cases = {
         ("bad sha256", lambda d: d["models"][0].update(sha256="xyz")),
         ("no classes", lambda d: d.update(classes=[])),
         ("unknown task", lambda d: d.update(task="pose")),
+    ],
+    "update-manifest": [
+        ("missing signature", lambda d: d.pop("signature")),
+        ("bad version", lambda d: d["latest"].update(version="1.1")),
+        ("bad sha256", lambda d: d["latest"]["files"][0].update(sha256="XYZ")),
+        ("file name with path", lambda d: d["latest"]["files"][0].update(file_name="../evil.exe")),
+        ("unknown platform", lambda d: d.update(platform="macos")),
+        ("extra field", lambda d: d.update(debug=True)),
     ],
 }
 for schema_name, cases in bad_cases.items():

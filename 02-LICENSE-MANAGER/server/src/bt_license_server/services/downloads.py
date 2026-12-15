@@ -11,7 +11,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from .. import errors, policy
-from ..context import AppContext
+from ..context import AppContext, iso
 from ..errors import ProblemError
 from ..guards import audit
 from ..models import Download, DownloadToken, User
@@ -21,11 +21,7 @@ PRODUCTS = ("vision-forge", "vision-runtime")
 _VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$")
 
 
-def published(ctx: AppContext) -> list[dict[str, Any]]:
-    """Releases from BT_LICENSE_RELEASES_FILE or the packaged catalog/releases.v1.json (reviewed in Git).
-
-    Only list an installer after it is really uploaded to BT_LICENSE_DOWNLOAD_BASE_URL/<product>/<version>/.
-    """
+def _file_releases(ctx: AppContext) -> list[dict[str, Any]]:
     path = ctx.settings.releases_file
     raw = path.read_text(encoding="utf-8") if path else \
         resources.files("bt_license_server.catalog").joinpath("releases.v1.json").read_text(encoding="utf-8")
@@ -33,8 +29,29 @@ def published(ctx: AppContext) -> list[dict[str, Any]]:
     for r in json.loads(raw).get("releases", []):
         if r.get("product") in PRODUCTS and _VERSION.match(str(r.get("version", ""))):
             out.append({"product": r["product"], "version": r["version"], "released_at": r.get("released_at"),
-                        "platforms": list(r.get("platforms", []))})
+                        "platforms": list(r.get("platforms", [])), "channel": "stable"})
     return out
+
+
+def published(ctx: AppContext, session: Session | None = None) -> list[dict[str, Any]]:
+    """Releases from BT_LICENSE_RELEASES_FILE or the packaged catalog/releases.v1.json (reviewed in Git), plus
+    releases published in the admin console (BT-06.01.07). A version that exists in the console but is not
+    published there (draft or withdrawn) is hidden even if the file lists it, so a withdrawal takes effect at once.
+
+    Only list an installer after it is really uploaded to BT_LICENSE_DOWNLOAD_BASE_URL/<product>/<version>/.
+    """
+    if session is None:
+        with ctx.db.session() as s:
+            return published(ctx, s)
+    from .releases import published_rows, withdrawn_keys  # local import: releases imports nothing from here
+
+    hidden = withdrawn_keys(session)
+    rows = {(r["product"], r["version"]): r for r in _file_releases(ctx) if (r["product"], r["version"]) not in hidden}
+    for r in published_rows(session):
+        rows[(r.product, r.version)] = {"product": r.product, "version": r.version,
+                                        "released_at": iso(r.published_at)[:10] if r.published_at else None,
+                                        "platforms": [f["platform"] for f in r.files], "channel": r.channel}
+    return list(rows.values())
 
 
 def create_link(ctx: AppContext, session: Session, user: User, product: str, version: str, ip: str | None) -> dict:
@@ -42,7 +59,7 @@ def create_link(ctx: AppContext, session: Session, user: User, product: str, ver
         raise ProblemError(errors.EMAIL_NOT_VERIFIED)
     if product not in PRODUCTS or not _VERSION.match(version):
         raise ProblemError(errors.VALIDATION, "unknown product or version")
-    if not any(r["product"] == product and r["version"] == version for r in published(ctx)):
+    if not any(r["product"] == product and r["version"] == version for r in published(ctx, session)):
         raise ProblemError(errors.RELEASE_NOT_AVAILABLE)  # no installer yet: never hand out a link to nothing
     if not ctx.settings.download_base_url:
         raise ProblemError(errors.UNAVAILABLE, "Downloads are not configured")

@@ -15,7 +15,7 @@ Contract ทุกตัวอยู่ใน [`07-SHARED/api-contracts/`](../..
 | 7 | Engine RPC | Forge UI ↔ AI Engine (ในเครื่อง) | JSON-RPC 2.0 ผ่าน stdio | [AI_ENGINE_ARCHITECTURE.md](AI_ENGINE_ARCHITECTURE.md) §3 | ร่าง (รายการ method) |
 | 8 | Runtime Pro API | ระบบลูกค้า → Runtime (ในเครือข่ายลูกค้า) | HTTP REST | [RUNTIME_ARCHITECTURE.md](RUNTIME_ARCHITECTURE.md) §4 | ร่าง (รายการ endpoint) |
 | 9 | Plugin API | Forge / Runtime → Plugin | Python entry point | [PLUGIN_ARCHITECTURE.md](PLUGIN_ARCHITECTURE.md) | ร่าง |
-| 10 | Update manifest | Forge / Runtime → Update Server | JSON ลงลายเซ็น | ยังไม่ร่าง | BT-06.03 |
+| 10 | Update manifest | Forge / Runtime → Update Server (License Manager `GET /v1/updates/{product}`) | JSON ลงลายเซ็น | ฝั่ง server ทำแล้ว (BT-06.01.08): [update-manifest.schema.json](../../07-SHARED/api-contracts/update-manifest.schema.json) · ฝั่ง client ยังไม่ทำ | BT-06.01 / BT-06.03 |
 | 11 | Telemetry (Opt-in) | Forge → Cloud | HTTPS | ยังไม่ร่าง ต้องผ่าน Privacy Review | BT-06.01 |
 | 12 | TGTS | TGTS Edge / Server ↔ ระบบกลาง | ตาม repo TGTS | ยังไม่ร่าง ห้ามแก้ฝั่ง TGTS จาก repo นี้ | BT-07 |
 

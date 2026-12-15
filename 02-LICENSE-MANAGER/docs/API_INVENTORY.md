@@ -35,6 +35,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/keys` | – | – | – | public keys + endorsement (สำหรับ rotation) |
 | GET | `/v1/catalog` | – | – | – | Product / Edition / Feature ที่ใช้งาน |
 | GET | `/v1/releases` | – | – | – | ตัวติดตั้งที่เผยแพร่แล้ว (ตอนนี้ว่าง) จาก `catalog/releases.v1.json` (BT-03.01.51) |
+| GET | `/v1/updates/{product}` | – | 600/ชม./IP | – | `current`, `channel`, `platform` → manifest ลงลายเซ็น Ed25519 (BT-06.01.08) · ไม่มีกุญแจ → 503 BT-LIC-5510 |
 | POST | `/v1/downloads` | Bearer หรือ Cookie | 20/ชม./บัญชี | – | ต้องยืนยันอีเมล + รุ่นต้องอยู่ใน `/v1/releases` (ไม่มี → 404 BT-LIC-4404) → token 10 นาที |
 | GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
 | POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
@@ -57,6 +58,11 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
 | GET | `/v1/admin/downloads/stats` | ทุกบทบาท staff (`downloads.read`) | – | – | `from`/`to` (UTC, ≤ 366 วัน), `product`, `group`=day/week/month · ตัวเลขรวมเท่านั้น ไม่มีอีเมล/รหัสผู้ใช้ |
 | GET | `/v1/admin/reports/downloads.csv` | bt_admin, bt_sales (`downloads.export`) | – | – | ตัวกรองเดียวกับ `/downloads/stats` · ตัวเลขรวม · บันทึก audit |
+| GET | `/v1/admin/releases` | ทุกบทบาท staff (`releases.read`) | – | – | ตัวกรอง product, status |
+| POST | `/v1/admin/releases` | bt_admin (`releases.manage`) | – | ต้องมี | สร้างร่าง · ซ้ำ product+version → 409 · audit `release.create` |
+| PATCH | `/v1/admin/releases/{id}` | bt_admin | – | – | `row_version` (ค่าเก่า → 409) · หลังเผยแพร่แก้ได้เฉพาะ release_notes, min_supported_version |
+| POST | `/v1/admin/releases/{id}/publish` | bt_admin | – | (ทำซ้ำได้) | ต้องมีไฟล์ + SHA-256 · audit `release.publish` |
+| POST | `/v1/admin/releases/{id}/withdraw` | bt_admin | – | (ทำซ้ำได้) | ต้องระบุเหตุผล · หายจาก `/v1/releases` และ update manifest ทันที |
 
 ## Error code
 

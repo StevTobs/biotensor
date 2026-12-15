@@ -32,6 +32,8 @@
 | `licenses.export` | ส่งออก licenses.csv | ✓ | ✓ | – |
 | `downloads.read` | ดูสถิติดาวน์โหลด | ✓ | ✓ | ✓ |
 | `downloads.export` | ส่งออก downloads.csv | ✓ | ✓ | – |
+| `releases.read` | ดูเวอร์ชันโปรแกรม | ✓ | ✓ | ✓ |
+| `releases.manage` | ลงทะเบียน / เผยแพร่ / ถอนเวอร์ชัน | ✓ | – | – |
 | `activations.read` | ดูอุปกรณ์ | ✓ | ✓ | ✓ |
 | `activations.reset` | Reset อุปกรณ์ | ✓ | – | ✓ |
 | `audit.read` | ดู Audit Log | ✓ | – | ✓ |

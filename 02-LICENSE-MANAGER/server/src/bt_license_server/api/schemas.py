@@ -219,3 +219,66 @@ class SetStaffRolesRequest(Strict):
     """PUT /admin/staff/{id}/roles (BT-06.01.04). `expected` = the roles the admin saw (stale = 409); [] = no access."""
     roles: list[StaffRoleName] = Field(max_length=3)
     expected: list[StaffRoleName] = Field(max_length=3)
+
+
+# ---------------------------------------------------------------- releases (BT-06.01.07)
+
+SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$"
+
+
+def _clean_release_notes(v: str | None) -> str | None:
+    if v is None:
+        return None
+    if _CONTROL.search(v):
+        raise ValueError("release_notes must not contain control characters")
+    return v.strip() or None
+
+
+class ReleaseFile(Strict):
+    platform: Literal["windows-x64", "linux-x64", "linux-arm64"]
+    file_name: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size: int = Field(ge=1, le=20_000_000_000)
+
+
+def _unique_platforms(v: list[ReleaseFile] | None) -> list[ReleaseFile] | None:
+    if v is not None and len({f.platform for f in v}) != len(v):
+        raise ValueError("one file per platform")
+    return v
+
+
+class CreateReleaseRequest(Strict):
+    """POST /admin/releases: register a built, signed and uploaded installer as a draft."""
+    product: Literal["vision-forge", "vision-runtime"]
+    version: str = Field(max_length=40, pattern=SEMVER_PATTERN)
+    channel: Literal["stable", "beta"] = "stable"
+    files: list[ReleaseFile] = Field(default_factory=list, max_length=3)
+    release_notes: str | None = Field(default=None, max_length=5000)
+    min_supported_version: str | None = Field(default=None, max_length=40, pattern=SEMVER_PATTERN)
+
+    _files = field_validator("files")(lambda cls, v: _unique_platforms(v))
+    _notes = field_validator("release_notes")(lambda cls, v: _clean_release_notes(v))
+
+
+class PatchReleaseRequest(Strict):
+    """Draft: any field. Published: release_notes and min_supported_version only (else 409)."""
+    row_version: int = Version
+    channel: Literal["stable", "beta"] | None = None
+    files: list[ReleaseFile] | None = Field(default=None, max_length=3)
+    release_notes: str | None = Field(default=None, max_length=5000)
+    min_supported_version: str | None = Field(default=None, max_length=40, pattern=SEMVER_PATTERN)
+
+    _files = field_validator("files")(lambda cls, v: _unique_platforms(v))
+    _notes = field_validator("release_notes")(lambda cls, v: _clean_release_notes(v))
+
+    def changes(self) -> dict[str, Any]:
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "row_version"}
+
+
+class ReleaseActionRequest(Strict):
+    row_version: int = Version
+
+
+class WithdrawReleaseRequest(Strict):
+    row_version: int = Version
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")

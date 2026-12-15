@@ -28,7 +28,7 @@ Forge ──(4) ทุก 30 วัน: Refresh (ลงชื่อด้วย 
 | `issued_at`, `server_time` | เวลาจาก Server (ใช้ตรวจนาฬิกาเครื่อง) |
 | `refresh_after` | `issued_at` + 30 วัน (ตรวจรายเดือน) |
 | `expires_at` | `refresh_after` + Offline Grace Period (`[❓ D-04]`, ค่าเริ่มที่เสนอ 14 วัน) และไม่เกินวันหมดอายุ License |
-| `license_expires_at` | วันหมดอายุของสิทธิ์ (Lite = Activate ครั้งแรก + 90 วัน `[❓ D-02]`, Enterprise = `null`) |
+| `license_expires_at` | วันหมดอายุของสิทธิ์ (Lite = Activate ครั้งแรก + 7 วัน หรือ `trial_days` ที่ bt_admin ตั้ง, Enterprise = `null`) |
 | `key_id`, `signature` | ระบุกุญแจที่ใช้ลงชื่อ (รองรับ Key Rotation) และลายเซ็น Ed25519 บน JSON แบบ canonical (RFC 8785) |
 
 ## 3. สถานะของแอปตาม Lease

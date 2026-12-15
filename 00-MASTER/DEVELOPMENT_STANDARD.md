@@ -50,7 +50,7 @@
 - ระดับ: `debug` (ปิดใน production), `info` (เหตุการณ์ทางธุรกิจ), `warning` (ผิดปกติแต่ทำงานต่อ), `error` (งานล้มเหลว), `critical` (ระบบใช้งานไม่ได้)
 - **ห้าม log:** รหัสผ่าน, token, license key เต็ม, private key, เนื้อหาภาพ, ข้อมูลส่วนบุคคลเกินจำเป็น (Email ให้ mask เป็น `o***@example.com`) · ใช้ redaction filter กลางที่ทดสอบได้
 - Desktop: log อยู่ใน `%LOCALAPPDATA%\BIOTENSOR\<app>\logs\` หมุนไฟล์ 10 MB × 5 · ปุ่ม "ส่ง log ให้ Support" ให้ผู้ใช้ดูไฟล์ก่อนส่ง
-- Server: ส่ง stdout ให้ระบบรวม log ของ Infrastructure (BT-10) เก็บ 90 วัน · `audit_log` แยกในฐานข้อมูล เก็บตามนโยบายสัญญา
+- Server: ส่ง stdout ให้ระบบรวม log ของ Infrastructure (BT-10) เก็บไม่เกิน 1 ปี (journald บน production, Privacy ข้อ 6) · `audit_log` แยกในฐานข้อมูล เก็บ 1 ปี (02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md E-2)
 
 ## 4. Configuration Management (BT-01.03.16)
 

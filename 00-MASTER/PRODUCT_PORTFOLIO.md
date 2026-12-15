@@ -11,7 +11,7 @@
 
 ## เงื่อนไขที่ตกลงแล้ว
 
-- **Lite:** ฟรี 90 วัน, Workflow สูงสุด 2 AI Nodes (ไม่นับ Input / Output)
+- **Lite:** ฟรี 7 วันนับจาก Activate ครั้งแรก (เจ้าของสั่ง 2026-12-13 เดิม 90 วัน; bt_admin ขยายได้ เกิน 30 วันต้องระบุเหตุผล), Workflow สูงสุด 2 AI Nodes (ไม่นับ Input / Output)
 - **License:** Activate ครั้งแรกออนไลน์ → ใช้ Offline ได้, ตรวจสอบทุกเดือน, 1 Active Device ต่อ Seat, ย้ายเครื่องได้, รายปี (Enterprise แบบ Lifetime)
 - **Runtime Free:** single-model inference ไม่จำกัดเครื่อง
 - **Runtime Pro:** multi-model automation และ API

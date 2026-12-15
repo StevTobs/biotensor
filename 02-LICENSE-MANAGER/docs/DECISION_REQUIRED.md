@@ -101,5 +101,5 @@
 | F-1 | ระยะที่ admin ตั้งได้ | **เจ้าของตัดสิน 2026-12-14:** ไม่จำกัด แต่ไม่ควรเกิน 30 วัน → เกิน 30 วันต้องใส่เหตุผล (server ตรวจ, เก็บใน audit, Dashboard เตือน) · เพดานกันพิมพ์ผิด 365 วัน | – |
 | F-2 | trial ที่ออกไปแล้วตอน 90 วันแต่ยังไม่เริ่มนับ | **เจ้าของตัดสิน 2026-12-14: ไม่เก็บ 90 วัน** → production 2 รายการปรับเป็นค่าเริ่มต้น 7 วันแล้ว (สำรอง DB ก่อน, audit `license.update` เหตุผล "owner decision 2026-12-14") | – |
 | F-3 | trial ที่เริ่มนับแล้ว | ไม่แตะ (`expires_at` เดิม) | – |
-| F-4 | เอกสาร 00-MASTER ยังเขียน 90 วัน: FEATURE_MATRIX.md, LICENSE_ARCHITECTURE.md, PRODUCT_PORTFOLIO.md, BIOTENSOR_MASTER_BLUEPRINT.md, DEVELOPMENT_STANDARD.md, Checklist ("Lite ฟรี 90 วัน") | BT-03 ไม่แก้ (นอกโฟลเดอร์งาน) | เจ้าของเลือกผู้แก้ (แนะนำ: agent เอกสารกลาง / เจ้าของ) ห้าม agent ติ๊ก Checklist เอง |
+| F-4 | เอกสาร 00-MASTER ยังเขียน 90 วัน: FEATURE_MATRIX.md, LICENSE_ARCHITECTURE.md, PRODUCT_PORTFOLIO.md, BIOTENSOR_MASTER_BLUEPRINT.md, DEVELOPMENT_STANDARD.md, Checklist ("Lite ฟรี 90 วัน") | **แก้แล้ว 2026-12-16** (เจ้าของสั่ง BT-03) — Checklist แก้เฉพาะชื่อรายการ ไม่ได้ติ๊ก | — |
 | F-5 | `catalog_version` | คงที่ 1 (เปลี่ยนแค่ระยะ trial ไม่ใช่ entitlement) | – |

@@ -146,6 +146,8 @@ for path, ops in api["paths"].items():
         declared = {p["name"] for p in params if p.get("in") == "path"}
         check(needed == declared, f"{method.upper()} {path} path params {sorted(needed)}")
         check(bool(op.get("responses")), f"{method.upper()} {path} has responses")
+        # BT-06.04.05 API Documentation: every operation is documented for readers of the rendered reference
+        check(bool(op.get("summary")) and bool(op.get("tags")), f"{method.upper()} {path} has a summary and a tag")
 
 codes = load_json(ROOT / "error-codes.json")["codes"]
 names = [c["code"] for c in codes]

@@ -1,6 +1,6 @@
 # API Contracts (BT-01.03.07)
 
-Source of truth ของการเชื่อมต่อระหว่างระบบ รายการทั้งหมดดู [API_INVENTORY.md](../../00-MASTER/architecture/API_INVENTORY.md)
+Source of truth ของการเชื่อมต่อระหว่างระบบ รายการทั้งหมดดู [API_INVENTORY.md](../../00-MASTER/architecture/API_INVENTORY.md) · เอกสารสำหรับผู้อ่าน: [API_DOCUMENTATION.md](API_DOCUMENTATION.md) (สร้าง HTML reference ด้วย `tools/render_api_docs.py`)
 
 | ไฟล์ | ใช้ระหว่าง | ฉบับ |
 |---|---|---|

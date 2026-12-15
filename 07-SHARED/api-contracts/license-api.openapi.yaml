@@ -656,6 +656,7 @@ paths:
   /admin/me:
     get:
       tags: [admin]
+      summary: Signed-in staff user with roles and permissions (all staff)
       security:
         - adminSession: []
       responses:

@@ -54,6 +54,41 @@ import '../../styles/account.css';
             />
           </p>
           <ul class="release-list" id="release-list"></ul>
+          <div class="install-note">
+            <h3>
+              <T
+                en="Windows may warn you when you install"
+                th="Windows อาจแสดงคำเตือนตอนติดตั้ง"
+              />
+            </h3>
+            <p>
+              <T
+                en="This Early Access installer is not yet signed with a code-signing certificate, so Windows SmartScreen may show “Windows protected your PC”."
+                th="ตัวติดตั้งรุ่น Early Access นี้ยังไม่มีลายเซ็นดิจิทัล (Code Signing) Windows SmartScreen จึงอาจแสดงข้อความ “Windows protected your PC”"
+              />
+            </p>
+            <ol>
+              <li>
+                <T
+                  en="Before installing, check that the file’s SHA-256 matches the value above. In PowerShell, run this in the folder with the file:"
+                  th="ก่อนติดตั้ง ตรวจว่า SHA-256 ของไฟล์ตรงกับค่าด้านบน โดยรันคำสั่งนี้ใน PowerShell ในโฟลเดอร์ที่มีไฟล์:"
+                />
+                <code>Get-FileHash .\BIOTENSOR-Vision-Forge-Setup-*.exe</code>
+              </li>
+              <li>
+                <T
+                  en="If it matches, select More info, then Run anyway."
+                  th="ถ้าตรงกัน กด More info แล้วกด Run anyway"
+                />
+              </li>
+              <li>
+                <T
+                  en="If the value does not match, or the file came from anywhere other than www.biotensor.tech, do not install it."
+                  th="ถ้าค่าไม่ตรง หรือได้ไฟล์มาจากที่อื่นที่ไม่ใช่ www.biotensor.tech อย่าติดตั้ง"
+                />
+              </li>
+            </ol>
+          </div>
         </div>
         <div class="message" id="downloads-message" hidden></div>
         <div class="message-actions" id="downloads-actions"></div>

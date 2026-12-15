@@ -1,0 +1,51 @@
+[project]
+name = "biotensor-runtime"
+version = "0.1.0"
+description = "BIOTENSOR Vision Runtime Free / Pro: run Vision Forge model packages locally (BT-05.01.18 / .19)"
+requires-python = ">=3.11"
+dependencies = [
+    "biotensor-package>=1.1",   # .btpkg checks (07-SHARED)
+    "bt-license-client>=0.1",   # Runtime Pro entitlements (BT-03)
+    "onnxruntime>=1.20",        # MIT
+    "numpy>=1.26",
+    "pillow>=10.4",             # MIT-CMU
+]
+
+[project.optional-dependencies]
+video = ["opencv-python-headless>=4.10"]   # Apache-2.0; video files, USB cameras, RTSP
+api = ["fastapi>=0.115", "uvicorn>=0.30"]   # MIT / BSD; Runtime Pro REST API
+openvino = ["openvino>=2025.0"]             # Apache-2.0; Intel CPU / GPU / NPU
+gpu = ["onnxruntime-gpu>=1.20"]             # MIT; NVIDIA CUDA
+
+[project.scripts]
+biotensor-runtime = "biotensor_runtime.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8", "onnx>=1.17", "httpx>=0.28", "fastapi>=0.115", "uvicorn>=0.30", "opencv-python-headless>=4.10"]
+
+[tool.uv.sources]
+biotensor-package = { path = "../../07-SHARED/shared-sdk/btpkg", editable = true }
+bt-license-client = { path = "../../02-LICENSE-MANAGER/client-sdk", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/biotensor_runtime"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S108", "S603", "S310"]

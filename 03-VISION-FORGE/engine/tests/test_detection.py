@@ -170,3 +170,25 @@ def test_label_rle_matches_the_annotation_format() -> None:
     full = np.ones((2, 2), dtype=bool)
     assert _rle(full) == {"size": [2, 2], "counts": [0, 4]}
     assert sum(_rle(m)["counts"]) == 12
+
+
+def test_loop_free_mask_paste_matches_torchvision() -> None:
+    """BT-05.01.04: the exported graph pastes masks without torchvision's scripted loop (OpenVINO cannot convert
+    an ONNX Loop); the result must equal torchvision's paste_masks_in_image for boxes inside the picture."""
+    from torchvision.models.detection.roi_heads import paste_masks_in_image
+
+    from biotensor_engine.models.detection import paste_masks
+
+    g = torch.Generator().manual_seed(0)
+    worst = 0.0
+    for _ in range(50):
+        n = 5
+        h, w = (int(v) for v in torch.randint(20, 160, (2,), generator=g))
+        masks = torch.rand(n, 1, 28, 28, generator=g)
+        xy = torch.rand(n, 2, generator=g) * torch.tensor([w, h]) * 0.9
+        wh = torch.rand(n, 2, generator=g) * torch.tensor([w, h]) * 0.8 + 0.3
+        boxes = torch.cat([xy, torch.minimum(xy + wh, torch.tensor([w, h]).float())], 1)
+        a = paste_masks_in_image(masks, boxes, (h, w))[:, 0]
+        worst = max(worst, float((a - paste_masks(masks, boxes, h, w)).abs().max()))
+    assert worst < 1e-4
+

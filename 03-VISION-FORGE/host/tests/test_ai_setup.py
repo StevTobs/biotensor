@@ -44,6 +44,7 @@ class Fake:
         (tmp / "res" / "ai").mkdir(parents=True)
         (tmp / "res" / "uv.exe").write_bytes(b"")
         (tmp / "res" / "ai" / "biotensor_engine-0.1.0-py3-none-any.whl").write_bytes(b"")
+        (tmp / "res" / "ai" / "biotensor_package-1.1.0-py3-none-any.whl").write_bytes(b"")
         self.manifest = tmp / "res" / "ai" / "weights.json"
         self.manifest.write_text(json.dumps({"weights": {"m": {
             "file": "m-1234.pth", "url": "https://download.pytorch.org/models/m-1234.pth", "bytes": len(WEIGHT),
@@ -95,7 +96,9 @@ def test_install_builds_engine_then_switches_in(tmp_path: Path) -> None:
     assert "--extra-index-url" not in torch_cmd  # uv would prefer PyPI's CPU-only torch
     verify = next(c for c in fake.calls if c[1:3] == ["-I", "-c"])
     assert "torch.version.cuda" in verify[-1]
-    assert any(c[-1].endswith(".whl") for c in fake.calls)
+    engine_cmd = next(c for c in fake.calls if c[-1].endswith(".whl"))
+    assert engine_cmd[-1].endswith("biotensor_engine-0.1.0-py3-none-any.whl")
+    assert engine_cmd[-2].endswith("biotensor_package-1.1.0-py3-none-any.whl")  # shared library, not on PyPI
     assert (tmp_path / "weights" / "m-1234.pth").read_bytes() == WEIGHT
     assert not (tmp_path / "home" / ".cache").exists()  # download cache freed after success
 

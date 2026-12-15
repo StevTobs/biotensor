@@ -136,5 +136,10 @@ check(len(names) == len(set(names)), f"error-codes.json: {len(names)} unique cod
 check(all(re.fullmatch(r"BT-[A-Z]{3}-[0-9]{4}", n) for n in names), "error-codes.json: codes match BT-XXX-0000")
 check(all(400 <= c["http_status"] <= 599 and c["title"] for c in codes), "error-codes.json: error statuses and titles")
 
+# The shared .btpkg library (07-SHARED/shared-sdk/btpkg) ships a copy of the model-package schema.
+copy_path = ROOT.parent / "shared-sdk" / "btpkg" / "src" / "biotensor_package" / "model-package.schema.json"
+check(copy_path.read_bytes() == (ROOT / "model-package.schema.json").read_bytes(),
+      "shared-sdk/btpkg schema copy equals model-package.schema.json")
+
 print(f"\n{'FAILED' if errors else 'OK'}: {len(errors)} problem(s)")
 sys.exit(1 if errors else 0)

@@ -173,3 +173,165 @@ def compare_outputs(
                 )
             )
     return checks
+
+
+# ---------------------------------------------------------------------------------------------- conversions
+# BT-05.01.02 onwards: a converted model (ONNX, OpenVINO, ...) runs different kernels than PyTorch, so raw
+# tensors are not bit-comparable and detectors may return the same detections in a different order.
+# Converted models are therefore compared on decisions: class, score, box and mask of each detection,
+# matched one to one, with tolerances measured per precision (see NATIVE_MODEL_TEST_REPORT / CONVERSION docs).
+
+
+@dataclass(frozen=True)
+class ConversionTolerance:
+    """Allowed difference between the native model and a converted one, on decisions.
+
+    FP32 defaults come from measurements on trained BT-04 models (ONNX Runtime CPU vs PyTorch CPU):
+    max score difference 6.4e-6, max normalised box difference 2.4e-6, classification probabilities 0.
+    prob_atol 1e-4 and box_atol 1e-5 leave ~15x / ~4x headroom and are still far below anything that
+    changes a decision (1e-5 of a 640 px image = 0.0064 px). Lower precisions get their own values.
+    """
+
+    prob_atol: float = 1e-4
+    box_atol: float = 1e-5
+    min_mask_iou: float = 0.99
+    mask_threshold: float = 0.5
+    min_class_agreement: float = 1.0  # classification: share of inputs whose top-1 class must stay the same
+
+    def as_dict(self) -> dict[str, float]:
+        return asdict(self)
+
+
+def decode(task: str, outputs: Outputs, score_threshold: float, mask_is_probability: bool) -> dict[str, Any]:
+    """Runtime-style decoding: softmax / detr-boxes / detr-boxes-masks (no sorting assumptions)."""
+    if task == "classification":
+        probs = torch.softmax(outputs["logits"].float(), dim=-1)
+        conf, cls = probs.max(dim=-1)
+        return {"probabilities": probs, "classes": cls, "confidence": conf}
+    probs = torch.softmax(outputs["pred_logits"].float(), dim=-1)[..., :-1]
+    scores, labels = probs.max(dim=-1)
+    images = []
+    for i in range(scores.shape[0]):
+        det: dict[str, torch.Tensor] = {"labels": labels[i], "scores": scores[i], "boxes": outputs["pred_boxes"][i].float()}
+        if task == "instance-segmentation":
+            m = outputs["pred_masks"][i].float()
+            det["mask_prob"] = m if mask_is_probability else torch.sigmoid(m)
+        images.append(det)
+    return {"images": images, "score_threshold": score_threshold}
+
+
+def _match_image(
+    r: Mapping[str, torch.Tensor], c: Mapping[str, torch.Tensor], tol: ConversionTolerance, thr: float, masks: bool
+) -> dict[str, Any]:
+    def kept(d: Mapping[str, torch.Tensor]) -> list[int]:
+        # detections whose score sits within prob_atol of the threshold may legitimately fall on either side
+        s = d["scores"]
+        return [int(k) for k in ((s >= thr) & ((s - thr).abs() > tol.prob_atol)).nonzero().flatten()]
+
+    def ambiguous(d: Mapping[str, torch.Tensor], idx: list[int], k: int) -> bool:
+        # another detection of the same class with (almost) the same score: NMS order between them is undefined
+        return any(
+            j != k and int(d["labels"][j]) == int(d["labels"][k]) and abs(float(d["scores"][j] - d["scores"][k])) <= tol.prob_atol
+            for j in idx
+        )
+
+    ri, ci = kept(r), kept(c)
+    used: set[int] = set()
+    pairs: list[tuple[int, int]] = []
+    unmatched_ref: list[int] = []
+    for k in sorted(ri, key=lambda k: -float(r["scores"][k])):
+        best: tuple[float, int] | None = None
+        for j in ci:
+            if j in used or int(c["labels"][j]) != int(r["labels"][k]):
+                continue
+            if abs(float(r["scores"][k] - c["scores"][j])) > tol.prob_atol:
+                continue
+            d = float((r["boxes"][k] - c["boxes"][j]).abs().max())
+            if d <= tol.box_atol and (best is None or d < best[0]):
+                best = (d, j)
+        if best is None:
+            unmatched_ref.append(k)
+        else:
+            used.add(best[1])
+            pairs.append((k, best[1]))
+    unmatched_cand = [j for j in ci if j not in used]
+    hard = [k for k in unmatched_ref if not ambiguous(r, ri, k)] + [j for j in unmatched_cand if not ambiguous(c, ci, j)]
+    result: dict[str, Any] = {
+        "reference": len(ri),
+        "candidate": len(ci),
+        "matched": len(pairs),
+        "ambiguous_ties": len(unmatched_ref) + len(unmatched_cand) - len(hard),
+        "unmatched": len(hard),
+        "max_score_diff": max((abs(float(r["scores"][a] - c["scores"][b])) for a, b in pairs), default=0.0),
+        "max_box_diff": max((float((r["boxes"][a] - c["boxes"][b]).abs().max()) for a, b in pairs), default=0.0),
+    }
+    if masks:
+        ious = []
+        for a, b in pairs:
+            ma, mb = r["mask_prob"][a] > tol.mask_threshold, c["mask_prob"][b] > tol.mask_threshold
+            ious.append(_mask_iou(ma, mb) if ma.shape == mb.shape else 0.0)
+        result["min_mask_iou"] = min(ious, default=1.0)
+    return result
+
+
+def compare_converted(
+    task: str,
+    reference: Outputs,
+    candidate: Outputs,
+    tol: ConversionTolerance,
+    score_threshold: float,
+    *,
+    mask_is_probability: bool,
+    prefix: str = "",
+) -> list[dict[str, Any]]:
+    """Decision-level comparison of a converted model against the native model (one check per image / batch)."""
+    checks: list[dict[str, Any]] = []
+    keys_ok = set(reference) == set(candidate)
+    checks.append(_check(f"{prefix}output_keys_match", keys_ok, keys=sorted(reference)))
+    if not keys_ok:
+        return checks
+    shapes_ok = all(tuple(reference[k].shape) == tuple(candidate[k].shape) for k in reference)
+    checks.append(
+        _check(f"{prefix}output_shapes_match", shapes_ok, shapes={k: list(reference[k].shape) for k in sorted(reference)})
+    )
+    if not shapes_ok:
+        return checks
+    finite = all(bool(torch.isfinite(candidate[k].float()).all()) for k in candidate)
+    checks.append(_check(f"{prefix}outputs_finite", finite))
+    if not finite:
+        return checks
+    ref = decode(task, reference, score_threshold, mask_is_probability)
+    cand = decode(task, candidate, score_threshold, mask_is_probability)
+    if task == "classification":
+        agree = float((ref["classes"] == cand["classes"]).float().mean())
+        checks.append(
+            _check(
+                f"{prefix}predicted_class_agreement",
+                agree >= tol.min_class_agreement,
+                agreement=agree,
+                minimum=tol.min_class_agreement,
+            )
+        )
+        checks.append(
+            _check(
+                f"{prefix}probabilities_close",
+                _max_abs(ref["probabilities"], cand["probabilities"]) <= tol.prob_atol,
+                max_abs_diff=_max_abs(ref["probabilities"], cand["probabilities"]),
+                limit=tol.prob_atol,
+            )
+        )
+        return checks
+    for i, (r, c) in enumerate(zip(ref["images"], cand["images"], strict=True)):
+        m = _match_image(r, c, tol, score_threshold, task == "instance-segmentation")
+        ok = m["unmatched"] == 0
+        checks.append(_check(f"{prefix}image{i}.detections_match", ok, **{k: v for k, v in m.items() if k != "min_mask_iou"}))
+        if "min_mask_iou" in m:
+            checks.append(
+                _check(
+                    f"{prefix}image{i}.mask_iou",
+                    m["min_mask_iou"] >= tol.min_mask_iou,
+                    min_iou=m["min_mask_iou"],
+                    minimum=tol.min_mask_iou,
+                )
+            )
+    return checks

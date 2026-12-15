@@ -18,6 +18,10 @@
   color: #0f9a6f;
 }
 .status-early-access {
+  color: var(--bt-color-blue-700);
+}
+.dark-section .status-early-access,
+.page-hero .status-early-access {
   color: var(--blue);
 }
 .status-pilot {

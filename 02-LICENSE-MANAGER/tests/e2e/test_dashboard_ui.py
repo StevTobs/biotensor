@@ -550,3 +550,25 @@ def test_audit_log_in_browser(server, tmp_path):
         page.wait_for_selector("#audit-table:has-text('ไม่พบรายการ')")
         browser.close()
     assert httpx.get(f"{server.url}/v1/admin/reports/audit.csv").status_code == 401
+
+
+def test_system_status_in_browser(server, tmp_path):
+    """BT-06.01.11: checks with icon + word, metrics tiles, refresh, server error shown in Thai."""
+    shots = Path(os.environ.get("BT_UI_SCREENSHOTS", tmp_path))
+    shots.mkdir(parents=True, exist_ok=True)
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        _login(page, server)
+        page.click("[data-view=system]")
+        page.wait_for_selector("#system-view .checks")
+        assert page.locator("#system-view [data-check]").count() == 5
+        assert page.get_attribute("[data-check=database]", "data-status") == "ok"
+        assert "✓ ปกติ" in page.inner_text("[data-check=migrations]")
+        assert "ms" in page.inner_text("#system-view .stats")
+        page.screenshot(path=str(shots / "system.png"), full_page=True)
+        page.route("**/v1/admin/system", lambda route: route.fulfill(status=500, body="{}",
+                                                                      content_type="application/problem+json"))
+        page.click("#system-refresh")
+        page.wait_for_selector("#system-view:has-text('เซิร์ฟเวอร์ขัดข้อง')")
+        browser.close()

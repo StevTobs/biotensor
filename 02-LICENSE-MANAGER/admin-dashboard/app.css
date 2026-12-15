@@ -65,3 +65,11 @@ pre.json { white-space: pre-wrap; font-family: var(--bt-font-family-mono); font-
 .thread__msg--support { margin-left: var(--bt-space-8); background: var(--bt-surface-raised); }
 .thread__msg--internal { border-style: dashed; border-color: var(--bt-border-strong); }
 .thread__msg p { margin: var(--bt-space-1) 0 0; }
+
+/* System status (BT-06.01.11): every state shows an icon and a word, never colour alone */
+.system__overall { display: flex; align-items: center; gap: var(--bt-space-2); margin-bottom: var(--bt-space-4); }
+.checks { list-style: none; padding: 0; margin: 0 0 var(--bt-space-6); display: grid; gap: var(--bt-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.check { padding: var(--bt-space-4); }
+.check__head { display: flex; justify-content: space-between; align-items: center; gap: var(--bt-space-2); }
+.check p { margin: var(--bt-space-2) 0 0; }

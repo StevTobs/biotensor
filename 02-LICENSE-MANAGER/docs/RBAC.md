@@ -40,6 +40,7 @@
 | `activations.reset` | Reset อุปกรณ์ | ✓ | – | ✓ |
 | `audit.read` | ดู Audit Log | ✓ | – | ✓ |
 | `audit.export` | ส่งออก audit.csv | ✓ | – | – |
+| `system.read` | ดูสถานะระบบ | ✓ | – | ✓ |
 | `staff.read` | ดูเจ้าหน้าที่และบทบาท | ✓ | – | – |
 | `staff.manage` | เปลี่ยนบทบาทเจ้าหน้าที่ | ✓ | – | – |
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.14.0
+  version: 0.15.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,7 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.15.0 (BT-06.01.11 system monitoring): GET /admin/system (bt_admin, bt_support). Additive.
     CHANGELOG 0.14.0 (BT-06.01.10 audit log): GET /admin/audit adds target_type, actor, request_id, from, to
     (action stays a prefix, wildcards are literal); actor is hidden for closed accounts; GET /admin/reports/audit.csv
     (bt_admin, audited). Additive.
@@ -1509,6 +1510,41 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /admin/system:
+    get:
+      tags: [admin]
+      summary: System status (bt_admin, bt_support; system.read) - database, migrations, signing key, mail, error rate
+      description: Each check is ok / warning / critical with a Thai message. `requests` are in-memory counters of the
+        answering worker process (reset on restart; health probes excluded). No secrets or customer data.
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, checks]
+                properties:
+                  status: { enum: [ok, warning, critical] }
+                  checked_at: { type: string, format: date-time }
+                  version: { type: string }
+                  environment: { type: string }
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, status, message]
+                      properties:
+                        name: { enum: [database, migrations, signing_key, mail, errors] }
+                        status: { enum: [ok, warning, critical] }
+                        message: { type: string }
+                  requests: { type: object }
+                  activity_24h: { type: object }
+                  open_tickets: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /admin/reports/licenses.csv:
     get:
       tags: [admin]

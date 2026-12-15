@@ -21,6 +21,7 @@ from .context import AppContext
 from .db import Database
 from .errors import ErrorCode, ProblemError
 from .logging_setup import configure_logging, redact_text
+from .metrics import RequestMetrics
 from .request_context import current_request_id
 
 log = logging.getLogger("bt_license.http")
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None, ctx: AppContext | None = None) 
                   docs_url=None if settings.is_production else "/docs", redoc_url=None,
                   openapi_url=None if settings.is_production else "/openapi.json")
     app.state.ctx = ctx
+    metrics = app.state.metrics = RequestMetrics()
 
     @app.middleware("http")
     async def request_context(request: Request, call_next):
@@ -66,10 +68,12 @@ def create_app(settings: Settings | None = None, ctx: AppContext | None = None) 
             except Exception:
                 log.exception("unhandled error", extra={"request_id": request.state.request_id})
                 response = problem(errors.INTERNAL, request)
+            ms = round((time.perf_counter() - started) * 1000, 1)
+            if not request.url.path.startswith(("/healthz", "/readyz")):  # monitor probes would hide real traffic
+                metrics.record(response.status_code, ms)
             log.info("request", extra={
                 "request_id": request.state.request_id, "method": request.method,
-                "path": redact_text(request.url.path), "status": response.status_code,
-                "ms": round((time.perf_counter() - started) * 1000, 1)})
+                "path": redact_text(request.url.path), "status": response.status_code, "ms": ms})
         current_request_id.reset(token)
         response.headers["X-Request-ID"] = request.state.request_id
         response.headers.setdefault("Content-Security-Policy", CSP)

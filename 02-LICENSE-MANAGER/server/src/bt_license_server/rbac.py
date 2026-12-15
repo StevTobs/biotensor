@@ -49,6 +49,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "activations.reset": _SUPPORT,
     "audit.read": _SUPPORT,
     "audit.export": _ADMIN,
+    "system.read": _SUPPORT,             # BT-06.01.11 system status
     "staff.read": _ADMIN,
     "staff.manage": _ADMIN,
 }

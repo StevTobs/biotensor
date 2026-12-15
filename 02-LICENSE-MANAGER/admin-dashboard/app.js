@@ -961,6 +961,39 @@ async function openTicket(id) {
   box.scrollIntoView({ block: "nearest" });
 }
 
+// ------------------------------------------------------------------ system status (BT-06.01.11)
+
+const CHECK_TH = { database: "ฐานข้อมูล", migrations: "โครงสร้างฐานข้อมูล", signing_key: "กุญแจลงลายเซ็น", mail: "อีเมล", errors: "Error" };
+const LEVEL = { ok: ["success", "✓", "ปกติ"], warning: ["warning", "!", "ควรตรวจ"], critical: ["danger", "✕", "วิกฤต"] };
+
+function levelBadge(status) {
+  const [kind, icon, label] = LEVEL[status] || LEVEL.warning;
+  return el("span", { class: `bt-badge bt-badge--${kind}` }, `${icon} ${label}`);
+}
+
+loaders.system = async () => {
+  const box = $("#system-view");
+  loading(box);
+  let d;
+  try { d = await api("GET", "/system"); } catch (e) { loadFailed(box, e, loaders.system); return; }
+  $("#system-checked").textContent = `ตรวจเมื่อ ${fmtDate(d.checked_at)} · รุ่น ${d.version} · ${d.environment}`;
+  const r = d.requests;
+  const num = (v, unit = "") => (v === null || v === undefined ? "—" : `${Number(v).toLocaleString("th-TH")}${unit}`);
+  const tiles = [[`คำขอ ${r.window_minutes} นาทีล่าสุด`, num(r.window_requests)], ["Server error (5xx)", num(r.window_5xx)],
+    ["เวลาตอบ p50", num(r.latency_ms_p50, " ms")], ["เวลาตอบ p95", num(r.latency_ms_p95, " ms")],
+    ["ทำงานต่อเนื่อง (ชม.:นาที)", `${Math.floor(r.uptime_seconds / 3600)}:${String(Math.floor((r.uptime_seconds % 3600) / 60)).padStart(2, "0")}`],
+    ["Ticket รอทีมงานตอบ", num(d.open_tickets)], ["เข้าสู่ระบบไม่สำเร็จ 24 ชม.", num(d.activity_24h.failed_logins)]];
+  box.replaceChildren(
+    el("div", { class: "system__overall" }, el("span", { class: "bt-h3" }, "ภาพรวม "), levelBadge(d.status)),
+    el("ul", { class: "checks" }, d.checks.map((c) => el("li", { class: "bt-card check", dataset: { check: c.name, status: c.status } },
+      el("div", { class: "check__head" }, el("strong", {}, CHECK_TH[c.name] || c.name), levelBadge(c.status)),
+      el("p", { class: "bt-caption" }, c.message)))),
+    el("div", { class: "stats" }, tiles.map(([label, v]) => el("div", { class: "bt-card stat" },
+      el("div", { class: "bt-caption" }, label), el("div", { class: "stat__value" }, v)))),
+  );
+};
+$("#system-refresh").addEventListener("click", () => loaders.system());
+
 // ------------------------------------------------------------------ audit
 
 loaders.audit = async () => {

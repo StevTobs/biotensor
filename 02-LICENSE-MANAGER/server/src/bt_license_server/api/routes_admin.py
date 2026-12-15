@@ -12,7 +12,19 @@ from .. import errors, policy, rbac
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..rbac import need
-from ..services import accounts, admin, customers, download_stats, licensing, organizations, releases, staff, tickets, users
+from ..services import (
+    accounts,
+    admin,
+    customers,
+    download_stats,
+    licensing,
+    organizations,
+    releases,
+    staff,
+    system,
+    tickets,
+    users,
+)
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 from .schemas import Product
@@ -606,3 +618,14 @@ def patch_ticket(ticket_id: str, body: schemas.PatchTicketRequest, request: Requ
         user, _ = current_staff(ctx, s, request, need("tickets.manage"))
         return tickets.update(ctx, s, actor=user, ticket_id=tid, row_version=body.row_version, changes=changes,
                               ip=client_ip(request))
+
+
+# ------------------------------------------------------------------ system status (BT-06.01.11)
+
+
+@router.get("/system")
+def system_status(request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, need("system.read"))
+        return system.status(ctx, s, request.app.state.metrics.snapshot())

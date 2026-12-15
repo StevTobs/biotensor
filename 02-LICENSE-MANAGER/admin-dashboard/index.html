@@ -49,6 +49,7 @@
         <button class="bt-tab" data-view="products">ผลิตภัณฑ์</button>
         <button class="bt-tab" data-view="releases">เวอร์ชัน</button>
         <button class="bt-tab" data-view="staff" data-roles="bt_admin">เจ้าหน้าที่</button>
+        <button class="bt-tab" data-view="system" data-roles="bt_admin bt_support">ระบบ</button>
       </nav>
       <div class="topbar__user"><span id="who" class="bt-caption"></span>
         <button id="logout" class="bt-btn bt-btn--ghost bt-btn--sm" type="button">ออกจากระบบ</button></div>
@@ -202,6 +203,15 @@
           และใน Update Manifest ที่ลงลายเซ็นให้ Vision Forge / Runtime ตรวจอัปเดต</p>
         <div id="releases-table"></div>
         <div id="release-detail" class="bt-card detail" hidden></div>
+      </section>
+
+      <section data-section="system" hidden>
+        <h1 class="bt-h2">สถานะระบบ</h1>
+        <div class="toolbar"><button class="bt-btn bt-btn--secondary" id="system-refresh" type="button">ตรวจอีกครั้ง</button>
+          <span id="system-checked" class="bt-caption"></span></div>
+        <div id="system-view"></div>
+        <p class="bt-caption">ตัวเลขคำขอเป็นของ process ที่ตอบหน้านี้ เริ่มนับใหม่เมื่อรีสตาร์ต การแจ้งเตือนเมื่อเซิร์ฟเวอร์ล่มทั้งเครื่อง
+          ใช้ 08-INFRASTRUCTURE/ops/healthcheck.sh</p>
       </section>
 
       <section data-section="products" hidden>

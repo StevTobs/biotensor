@@ -39,7 +39,7 @@ def test_gpu_out_of_memory_halves_the_batch_and_training_finishes(tmp_path: Path
     batches = _inject_oom(monkeypatch, times=1)
     events: list[dict[str, Any]] = []
     result = detection.train(manifest, run, None, events.append)
-    assert [e["batch_size"] for e in events if e["event"] == "oom"] == [2]
+    assert [(e["batch_size"], e["memory"]) for e in events if e["event"] == "oom"] == [(2, "gpu")]
     assert batches == [4, 2]
     assert result["best_epoch"] == 1 and (run / "best.pt").is_file()
 
@@ -55,3 +55,39 @@ def test_gpu_out_of_memory_that_never_clears_stops_with_a_clear_error(tmp_path: 
     assert err.value.code == TrainErrorCode.OUT_OF_MEMORY
     assert batches == [4, 2, 1]
     assert not (run / "best.pt").exists()
+
+
+def test_ram_full_during_training_is_handled_like_gpu_memory(tmp_path: Path, monkeypatch) -> None:
+    """BT-06.02.15: MemoryError (computer RAM) also halves the batch instead of crashing the engine."""
+    manifest = _project(tmp_path, "detection", 1)
+    manifest["config"]["batch_size"] = 4
+    run = tmp_path / "runs" / "1"
+    run.mkdir(parents=True)
+    real = detection._epoch
+    calls: list[int] = []
+
+    def ram_full_once(model, loader, *args, **kwargs):
+        calls.append(loader.batch_size)
+        if len(calls) == 1:
+            raise MemoryError
+        return real(model, loader, *args, **kwargs)
+
+    monkeypatch.setattr(detection, "_epoch", ram_full_once)
+    events: list[dict[str, Any]] = []
+    detection.train(manifest, run, None, events.append)
+    assert [(e["batch_size"], e["memory"]) for e in events if e["event"] == "oom"] == [(2, "ram")]
+
+
+def test_ram_that_never_frees_stops_with_a_ram_message(tmp_path: Path, monkeypatch) -> None:
+    manifest = _project(tmp_path, "detection", 1)
+    manifest["config"]["batch_size"] = 2
+    run = tmp_path / "runs" / "1"
+    run.mkdir(parents=True)
+
+    def always(*_a, **_k):
+        raise MemoryError
+
+    monkeypatch.setattr(detection, "_epoch", always)
+    with pytest.raises(EngineError) as err:
+        detection.train(manifest, run, None, lambda _e: None)
+    assert err.value.code == TrainErrorCode.OUT_OF_MEMORY and "RAM" in err.value.message

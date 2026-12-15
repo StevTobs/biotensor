@@ -40,6 +40,7 @@
       <nav class="bt-tabs" aria-label="Sections">
         <button class="bt-tab" data-view="overview" aria-selected="true">ภาพรวม</button>
         <button class="bt-tab" data-view="customers">ลูกค้า</button>
+        <button class="bt-tab" data-view="users">ผู้ใช้</button>
         <button class="bt-tab" data-view="licenses">License</button>
         <button class="bt-tab" data-view="devices">อุปกรณ์</button>
         <button class="bt-tab" data-view="audit" data-roles="bt_admin bt_support">Audit Log</button>
@@ -80,6 +81,22 @@
         <p class="bt-caption">วันที่สมัครนับตามเวลา UTC · บัญชีที่ปิดแล้วแสดงโดยไม่มีข้อมูลส่วนบุคคล</p>
         <div id="customers-table"></div>
         <div id="customer-detail" class="bt-card detail" hidden></div>
+      </section>
+
+      <section data-section="users" hidden>
+        <h1 class="bt-h2">ผู้ใช้ (บัญชีลูกค้า)</h1>
+        <form class="toolbar" data-search="users" id="users-form">
+          <input class="bt-input" name="q" placeholder="อีเมล ชื่อ เบอร์โทร หรือชื่อองค์กร" maxlength="100" aria-label="ค้นหาผู้ใช้">
+          <select class="bt-input" name="status" aria-label="สถานะบัญชี"><option value="">ทุกสถานะ</option>
+            <option value="active">ใช้งานอยู่</option><option value="locked">ถูกล็อก</option>
+            <option value="closed">ปิดบัญชีแล้ว</option><option value="deleted">ลบข้อมูลแล้ว</option></select>
+          <select class="bt-input" name="verified" aria-label="การยืนยันอีเมล"><option value="">ยืนยันอีเมล: ทั้งหมด</option>
+            <option value="true">ยืนยันแล้ว</option><option value="false">ยังไม่ยืนยัน</option></select>
+          <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+        </form>
+        <p class="bt-caption">บัญชีเจ้าหน้าที่ไม่แสดงที่นี่ · เจ้าหน้าที่ไม่เห็นและไม่ตั้งรหัสผ่านแทนลูกค้า</p>
+        <div id="users-table"></div>
+        <div id="user-detail" class="bt-card detail" hidden></div>
       </section>
 
       <section data-section="licenses" hidden>

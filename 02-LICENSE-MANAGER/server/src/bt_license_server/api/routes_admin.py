@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from .. import errors, policy
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
-from ..services import accounts, admin, customers, licensing, organizations
+from ..services import accounts, admin, customers, licensing, organizations, users
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 
@@ -187,6 +187,81 @@ def _required_idempotency_key(request: Request) -> uuid.UUID:
         return uuid.UUID(request.headers.get("idempotency-key", ""))
     except ValueError as exc:
         raise ProblemError(errors.VALIDATION, "Idempotency-Key header must be a UUID") from exc
+
+
+# ------------------------------------------------------------------ users (BT-06.01.03)
+
+
+@router.get("/users")
+def list_users(request: Request, q: str | None = None, status: str | None = None, verified: bool | None = None,
+               sort: str | None = None, limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, ALL_STAFF)
+        return users.list_users(ctx, s, q=_q(q), status=_q(status), verified=verified, sort=_q(sort),
+                                limit=limit, offset=offset)
+
+
+@router.get("/users/{user_id}")
+def user_detail(user_id: str, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "user")
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, ALL_STAFF)
+        return users.user_detail(ctx, s, uid)
+
+
+@router.post("/users/{user_id}/lock")
+def lock_user(user_id: str, body: schemas.LockUserRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "user")
+    with ctx.db.session() as s:
+        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        return users.lock(ctx, s, actor=actor, user_id=uid, reason=body.reason.strip(), ip=client_ip(request))
+
+
+@router.post("/users/{user_id}/unlock")
+def unlock_user(user_id: str, body: schemas.UnlockUserRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "user")
+    with ctx.db.session() as s:
+        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        return users.unlock(ctx, s, actor=actor, user_id=uid, reason=body.reason, ip=client_ip(request))
+
+
+@router.post("/users/{user_id}/sessions/revoke")
+def revoke_user_sessions(user_id: str, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "user")
+    with ctx.db.session() as s:
+        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        return users.revoke_sessions(ctx, s, actor=actor, user_id=uid, ip=client_ip(request))
+
+
+@router.post("/users/{user_id}/verification-email", status_code=202)
+def resend_verification(user_id: str, request: Request) -> Response:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "user")
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, SUPPORT)
+    rate_limit(ctx, "admin_user_email", str(uid))
+    with ctx.db.session() as s:
+        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        users.resend_verification(ctx, s, actor=actor, user_id=uid, ip=client_ip(request))
+    return Response(status_code=202)
+
+
+@router.post("/users/{user_id}/password-reset", status_code=202)
+def send_password_reset(user_id: str, request: Request) -> Response:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "user")
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, SUPPORT)
+    rate_limit(ctx, "admin_user_email", str(uid))
+    with ctx.db.session() as s:
+        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        users.send_password_reset(ctx, s, actor=actor, user_id=uid, ip=client_ip(request))
+    return Response(status_code=202)
 
 
 @router.get("/products")

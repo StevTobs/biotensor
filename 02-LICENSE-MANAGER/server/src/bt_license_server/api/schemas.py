@@ -199,3 +199,12 @@ class VersionOnly(Strict):
 class TransferOwnershipRequest(Strict):
     version: int = Version
     user_id: uuid.UUID
+
+
+class LockUserRequest(Strict):
+    """POST /admin/users/{id}/lock (BT-06.01.03): reason is kept in the audit log."""
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+
+class UnlockUserRequest(Strict):
+    reason: str | None = Field(default=None, max_length=500)

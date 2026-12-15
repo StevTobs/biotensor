@@ -31,7 +31,7 @@ const fmtDate = (s) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "me
 const can = (...roles) => roles.some((r) => state.roles.includes(r));
 
 const STATUS_BADGE = { active: "success", not_started: "info", expired: "warning", suspended: "warning",
-  revoked: "danger", ended: "neutral", locked: "warning", closed: "neutral", deleted: "neutral" };
+  revoked: "danger", ended: "neutral", locked: "danger", closed: "neutral", deleted: "neutral" };
 function badge(status) {
   return el("span", { class: `bt-badge bt-badge--${STATUS_BADGE[status] || "neutral"}` }, status);
 }
@@ -473,6 +473,78 @@ async function issueLicense(org) {
     term: v.term, seats: Number(v.seats), order_reference: v.order_reference || null },
   { "Idempotency-Key": crypto.randomUUID() }), "ออก License แล้ว");
   if (lic) { openLicensesFor(org); openLicense(lic.license_id); }
+}
+
+// ------------------------------------------------------------------ users (BT-06.01.03)
+
+const USER_STATUS_TH = { active: "ใช้งานอยู่", locked: "ถูกล็อก", closed: "ปิดบัญชีแล้ว", deleted: "ลบข้อมูลแล้ว" };
+
+loaders.users = async () => {
+  const box = $("#users-table");
+  loading(box);
+  let data;
+  try {
+    data = await api("GET", `/users?${formParams($("#users-form"), "users")}`);
+  } catch (e) {
+    loadFailed(box, e, loaders.users);
+    return;
+  }
+  box.replaceChildren(table([
+    { label: "อีเมล", render: (u) => u.email || USER_STATUS_TH[u.status] },
+    { label: "ชื่อ", render: (u) => u.name || "—" },
+    { label: "องค์กร", render: (u) => u.organizations.map((o) => `${o.name} (${ROLE_TH[o.role] || o.role})`).join(", ") || "—" },
+    { label: "อีเมลยืนยัน", render: (u) => (u.email_verified ? "แล้ว" : "ยัง") },
+    { label: "สถานะ", render: (u) => el("span", {}, badge(u.status), u.login_locked_until ? " ล็อกชั่วคราว" : "") },
+    { label: "สมัครเมื่อ", render: (u) => fmtDate(u.created_at) },
+  ], data.items, (u) => openUser(u.user_id), "ไม่พบผู้ใช้ตามเงื่อนไขที่เลือก"), pager("users", data.total, loaders.users));
+};
+
+async function openUser(id) {
+  const box = $("#user-detail");
+  box.hidden = false;
+  loading(box);
+  let u;
+  try {
+    u = await api("GET", `/users/${encodeURIComponent(id)}`);
+  } catch (e) {
+    loadFailed(box, e, () => openUser(id));
+    return;
+  }
+  const open = ["active", "locked"].includes(u.status);
+  const sessions = Object.entries(u.active_sessions || {}).map(([k, v]) => `${k} ${v}`).join(", ") || "ไม่มี";
+  const rows = [
+    ["อีเมล", u.email || USER_STATUS_TH[u.status]], ["ชื่อ", u.name || "—"], ["โทรศัพท์", u.phone || "—"],
+    ["LINE", u.line_id || "—"], ["สถานะ", badge(u.status)], ["ยืนยันอีเมล", u.email_verified ? "แล้ว" : "ยังไม่ยืนยัน"],
+    ["ล็อกชั่วคราวถึง", fmtDate(u.login_locked_until)], ["Session ที่ใช้งานอยู่", sessions],
+    ["ใช้งานล่าสุด", fmtDate(u.last_seen_at)], ["สมัครเมื่อ", fmtDate(u.created_at)], ["ปิดบัญชีเมื่อ", fmtDate(u.closed_at)],
+  ];
+  const acts = [];
+  const post = (path, body, msg) => async () => {
+    if (await run(() => api("POST", `/users/${encodeURIComponent(id)}/${path}`, body), msg) !== undefined) {
+      openUser(id); loaders.users();
+    }
+  };
+  if (open && can("bt_admin", "bt_support")) {
+    if (u.status === "active") acts.push(btn("ล็อกบัญชี", async () => {
+      const v = await ask("ล็อกบัญชีนี้", [{ name: "reason", label: "เหตุผล (บันทึกใน Audit Log)", type: "textarea", required: true }],
+        "ล็อกบัญชี", true);
+      if (v && v.reason) await post("lock", { reason: v.reason }, "ล็อกบัญชีแล้ว และออกจากระบบทุกเครื่องแล้ว")();
+    }, "danger"));
+    if (u.status === "locked" || u.login_locked_until) acts.push(btn("ปลดล็อก", post("unlock", {}, "ปลดล็อกแล้ว")));
+    acts.push(btn("ออกจากระบบทุกเครื่อง", post("sessions/revoke", undefined, "ออกจากระบบทุกเครื่องแล้ว"), "secondary"));
+    if (!u.email_verified) acts.push(btn("ส่งอีเมลยืนยันอีกครั้ง", post("verification-email", undefined, "ส่งอีเมลยืนยันแล้ว"), "ghost"));
+    if (u.status === "active") acts.push(btn("ส่งลิงก์ตั้งรหัสผ่านใหม่", post("password-reset", undefined, "ส่งลิงก์ตั้งรหัสผ่านใหม่แล้ว"), "ghost"));
+  }
+  box.replaceChildren(
+    el("h2", { class: "bt-h3" }, "รายละเอียดผู้ใช้"),
+    ...(open ? [] : [el("div", { class: "bt-alert bt-alert--warning" }, "บัญชีนี้ปิดแล้ว ข้อมูลส่วนบุคคลถูกซ่อนและแก้ไขไม่ได้")]),
+    el("dl", { class: "detail__grid" }, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("div", { class: "actions" }, acts),
+    el("h3", { class: "bt-h3" }, "องค์กร"),
+    table([{ label: "องค์กร", key: "name" }, { label: "บทบาท", render: (o) => ROLE_TH[o.role] || o.role }],
+      u.organizations, (o) => { show("customers"); openCustomer(o.organization_id); }, "ไม่ได้อยู่ในองค์กรใด"),
+  );
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // ------------------------------------------------------------------ licences

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,9 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.8.0 (BT-06.01.03 user management): /admin/users list / detail (all staff) and lock, unlock,
+    sessions/revoke, verification-email, password-reset (bt_admin, bt_support). Customer accounts only; staff
+    accounts answer 404. Closed / deleted accounts: no personal data, changes 409. Additive.
     CHANGELOG 0.7.0 (BT-06.01.02 organization management): POST /admin/organizations (create for an existing
     account, Idempotency-Key required), members add / role / remove and ownership transfer under
     /admin/organizations/{organization_id}; each needs the organization `version` (stale = 409) and is audited.
@@ -765,6 +768,155 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /admin/users:
+    get:
+      tags: [admin]
+      summary: Customer accounts (not staff) by email, name, phone (4+ digits) or organization name; all staff roles
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: status, in: query, schema: { enum: [active, locked, closed, deleted] } }
+        - { name: verified, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { enum: [-created_at, created_at, email], default: -created_at } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: '{total, items}'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminUser' } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}:
+    get:
+      tags: [admin]
+      summary: Account detail with organizations and active sessions (all staff roles)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/lock:
+    post:
+      tags: [admin]
+      summary: Lock the account and sign it out everywhere (bt_admin, bt_support); licences and devices untouched
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/unlock:
+    post:
+      tags: [admin]
+      summary: Clear a staff lock and the temporary lock after failed sign-ins (bt_admin, bt_support)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/sessions/revoke:
+    post:
+      tags: [admin]
+      summary: Sign the person out everywhere (bt_admin, bt_support)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: '{sessions_revoked}'
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/verification-email:
+    post:
+      tags: [admin]
+      summary: Send a new verification email (bt_admin, bt_support); 409 if already verified; 5 per hour per person
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Sent
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/password-reset:
+    post:
+      tags: [admin]
+      summary: Send a password-reset email; staff never see or set the password (bt_admin, bt_support); 5 per hour per person
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Sent
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /admin/products:
     get:
       tags: [admin]
@@ -1270,6 +1422,33 @@ components:
         version: { type: integer, minimum: 1, description: version from the last read }
         name: { type: string, minLength: 1, maxLength: 200, description: trimmed; no control characters }
         notes: { type: [string, 'null'], maxLength: 2000, description: internal note; null or empty removes it }
+    AdminUser:
+      type: object
+      required: [user_id, status, email, name, phone, line_id, email_verified, created_at, organizations]
+      description: email, name, phone, line_id are null for closed / deleted accounts.
+      properties:
+        user_id: { type: string, format: uuid }
+        status: { enum: [active, locked, closed, deleted] }
+        email: { type: [string, 'null'] }
+        name: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        line_id: { type: [string, 'null'] }
+        email_verified: { type: boolean }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+        login_locked_until: { type: [string, 'null'], format: date-time, description: temporary lock after failed sign-ins }
+        organizations:
+          type: array
+          items:
+            type: object
+            properties:
+              organization_id: { type: string, format: uuid }
+              name: { type: string }
+              role: { enum: [org_owner, org_admin, org_member] }
+        active_sessions: { type: object, additionalProperties: { type: integer }, description: detail only }
+        last_seen_at: { type: [string, 'null'], format: date-time, description: detail only }
+        marketing_opt_in: { type: [boolean, 'null'], description: detail only }
+        accepted_terms_version: { type: string, description: detail only }
     IssueLicenseRequest:
       type: object
       required: [organization_id, product, edition, seats, term]

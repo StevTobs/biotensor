@@ -50,6 +50,9 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | POST | `/v1/admin/organizations` | bt_admin, bt_sales | – | ✓ (บังคับ) | สร้างองค์กรให้บัญชีที่มีอยู่แล้ว (BT-06.01.02) |
 | POST · PATCH · DELETE | `/v1/admin/organizations/{id}/members[/{user_id}]` | bt_admin, bt_sales | – | – | เพิ่ม / เปลี่ยนบทบาท / นำสมาชิกออก ต้องส่ง `version` |
 | POST | `/v1/admin/organizations/{id}/owner` | bt_admin | – | – | โอนความเป็นเจ้าของ (เจ้าของเดิมเป็น org_admin) |
+| GET | `/v1/admin/users` · `/v1/admin/users/{id}` | Admin (ทุก role) | – | – | บัญชีลูกค้า (ไม่รวม staff) ค้นหา / กรองสถานะ / ยืนยันอีเมล (BT-06.01.03) |
+| POST | `/v1/admin/users/{id}/lock` · `/unlock` · `/sessions/revoke` | bt_admin, bt_support | – | – | ล็อก (ต้องมีเหตุผล) + ออกจากระบบทุกเครื่อง / ปลดล็อก (รวมล็อกชั่วคราว) |
+| POST | `/v1/admin/users/{id}/verification-email` · `/password-reset` | bt_admin, bt_support | 5/ชม./คน | – | ส่งอีเมลใหม่ เจ้าหน้าที่ไม่เห็นรหัสผ่าน |
 | GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
 
 ## Error code

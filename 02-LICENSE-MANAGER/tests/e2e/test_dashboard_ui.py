@@ -269,3 +269,34 @@ def test_organization_management_in_browser(server, tmp_path):
         page.wait_for_selector("#flash:has-text('นำสมาชิกออกแล้ว')")
         page.wait_for_function("!document.querySelector('#customer-detail').innerText.includes('member@example.com')")
         browser.close()
+
+
+def test_user_management_in_browser(server, tmp_path):
+    """BT-06.01.03: find a customer account, lock it (sign-in refused), unlock it."""
+    import httpx
+
+    server.register("lockme@example.com")
+    signin = {"email": "lockme@example.com", "password": PASSWORD}
+    assert httpx.post(f"{server.url}/v1/auth/token", json=signin).status_code == 200
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+        page.click("[data-view=users]")
+        page.wait_for_selector("#users-table table")
+        assert "ops@example.com" not in page.inner_text("#users-table")  # staff are not listed
+        page.fill("#users-form [name=q]", "lockme")
+        page.click("#users-form button[type=submit]")
+        page.locator("#users-table tr[data-clickable]", has_text="lockme@example.com").click()
+        page.wait_for_selector("#user-detail:has-text('E2E Sample Org')")
+        page.click("#user-detail button:has-text('ล็อกบัญชี')")
+        page.fill("#dlg-reason", "UI test sample")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('ล็อกบัญชีแล้ว')")
+        page.wait_for_selector("#user-detail .bt-badge:has-text('locked')")
+        assert httpx.post(f"{server.url}/v1/auth/token", json=signin).status_code == 401
+        page.click("#user-detail button:has-text('ปลดล็อก')")
+        page.wait_for_selector("#user-detail .bt-badge:has-text('active')")
+        assert httpx.post(f"{server.url}/v1/auth/token", json=signin).status_code == 200
+        browser.close()

@@ -4,7 +4,7 @@ Source of truth ของการเชื่อมต่อระหว่า�
 
 | ไฟล์ | ใช้ระหว่าง | ฉบับ |
 |---|---|---|
-| `license-api.openapi.yaml` | Website / Forge / Runtime / Business Console ↔ License Server | 0.7.0 (ใช้งานใน BT-03, BT-06.01) |
+| `license-api.openapi.yaml` | Website / Forge / Runtime / Business Console ↔ License Server | 0.8.0 (ใช้งานใน BT-03, BT-06.01) |
 | `error-codes.json` | ทุกระบบ: รหัสข้อผิดพลาด `BT-XXX-0000` (ซิงก์กับ License Server ด้วย test) | version 1 |
 | `license-lease.schema.json` | License Server → Forge / Runtime (ไฟล์ลงลายเซ็น) | schema_version 1 |
 | `model-package.schema.json` | Forge → Runtime (`manifest.json` ใน `.btpkg`) | format_version 1.x |

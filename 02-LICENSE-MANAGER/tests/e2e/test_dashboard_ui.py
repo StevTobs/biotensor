@@ -117,3 +117,113 @@ def test_operator_workflow_in_browser(server, tmp_path):
         page.wait_for_selector("#login-view:not([hidden])")
         browser.close()
     assert not [e for e in console_errors if "401" not in e], console_errors
+
+
+def _login(page, server):
+    page.goto(f"{server.url}/admin/")
+    page.fill("#login-email", "ops@example.com")
+    page.fill("#login-password", PASSWORD)
+    page.fill("#login-totp", totp_now(server.totp_secret))
+    page.click("#login-form button[type=submit]")
+    page.wait_for_selector("#stats .stat")
+
+
+def test_customer_management_in_browser(server, tmp_path):
+    """BT-06.01.01: filter, open, edit, concurrent edit (409), offline / server error, expired session."""
+    import sqlite3
+
+    server.register("dana@example.com")  # organization "E2E Sample Org", verified
+    assert server.tc("trial", "--email", "dana@example.com").returncode == 0
+    import httpx
+    assert httpx.post(f"{server.url}/v1/accounts", json={"email": "unverified@example.com", "password": PASSWORD,
+                                                         "name": "U", "organization": "Unverified Sample Co",
+                                                         "accept_terms_version": "e2e"}).status_code == 202
+    shots = Path(os.environ.get("BT_UI_SCREENSHOTS", tmp_path))
+    shots.mkdir(parents=True, exist_ok=True)
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        context = browser.new_context(viewport={"width": 1366, "height": 900})
+        page = context.new_page()
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+
+        # list + filters
+        page.click("[data-view=customers]")
+        page.wait_for_selector("#customers-table table")
+        assert "E2E Sample Org" in page.inner_text("#customers-table")
+        page.select_option("#customers-form [name=verified]", "false")
+        page.click("#customers-form button[type=submit]")
+        page.wait_for_selector("#customers-table:has-text('Unverified Sample Co')")
+        assert "E2E Sample Org" not in page.inner_text("#customers-table")
+        assert "verified=false" in page.get_attribute("#customers-csv", "href")
+        page.select_option("#customers-form [name=verified]", "")
+        page.fill("#customers-form [name=q]", "no such customer %_")
+        page.click("#customers-form button[type=submit]")
+        page.wait_for_selector("#customers-table:has-text('ไม่พบลูกค้าตามเงื่อนไขที่เลือก')")
+        page.fill("#customers-form [name=q]", "")
+        page.click("#customers-form button[type=submit]")
+
+        # detail + edit
+        page.locator("#customers-table tr[data-clickable]", has_text="E2E Sample Org").first.click()
+        page.wait_for_selector("#customer-detail:has-text('dana@example.com')")
+        assert "License" in page.inner_text("#customer-detail")
+        assert "null" not in page.inner_text("#customer-detail") and "undefined" not in page.inner_text("#customer-detail")
+        page.click("#customer-detail button:has-text('แก้ไขข้อมูลลูกค้า')")
+        page.fill("#dlg-name", "E2E Sample Org Renamed")
+        page.fill("#dlg-notes", "ติดต่อกลับไตรมาสหน้า (ตัวอย่าง)")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('บันทึกข้อมูลลูกค้าแล้ว')")
+        page.wait_for_selector("#customer-detail:has-text('E2E Sample Org Renamed')")
+        assert "ติดต่อกลับไตรมาสหน้า" in page.inner_text("#customer-detail")
+        page.screenshot(path=str(shots / "05-customer-detail.png"), full_page=True)
+
+        # someone else saves first: the form gets 409 and reloads, nothing is overwritten
+        page.click("#customer-detail button:has-text('แก้ไขข้อมูลลูกค้า')")
+        with sqlite3.connect(server.db) as con:
+            con.execute("UPDATE organizations SET name = 'Changed elsewhere', version = version + 1 "
+                        "WHERE name = 'E2E Sample Org Renamed'")
+        page.fill("#dlg-name", "My stale edit")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('ถูกเปลี่ยนโดยผู้อื่น')")
+        page.wait_for_selector("#customer-detail:has-text('Changed elsewhere')")
+        assert "My stale edit" not in page.inner_text("#customer-detail")
+
+        # network drops while saving: Thai message + retry with the same Idempotency-Key
+        page.click("#customer-detail button:has-text('แก้ไขข้อมูลลูกค้า')")
+        page.fill("#dlg-name", "Saved after reconnect")
+        context.set_offline(True)
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้')")
+        context.set_offline(False)
+        page.click("#flash button:has-text('ลองบันทึกอีกครั้ง')")
+        page.wait_for_selector("#flash:has-text('บันทึกข้อมูลลูกค้าแล้ว')")
+        page.wait_for_selector("#customer-detail:has-text('Saved after reconnect')")
+
+        # list load while offline, then a server error: message stays, retry recovers
+        context.set_offline(True)
+        page.click("#customers-form button[type=submit]")
+        page.wait_for_selector("#customers-table:has-text('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้')")
+        context.set_offline(False)
+        page.route("**/v1/admin/customers?*", lambda route: route.fulfill(
+            status=500, content_type="application/problem+json",
+            body='{"type":"about:blank","title":"Internal error","status":500,"code":"BT-LIC-5500"}'))
+        page.click("#customers-table button:has-text('ลองอีกครั้ง')")
+        page.wait_for_selector("#customers-table:has-text('เซิร์ฟเวอร์ขัดข้อง')")
+        page.unroute("**/v1/admin/customers?*")
+        page.click("#customers-table button:has-text('ลองอีกครั้ง')")
+        page.wait_for_selector("#customers-table table")
+        page.screenshot(path=str(shots / "06-customers.png"), full_page=True)
+
+        # the edit is in the audit log
+        page.click("[data-view=audit]")
+        page.fill("form[data-search=audit] [name=action]", "customer.")
+        page.click("form[data-search=audit] button[type=submit]")
+        page.wait_for_selector("#audit-table:has-text('customer.update')")
+        assert "ติดต่อกลับ" not in page.inner_text("#audit-table")  # note text is not kept in the audit log
+
+        # session gone (expired / signed out elsewhere): back to the sign-in page
+        context.clear_cookies()
+        page.click("[data-view=customers]")
+        page.wait_for_selector("#login-view:not([hidden])")
+        assert "หมดเวลาเข้าใช้งาน" in page.inner_text("#login-error")
+        browser.close()

@@ -60,11 +60,25 @@
 
       <section data-section="customers" hidden>
         <h1 class="bt-h2">ลูกค้า</h1>
-        <form class="toolbar" data-search="customers">
-          <input class="bt-input" name="q" placeholder="ชื่อองค์กร หรือ อีเมล" maxlength="100">
+        <form class="toolbar" data-search="customers" id="customers-form">
+          <input class="bt-input" name="q" placeholder="ชื่อองค์กร อีเมล หรือเบอร์โทร" maxlength="100" aria-label="ค้นหาลูกค้า">
+          <select class="bt-input" name="has_license" aria-label="License"><option value="">License ทั้งหมด</option>
+            <option value="true">มี License</option><option value="false">ยังไม่มี License</option></select>
+          <select class="bt-input" name="verified" aria-label="การยืนยันอีเมล"><option value="">ยืนยันอีเมล: ทั้งหมด</option>
+            <option value="true">ยืนยันอีเมลแล้ว</option><option value="false">ยังไม่ยืนยันอีเมล</option></select>
+          <label class="bt-caption" for="cust-from">สมัครตั้งแต่</label>
+          <input class="bt-input" id="cust-from" name="created_from" type="date">
+          <label class="bt-caption" for="cust-to">ถึง</label>
+          <input class="bt-input" id="cust-to" name="created_to" type="date">
+          <select class="bt-input" name="sort" aria-label="เรียงลำดับ"><option value="-created_at">สมัครล่าสุดก่อน</option>
+            <option value="created_at">สมัครเก่าสุดก่อน</option><option value="name">ชื่อ ก–ฮ / A–Z</option>
+            <option value="-name">ชื่อ ฮ–ก / Z–A</option></select>
           <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+          <a class="bt-btn bt-btn--ghost" id="customers-csv" href="/v1/admin/reports/customers.csv" data-roles="bt_admin bt_sales">ส่งออก CSV</a>
         </form>
+        <p class="bt-caption">วันที่สมัครนับตามเวลา UTC · บัญชีที่ปิดแล้วแสดงโดยไม่มีข้อมูลส่วนบุคคล</p>
         <div id="customers-table"></div>
+        <div id="customer-detail" class="bt-card detail" hidden></div>
       </section>
 
       <section data-section="licenses" hidden>

@@ -31,7 +31,7 @@ const fmtDate = (s) => (s ? new Date(s).toLocaleString("th-TH", { dateStyle: "me
 const can = (...roles) => roles.some((r) => state.roles.includes(r));
 
 const STATUS_BADGE = { active: "success", not_started: "info", expired: "warning", suspended: "warning",
-  revoked: "danger", ended: "neutral" };
+  revoked: "danger", ended: "neutral", locked: "warning", closed: "neutral", deleted: "neutral" };
 function badge(status) {
   return el("span", { class: `bt-badge bt-badge--${STATUS_BADGE[status] || "neutral"}` }, status);
 }
@@ -44,12 +44,19 @@ class ApiError extends Error {
   }
 }
 
+const NETWORK_ERROR = "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง";
+
 async function api(method, path, body, extraHeaders = {}) {
   const headers = { Accept: "application/json", ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = state.csrf;
-  const res = await fetch(API + path, { method, headers, credentials: "same-origin",
-    body: body === undefined ? undefined : JSON.stringify(body) });
+  let res;
+  try {
+    res = await fetch(API + path, { method, headers, credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, { detail: NETWORK_ERROR });  // offline, DNS, connection reset
+  }
   if (res.status === 401 && path !== "/session") { showLogin("หมดเวลาเข้าใช้งาน กรุณาเข้าสู่ระบบอีกครั้ง"); throw new ApiError(401, null); }
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
@@ -63,8 +70,8 @@ function flash(message, kind = "success") {
   setTimeout(() => { if (box.firstChild && box.firstChild.textContent === message) box.replaceChildren(); }, 6000);
 }
 
-function table(columns, rows, onRowClick) {
-  if (!rows.length) return el("div", { class: "bt-empty" }, "ไม่พบข้อมูล");
+function table(columns, rows, onRowClick, emptyText = "ไม่พบข้อมูล") {
+  if (!rows.length) return el("div", { class: "bt-empty" }, emptyText);
   const head = el("tr", {}, columns.map((c) => el("th", { scope: "col" }, c.label)));
   const body = rows.map((row) => el("tr", { dataset: onRowClick ? { clickable: "1" } : {},
     tabindex: onRowClick ? "0" : null,
@@ -107,7 +114,8 @@ function ask(title, fields, okLabel = "ยืนยัน", danger = false) {
     const input = f.options
       ? el("select", { class: "bt-input", id, name: f.name }, f.options.map((o) => el("option", { value: o, selected: o === f.value }, o)))
       : f.type === "textarea"
-        ? el("textarea", { class: "bt-input", id, name: f.name, required: f.required, maxlength: f.maxlength || 500 })
+        ? el("textarea", { class: "bt-input", id, name: f.name, required: f.required, maxlength: f.maxlength || 500,
+          rows: f.rows }, f.value ?? "")
         : el("input", { class: "bt-input", id, name: f.name, type: f.type || "text", value: f.value ?? "",
           required: f.required, min: f.min, max: f.max, maxlength: f.maxlength });
     return el("div", { class: "bt-field" }, el("label", { class: "bt-label", for: id }, f.label), input,
@@ -125,15 +133,34 @@ function ask(title, fields, okLabel = "ยืนยัน", danger = false) {
   });
 }
 
+/* Thai text for an error; the BT code stays visible for support. */
+function errorText(e) {
+  if (!e || e.status === 0 || !e.status) return NETWORK_ERROR;
+  const thai = { 403: "บทบาทของคุณไม่มีสิทธิ์ทำรายการนี้", 404: "ไม่พบข้อมูล อาจถูกลบไปแล้ว",
+    409: "ข้อมูลถูกเปลี่ยนโดยผู้อื่นหรืออยู่ในสถานะที่แก้ไม่ได้ กรุณาโหลดใหม่", 429: "ทำรายการถี่เกินไป กรุณารอสักครู่" };
+  const base = e.status >= 500 ? "เซิร์ฟเวอร์ขัดข้อง กรุณาลองใหม่อีกครั้ง" : thai[e.status] || "ข้อมูลไม่ถูกต้อง";
+  return `${base}${e.code ? ` (${e.code}: ${e.message})` : ""}`;
+}
+
 async function run(action, successMessage) {
   try {
     const result = await action();
     if (successMessage) flash(successMessage);
     return result;
   } catch (e) {
-    if (e.status !== 401) flash(`${e.code ? e.code + ": " : ""}${e.message}`, "danger");
+    if (e.status !== 401) flash(errorText(e), "danger");
     return undefined;
   }
+}
+
+/* Loading / error placeholder inside a result area, so a failed load never leaves stale or blank content. */
+function loading(target) {
+  target.replaceChildren(el("div", { class: "bt-empty", role: "status" }, "กำลังโหลด…"));
+}
+function loadFailed(target, e, retry) {
+  if (e.status === 401) return;
+  target.replaceChildren(el("div", { class: "bt-alert bt-alert--danger", role: "alert" }, errorText(e), " ",
+    el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button", onclick: retry }, "ลองอีกครั้ง")));
 }
 
 // ------------------------------------------------------------------ session
@@ -208,22 +235,160 @@ loaders.overview = async () => {
 
 // ------------------------------------------------------------------ customers
 
+/* BT-06.01.01 customer management: list with filters, detail, edit (name + internal note), CSV. */
+
+const ROLE_TH = { org_owner: "เจ้าของ", org_admin: "ผู้ดูแล", org_member: "สมาชิก" };
+const CLOSED_TH = { closed: "บัญชีปิดแล้ว", deleted: "บัญชีถูกลบข้อมูลแล้ว" };
+
+function memberText(m) {
+  if (CLOSED_TH[m.status]) return `${CLOSED_TH[m.status]} (${ROLE_TH[m.role] || m.role})`;
+  const contact = [m.email, m.phone, m.line_id ? `LINE ${m.line_id}` : null].filter(Boolean).join(" · ");
+  return `${contact} (${ROLE_TH[m.role] || m.role}${m.verified ? "" : ", ยังไม่ยืนยันอีเมล"}${m.status === "locked" ? ", ถูกล็อก" : ""})`;
+}
+
+function customerFilters() {
+  const params = new URLSearchParams();
+  for (const [k, v] of new FormData($("#customers-form"))) if (String(v).trim()) params.set(k, String(v).trim());
+  return params;
+}
+
 loaders.customers = async () => {
-  const form = document.querySelector('form[data-search="customers"]');
-  const data = await run(() => api("GET", `/customers?${formParams(form, "customers")}`));
-  if (!data) return;
-  $("#customers-table").replaceChildren(table([
-    { label: "องค์กร", key: "name" },
-    { label: "สมาชิก", render: (r) => r.members.map((m) => `${m.email}${m.phone ? " · " + m.phone : ""}${m.line_id ? " · LINE " + m.line_id : ""} (${m.role}${m.verified ? "" : ", ยังไม่ยืนยัน"})`).join(", ") },
+  const form = $("#customers-form");
+  const box = $("#customers-table");
+  const csv = $("#customers-csv");
+  const filters = customerFilters();
+  csv.href = `${API}/reports/customers.csv${filters.toString() ? `?${filters}` : ""}`;
+  const from = form.elements.created_from.value;
+  const to = form.elements.created_to.value;
+  if (from && to && from > to) {
+    box.replaceChildren(el("div", { class: "bt-alert bt-alert--warning", role: "alert" }, "วันที่เริ่มต้องไม่อยู่หลังวันที่สิ้นสุด"));
+    return;
+  }
+  loading(box);
+  let data;
+  try {
+    data = await api("GET", `/customers?${formParams(form, "customers")}`);
+  } catch (e) {
+    loadFailed(box, e, loaders.customers);
+    return;
+  }
+  box.replaceChildren(table([
+    { label: "องค์กร", render: (r) => el("span", {}, r.name, r.read_only ? el("span", { class: "bt-badge bt-badge--neutral" }, "อ่านอย่างเดียว") : null) },
+    { label: "สมาชิก", render: (r) => r.members.map(memberText).join(", ") || "—" },
     { label: "License", key: "licenses", num: true },
     { label: "สมัครเมื่อ", render: (r) => fmtDate(r.created_at) },
     { label: "", render: (r) => el("span", { class: "actions" },
       el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button",
         onclick: (e) => { e.stopPropagation(); openLicensesFor(r); } }, "ดู License"),
-      can("bt_admin", "bt_sales") ? el("button", { class: "bt-btn bt-btn--secondary bt-btn--sm", type: "button",
+      can("bt_admin", "bt_sales") && !r.read_only ? el("button", { class: "bt-btn bt-btn--secondary bt-btn--sm", type: "button",
         onclick: (e) => { e.stopPropagation(); issueLicense(r); } }, "ออก License") : null) },
-  ], data.items), pager("customers", data.total, loaders.customers));
+  ], data.items, (r) => openCustomer(r.organization_id), "ไม่พบลูกค้าตามเงื่อนไขที่เลือก"),
+  pager("customers", data.total, loaders.customers));
 };
+
+async function openCustomer(id) {
+  const box = $("#customer-detail");
+  box.hidden = false;
+  loading(box);
+  let d;
+  try {
+    d = await api("GET", `/customers/${encodeURIComponent(id)}`);
+  } catch (e) {
+    loadFailed(box, e, () => openCustomer(id));
+    return;
+  }
+  const canEdit = can("bt_admin", "bt_sales") && !d.read_only;
+  const lic = d.licenses;
+  const rows = [
+    ["องค์กร", d.name], ["Organization ID", el("span", { class: "bt-mono" }, d.organization_id)],
+    ["สมัครเมื่อ", fmtDate(d.created_at)], ["แก้ไขล่าสุด", fmtDate(d.updated_at)],
+    ["บันทึกภายใน (ทีมขาย)", el("span", { class: "notes" }, d.notes || "—")],
+    ["License", `${lic.total} รายการ${Object.keys(lic.by_status).length ? " · " + Object.entries(lic.by_status).map(([k, v]) => `${k} ${v}`).join(", ") : ""}`],
+    ["หมดอายุถัดไป", fmtDate(lic.next_expiry)],
+    ["เครื่องที่ Activate อยู่", d.activations.active], ["ดาวน์โหลด 30 วัน", d.downloads.last_30d],
+  ];
+  const actions = [];
+  if (canEdit) actions.push(btn("แก้ไขข้อมูลลูกค้า", () => editCustomer(d)));
+  actions.push(btn("ดู License ทั้งหมด", () => openLicensesFor(d), "ghost"));
+  box.replaceChildren(
+    el("h2", { class: "bt-h3" }, "รายละเอียดลูกค้า"),
+    ...(d.read_only ? [el("div", { class: "bt-alert bt-alert--warning" }, "ลูกค้ารายนี้ไม่มีบัญชีที่เปิดใช้งานแล้ว จึงแก้ไขไม่ได้ (อ่านอย่างเดียว)")] : []),
+    el("dl", { class: "detail__grid" }, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("div", { class: "actions" }, actions),
+    el("h3", { class: "bt-h3" }, "สมาชิก"),
+    table([
+      { label: "ชื่อ", render: (m) => m.name || CLOSED_TH[m.status] || "—" },
+      { label: "อีเมล", render: (m) => m.email || "—" },
+      { label: "โทรศัพท์", render: (m) => m.phone || "—" },
+      { label: "LINE", render: (m) => m.line_id || "—" },
+      { label: "บทบาท", render: (m) => ROLE_TH[m.role] || m.role },
+      { label: "ยืนยันอีเมล", render: (m) => (m.verified ? "ยืนยันแล้ว" : "ยังไม่ยืนยัน") },
+      { label: "สถานะบัญชี", render: (m) => badge(m.status) },
+      { label: "สมัครเมื่อ", render: (m) => fmtDate(m.registered_at) },
+    ], d.members, null, "ไม่มีสมาชิกที่เปิดบัญชีอยู่"),
+    el("h3", { class: "bt-h3" }, "License"),
+    table([
+      { label: "ผลิตภัณฑ์", render: (r) => `${r.product} · ${r.edition}` },
+      { label: "ระยะ", key: "term" },
+      { label: "สถานะ", render: (r) => badge(r.status) },
+      { label: "Seat", render: (r) => `${r.seats_used}/${r.seats}`, num: true },
+      { label: "หมดอายุ", render: (r) => (r.expires_at ? fmtDate(r.expires_at) : r.term === "lifetime" ? "ตลอดอายุ" : "เริ่มนับเมื่อ Activate") },
+    ], lic.items, (r) => { show("licenses"); openLicense(r.license_id); }, "ยังไม่มี License"),
+    el("h3", { class: "bt-h3" }, "Activate ล่าสุด (สูงสุด 10 รายการ)"),
+    table([
+      { label: "เครื่อง", render: (r) => r.device_label || "—" },
+      { label: "ผู้ใช้", render: (r) => r.user || "—" },
+      { label: "แอป", render: (r) => `${r.app_product} ${r.app_version || ""}` },
+      { label: "สถานะ", render: (r) => badge(r.status) },
+      { label: "Activate", render: (r) => fmtDate(r.activated_at) },
+    ], d.activations.recent, null, "ยังไม่มีการ Activate"),
+    el("h3", { class: "bt-h3" }, "ดาวน์โหลดล่าสุด (สูงสุด 10 รายการ)"),
+    table([
+      { label: "ผลิตภัณฑ์", render: (r) => `${r.product} ${r.version}` },
+      { label: "ผู้ใช้", render: (r) => r.user || "—" },
+      { label: "เวลา", render: (r) => fmtDate(r.at) },
+    ], d.downloads.recent, null, "ยังไม่มีการดาวน์โหลด"),
+  );
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function editCustomer(d) {
+  const v = await ask(`แก้ไขข้อมูลลูกค้า: ${d.name}`, [
+    { name: "name", label: "ชื่อองค์กร", value: d.name, required: true, maxlength: 200 },
+    { name: "notes", label: "บันทึกภายใน (ลูกค้าไม่เห็น, ไม่เกิน 2,000 ตัวอักษร)", type: "textarea", value: d.notes || "",
+      maxlength: 2000, rows: 5, help: "Audit Log เก็บเพียงว่ามีการแก้บันทึก ไม่เก็บข้อความ" },
+  ], "บันทึก");
+  if (!v) return;
+  if (!v.name) { flash("กรุณากรอกชื่อองค์กร", "warning"); return; }
+  const body = { version: d.version };
+  if (v.name !== d.name) body.name = v.name;
+  if (v.notes !== (d.notes || "")) body.notes = v.notes || null;
+  if (Object.keys(body).length === 1) { flash("ไม่มีข้อมูลที่เปลี่ยนแปลง", "warning"); return; }
+  await saveCustomer(d.organization_id, body, crypto.randomUUID());
+}
+
+/* The same Idempotency-Key is reused when retrying after a network failure, so a save cannot apply twice. */
+async function saveCustomer(id, body, key) {
+  try {
+    await api("PATCH", `/customers/${encodeURIComponent(id)}`, body, { "Idempotency-Key": key });
+  } catch (e) {
+    if (e.status === 401) return;
+    if (!e.status) {
+      $("#flash").replaceChildren(el("div", { class: "bt-alert bt-alert--danger", role: "alert" },
+        `บันทึกไม่สำเร็จ: ${NETWORK_ERROR} `,
+        el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button", onclick: () => saveCustomer(id, body, key) },
+          "ลองบันทึกอีกครั้ง")));
+      return;
+    }
+    flash(e.status === 409 ? "บันทึกไม่ได้: ข้อมูลลูกค้าถูกเปลี่ยนโดยผู้อื่นหรือไม่สามารถแก้ไขได้ ระบบโหลดข้อมูลล่าสุดให้แล้ว ตรวจสอบแล้วแก้ไขอีกครั้ง"
+      : errorText(e), e.status === 409 ? "warning" : "danger");
+    if (e.status === 409) openCustomer(id);
+    return;
+  }
+  flash("บันทึกข้อมูลลูกค้าแล้ว");
+  openCustomer(id);
+  loaders.customers();
+}
 
 function openLicensesFor(org) {
   const form = document.querySelector('form[data-search="licenses"]');

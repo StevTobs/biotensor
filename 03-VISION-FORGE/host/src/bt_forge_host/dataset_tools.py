@@ -74,7 +74,7 @@ def _connect(folder: Path) -> sqlite3.Connection:
 def dhash(img: Image.Image) -> str:
     """64-bit difference hash: similar pictures (re-encoded, resized, the next video frame) give close hashes."""
     g = ImageOps.grayscale(img).resize((9, 8), Image.Resampling.BILINEAR)
-    px = list(g.getdata())
+    px = g.tobytes()  # mode "L": one byte per pixel, row by row (getdata() is deprecated in Pillow 12)
     bits = 0
     for row in range(8):
         for col in range(8):

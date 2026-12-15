@@ -3,20 +3,23 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse
 
 from .. import errors, policy, rbac
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..rbac import need
-from ..services import accounts, admin, customers, licensing, organizations, staff, users
+from ..services import accounts, admin, customers, download_stats, licensing, organizations, staff, users
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
+from .schemas import Product
 
 router = APIRouter(prefix="/v1/admin")
+DateFrom = Annotated[date | None, Query(alias="from")]  # ?from=YYYY-MM-DD (UTC)
+DateTo = Annotated[date | None, Query(alias="to")]
 
 
 
@@ -281,6 +284,33 @@ def set_staff_roles(user_id: str, body: schemas.SetStaffRolesRequest, request: R
         actor, _ = current_staff(ctx, s, request, need("staff.manage"))
         return staff.set_roles(ctx, s, actor=actor, user_id=uid, roles=list(body.roles), expected=list(body.expected),
                                ip=client_ip(request))
+
+
+# ------------------------------------------------------------------ download statistics (BT-06.01.06)
+
+
+@router.get("/downloads/stats")
+def download_stats_view(request: Request, date_from: DateFrom = None,
+                        date_to: DateTo = None, product: Product | None = None,
+                        group: str | None = None) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, need("downloads.read"))
+        return download_stats.stats(ctx, s, date_from=date_from, date_to=date_to, product=product, group=_q(group))
+
+
+@router.get("/reports/downloads.csv")
+def downloads_csv(request: Request, date_from: DateFrom = None,
+                  date_to: DateTo = None, product: Product | None = None,
+                  group: str | None = None) -> Response:
+    """Aggregated counts only (no personal data); audited."""
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("downloads.export"))
+        body = download_stats.stats_csv(ctx, s, date_from=date_from, date_to=date_to, product=product, group=_q(group))
+        audit(s, "admin.report_export", "report", "downloads.csv", actor=user.id, ip=client_ip(request))
+    return Response(body.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="downloads.csv"'})
 
 
 @router.get("/products")

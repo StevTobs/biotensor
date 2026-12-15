@@ -39,6 +39,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "licenses.entitlements": _ADMIN,      # custom entitlements on issue or update
     "licenses.trial_length": _ADMIN,
     "licenses.export": _SALES,
+    "downloads.read": _ALL,
+    "downloads.export": _SALES,
     "activations.read": _ALL,
     "activations.reset": _SUPPORT,
     "audit.read": _SUPPORT,

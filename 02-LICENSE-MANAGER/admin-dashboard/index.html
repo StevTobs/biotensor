@@ -43,6 +43,7 @@
         <button class="bt-tab" data-view="users">ผู้ใช้</button>
         <button class="bt-tab" data-view="licenses">License</button>
         <button class="bt-tab" data-view="devices">อุปกรณ์</button>
+        <button class="bt-tab" data-view="downloads">ดาวน์โหลด</button>
         <button class="bt-tab" data-view="audit" data-roles="bt_admin bt_support">Audit Log</button>
         <button class="bt-tab" data-view="products">ผลิตภัณฑ์</button>
         <button class="bt-tab" data-view="staff" data-roles="bt_admin">เจ้าหน้าที่</button>
@@ -131,6 +132,22 @@
           <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
         </form>
         <div id="devices-table"></div>
+      </section>
+
+      <section data-section="downloads" hidden>
+        <h1 class="bt-h2">สถิติการดาวน์โหลด</h1>
+        <form class="toolbar" data-search="downloads">
+          <label class="bt-caption">ตั้งแต่ <input class="bt-input" type="date" name="from"></label>
+          <label class="bt-caption">ถึง <input class="bt-input" type="date" name="to"></label>
+          <select class="bt-input" name="product" aria-label="ผลิตภัณฑ์"><option value="">ทุกผลิตภัณฑ์</option>
+            <option value="vision-forge">Vision Forge</option><option value="vision-runtime">Vision Runtime</option></select>
+          <select class="bt-input" name="group" aria-label="จัดกลุ่ม"><option value="day">รายวัน</option>
+            <option value="week">รายสัปดาห์</option><option value="month">รายเดือน</option></select>
+          <button class="bt-btn bt-btn--secondary" type="submit">แสดง</button>
+          <a class="bt-btn bt-btn--ghost" id="downloads-csv" href="/v1/admin/reports/downloads.csv" data-roles="bt_admin bt_sales">ส่งออก CSV</a>
+        </form>
+        <div id="downloads-view"></div>
+        <p class="bt-caption">นับจากการดาวน์โหลดจริงในฐานข้อมูล (เวลา UTC) แสดงเฉพาะตัวเลขรวม ไม่มีข้อมูลรายบุคคล</p>
       </section>
 
       <section data-section="audit" hidden>

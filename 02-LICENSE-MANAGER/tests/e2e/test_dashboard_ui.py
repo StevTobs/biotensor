@@ -367,3 +367,50 @@ def test_license_management_in_browser(server, tmp_path):
         page.wait_for_selector("#flash:has-text('ถูกแก้ไขโดยผู้อื่น')")
         page.wait_for_selector("#license-detail:has-text('0/7')")
         browser.close()
+
+
+def test_download_stats_in_browser(server, tmp_path):
+    """BT-06.01.06: totals, chart without CSP errors, version table, CSV link follows the filters, offline."""
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+
+    server.register("dl@example.com")
+    now = datetime.now(UTC).replace(tzinfo=None)
+    with sqlite3.connect(server.db) as con:  # synthetic download rows (sample data)
+        uid = con.execute("SELECT id FROM users WHERE email = 'dl@example.com'").fetchone()[0]
+        for days, version in ((0, "0.1.0"), (0, "0.1.0"), (3, "0.0.9")):
+            at = (now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S.%f")
+            con.execute("INSERT INTO downloads (user_id, product, version, created_at) VALUES (?, 'vision-forge', ?, ?)",
+                        (uid, version, at))
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        context = browser.new_context(viewport={"width": 1366, "height": 900})
+        page = context.new_page()
+        console_errors: list[str] = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        _login(page, server)
+        page.click("[data-view=downloads]")
+        page.wait_for_selector("#downloads-view .chart")
+        shots = Path(os.environ.get("BT_UI_SCREENSHOTS", tmp_path))
+        shots.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(shots / "downloads.png"), full_page=True)
+        text = page.inner_text("#downloads-view")
+        assert "ดาวน์โหลดทั้งหมด" in text and "0.0.9" in text and "dl@example.com" not in text
+        assert page.locator("#downloads-view .chart__col").count() == 30
+        assert page.locator("#downloads-view .chart__bar").last.evaluate("n => n.style.height") == "100%"
+        page.select_option("[data-search=downloads] [name=group]", "month")
+        page.click("[data-search=downloads] button[type=submit]")
+        page.wait_for_selector("#downloads-view figcaption:has-text('รายเดือน')")
+        assert "group=month" in page.get_attribute("#downloads-csv", "href")
+        page.select_option("[data-search=downloads] [name=product]", "vision-runtime")
+        page.click("[data-search=downloads] button[type=submit]")
+        page.wait_for_selector("#downloads-view:has-text('ไม่มีการดาวน์โหลดในช่วงนี้')")
+
+        context.set_offline(True)
+        page.click("[data-search=downloads] button[type=submit]")
+        page.wait_for_selector("#downloads-view .bt-alert--danger")
+        context.set_offline(False)
+        page.click("#downloads-view button:has-text('ลองอีกครั้ง')")
+        page.wait_for_selector("#downloads-view .stats")
+        assert not [e for e in console_errors if "Content Security Policy" in e], console_errors
+        browser.close()

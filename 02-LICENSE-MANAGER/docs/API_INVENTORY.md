@@ -55,6 +55,8 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | POST | `/v1/admin/users/{id}/verification-email` · `/password-reset` | bt_admin, bt_support | 5/ชม./คน | – | ส่งอีเมลใหม่ เจ้าหน้าที่ไม่เห็นรหัสผ่าน |
 | GET · PUT | `/v1/admin/staff` · `/v1/admin/staff/{id}/roles` | bt_admin | – | – | บัญชีเจ้าหน้าที่ + ตารางสิทธิ์ / เปลี่ยนบทบาท (`expected` เก่า → 409) — [RBAC.md](RBAC.md) (BT-06.01.04) |
 | GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
+| GET | `/v1/admin/downloads/stats` | ทุกบทบาท staff (`downloads.read`) | – | – | `from`/`to` (UTC, ≤ 366 วัน), `product`, `group`=day/week/month · ตัวเลขรวมเท่านั้น ไม่มีอีเมล/รหัสผู้ใช้ |
+| GET | `/v1/admin/reports/downloads.csv` | bt_admin, bt_sales (`downloads.export`) | – | – | ตัวกรองเดียวกับ `/downloads/stats` · ตัวเลขรวม · บันทึก audit |
 
 ## Error code
 

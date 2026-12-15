@@ -30,6 +30,8 @@
 | `licenses.entitlements` | กำหนด custom entitlement | ✓ | – | – |
 | `licenses.trial_length` | กำหนดระยะ Trial | ✓ | – | – |
 | `licenses.export` | ส่งออก licenses.csv | ✓ | ✓ | – |
+| `downloads.read` | ดูสถิติดาวน์โหลด | ✓ | ✓ | ✓ |
+| `downloads.export` | ส่งออก downloads.csv | ✓ | ✓ | – |
 | `activations.read` | ดูอุปกรณ์ | ✓ | ✓ | ✓ |
 | `activations.reset` | Reset อุปกรณ์ | ✓ | – | ✓ |
 | `audit.read` | ดู Audit Log | ✓ | – | ✓ |

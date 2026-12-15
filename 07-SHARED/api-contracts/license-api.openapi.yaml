@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.10.0
+  version: 0.11.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,8 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.11.0 (BT-06.01.06 download statistics): GET /admin/downloads/stats and
+    GET /admin/reports/downloads.csv (aggregates only, no personal data). Additive.
     CHANGELOG 0.10.0 (BT-06.01.05 licence management): License adds updated_at (microsecond precision);
     PATCH /admin/licenses/{id} accepts order_reference and expected_updated_at (stale = 409); GET /admin/licenses adds
     expiring_within_days; licence detail adds history. Additive.
@@ -1128,6 +1130,43 @@ paths:
       responses:
         '200':
           description: CSV (UTF-8 with BOM)
+          content:
+            text/csv: {}
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/downloads/stats:
+    get:
+      tags: [admin]
+      summary: Download statistics (all staff roles; downloads.read)
+      description: Aggregates only - total, unique_users, links_created, links_used, series (every period in range,
+        zero-filled), by_product, by_version. No email or user ids.
+      security:
+        - adminSession: []
+      parameters:
+        - { name: from, in: query, description: 'UTC date, default 29 days before to', schema: { type: string, format: date } }
+        - { name: to, in: query, description: 'UTC date, default today; range at most 366 days', schema: { type: string, format: date } }
+        - { name: product, in: query, schema: { type: string, enum: [vision-forge, vision-runtime] } }
+        - { name: group, in: query, schema: { type: string, enum: [day, week, month], default: day } }
+      responses:
+        '200': { description: '{from, to, group, product, total, unique_users, links_created, links_used, series, by_product, by_version}' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/downloads.csv:
+    get:
+      tags: [admin]
+      summary: Download statistics report (CSV, aggregates only; bt_admin, bt_sales; downloads.export); audited
+      security:
+        - adminSession: []
+      parameters:
+        - { name: from, in: query, description: 'UTC date, default 29 days before to', schema: { type: string, format: date } }
+        - { name: to, in: query, description: 'UTC date, default today; range at most 366 days', schema: { type: string, format: date } }
+        - { name: product, in: query, schema: { type: string, enum: [vision-forge, vision-runtime] } }
+        - { name: group, in: query, schema: { type: string, enum: [day, week, month], default: day } }
+      responses:
+        '200':
+          description: CSV (UTF-8 with BOM) with columns section, period_or_product, version, downloads
           content:
             text/csv: {}
         '400': { $ref: '#/components/responses/Problem' }

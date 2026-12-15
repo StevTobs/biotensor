@@ -718,6 +718,48 @@ loaders.devices = async () => {
   $("#devices-table").replaceChildren(activationsTable(data.items, loaders.devices), pager("devices", data.total, loaders.devices));
 };
 
+// ------------------------------------------------------------------ download statistics (BT-06.01.06)
+
+const GROUP_LABEL = { day: "วัน", week: "สัปดาห์ (เริ่มวันจันทร์)", month: "เดือน" };
+
+/* Single-series column chart: one accent colour, no legend, value on hover/focus, table view below. */
+function columnChart(series, unit) {
+  const max = Math.max(1, ...series.map((p) => p.downloads));
+  const bars = series.map((p) => {
+    const label = `${p.period}: ${p.downloads.toLocaleString("th-TH")} ครั้ง`;
+    const bar = el("div", { class: "chart__bar" });
+    bar.style.height = `${(p.downloads / max) * 100}%`; // CSSOM, allowed under style-src 'self'
+    return el("div", { class: "chart__col", title: label, tabindex: "0", "aria-label": label }, bar);
+  });
+  return el("figure", { class: "chart" },
+    el("div", { class: "chart__axis bt-caption" }, el("span", {}, max.toLocaleString("th-TH")),
+      el("span", {}, (max / 2).toLocaleString("th-TH", { maximumFractionDigits: 1 })), el("span", {}, "0")),
+    el("div", { class: "chart__plot", role: "img", "aria-label": `จำนวนดาวน์โหลดราย${unit} ${series.length} ช่วง สูงสุด ${max} ครั้ง` }, ...bars),
+    el("figcaption", { class: "bt-caption" }, `จำนวนดาวน์โหลดราย${unit} · ${series[0]?.period || ""} ถึง ${series.at(-1)?.period || ""}`));
+}
+
+loaders.downloads = async () => {
+  const box = $("#downloads-view");
+  const form = document.querySelector('form[data-search="downloads"]');
+  const qs = new URLSearchParams([...new FormData(form)].filter(([, v]) => v !== ""));
+  $("#downloads-csv").href = `${API}/reports/downloads.csv?${qs}`;
+  loading(box);
+  let d;
+  try { d = await api("GET", `/downloads/stats?${qs}`); } catch (e) { loadFailed(box, e, loaders.downloads); return; }
+  const unit = GROUP_LABEL[d.group];
+  const cards = [["ดาวน์โหลดทั้งหมด", d.total], ["ผู้ใช้ไม่ซ้ำ", d.unique_users],
+    ["ลิงก์ที่สร้าง", d.links_created], ["ลิงก์ที่ถูกใช้", d.links_used]];
+  box.replaceChildren(
+    el("div", { class: "stats" }, ...cards.map(([label, v]) => el("div", { class: "bt-card stat" },
+      el("div", { class: "bt-caption" }, label), el("div", { class: "stat__value" }, v.toLocaleString("th-TH"))))),
+    d.total ? columnChart(d.series, unit) : el("div", { class: "bt-empty" }, "ไม่มีการดาวน์โหลดในช่วงนี้"),
+    el("h2", { class: "bt-h4" }, "แยกตามรุ่น"),
+    table([{ label: "ผลิตภัณฑ์", render: (r) => r.product }, { label: "รุ่น", render: (r) => el("span", { class: "bt-mono" }, r.version) },
+      { label: "ดาวน์โหลด", render: (r) => r.downloads.toLocaleString("th-TH") }], d.by_version, null, "ไม่มีการดาวน์โหลดในช่วงนี้"),
+    el("details", {}, el("summary", {}, "ดูเป็นตาราง"),
+      table([{ label: unit, render: (r) => r.period }, { label: "ดาวน์โหลด", render: (r) => r.downloads.toLocaleString("th-TH") }], d.series)));
+};
+
 // ------------------------------------------------------------------ audit
 
 loaders.audit = async () => {

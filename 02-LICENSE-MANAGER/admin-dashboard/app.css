@@ -47,3 +47,14 @@ pre.json { white-space: pre-wrap; font-family: var(--bt-font-family-mono); font-
 .notes { white-space: pre-wrap; }
 #customers-form input[type=date].bt-input { min-width: 0; flex: 0 1 auto; }
 .bt-table .bt-badge { margin-left: var(--bt-space-2); }
+
+/* Download statistics column chart (single series, accent colour validated against --bt-surface). */
+.chart { margin: 0 0 var(--bt-space-6); display: grid; grid-template-columns: auto 1fr; gap: var(--bt-space-2); }
+.chart__axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; height: 180px; }
+.chart__plot { height: 180px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--bt-border);
+  background: linear-gradient(to top, transparent 89.5px, var(--bt-border) 89.5px 90.5px, transparent 90.5px); }
+.chart__col { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 2px; }
+.chart__col:hover, .chart__col:focus-visible { background: var(--bt-surface-raised); outline: none; }
+.chart__bar { width: 100%; background: var(--bt-accent); border-radius: 4px 4px 0 0; min-height: 0; }
+.chart figcaption { grid-column: 2; }
+[data-theme="light"] .chart__bar { background: var(--bt-color-mint-700); }

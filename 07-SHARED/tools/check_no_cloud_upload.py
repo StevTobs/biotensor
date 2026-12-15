@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCAN = ["01-WEBSITE/src", "02-LICENSE-MANAGER", "03-VISION-FORGE", "04-VISION-RUNTIME", "06-BUSINESS-CONSOLE",
         "07-SHARED", "08-INFRASTRUCTURE"]
 SKIP_PARTS = {"node_modules", ".venv", "venv", "dist", "build", "out", "__pycache__", ".astro", "tests", "test",
-              "__tests__", "coverage", ".pytest_cache", "site-packages"}
+              "__tests__", "coverage", ".pytest_cache", "site-packages", "dist-electron", "release"}
 CODE_SUFFIXES = {".py", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".vue"}
 
 # path (relative, forward slashes) -> what leaves the machine. Reviewed in BT-06.01.15.
@@ -37,10 +37,14 @@ ALLOWLIST: dict[str, str] = {
         "License Server -> its SMTP relay: account e-mails (verification, reset, ticket notice with a link only).",
     "02-LICENSE-MANAGER/deployment/gateway-localtest/mail_link.py":
         "Local test helper: reads the test mailbox on a fixed loopback URL. Not shipped.",
+    "02-LICENSE-MANAGER/deployment/scripts/loadtest.py":
+        "Operator load-test tool: sends synthetic requests to a License Server URL the operator gives. Not shipped.",
     "02-LICENSE-MANAGER/test-client/src/bt_license_test_client/cli.py":
         "Developer test client for the License Server (activation / lease calls). Not shipped.",
     "03-VISION-FORGE/host/src/bt_forge_host/ai_setup.py":
         "Download only: fetches pinned AI runtime / weight files over HTTPS with a fixed User-Agent. Uploads nothing.",
+    "03-VISION-FORGE/desktop/scripts/make_ai_offline_pack.py":
+        "Build tool, download only: public PyTorch / PyPI wheels and pinned weights (SHA-256 checked). Not shipped.",
     "03-VISION-FORGE/engine/devtools/fetch_weights.py":
         "Developer tool, download only: pinned weight URLs with SHA-256 check. Not shipped.",
     "03-VISION-FORGE/desktop/electron/main/main.ts":

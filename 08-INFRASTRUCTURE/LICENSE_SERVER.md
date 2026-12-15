@@ -90,7 +90,8 @@ $DC build license-server && $DC up -d     # entrypoint รัน migration ใ�
 A=https://www.biotensor.tech/api/license
 curl -fsS $A/healthz                      # {"status":"ok"}
 curl -fsS $A/readyz                       # {"status":"ready"}
-curl -fsS $A/v1/releases                  # {"releases":[]}
+curl -fsS $A/v1/releases                  # release ที่ไฟล์อยู่บน server แล้วเท่านั้น
+curl -s -o /dev/null -w '%{http_code}\n' https://www.biotensor.tech/_protected_downloads/   # 404 (โหลดตรงไม่ได้)
 curl -s -o /dev/null -w '%{http_code}\n' $A/v1/admin/me     # 404 (admin ไม่เปิดบนเว็บ)
 curl -s -o /dev/null -w '%{http_code}\n' https://www.biotensor.tech/   # 200 (เว็บไม่กระทบ)
 curl -sI $A/healthz | grep -ci strict-transport-security    # 1
@@ -98,6 +99,27 @@ curl -sI $A/healthz | grep -ci strict-transport-security    # 1
 
 จากนั้นสมัครด้วยอีเมลทดสอบจริง 1 บัญชี → ได้อีเมลที่ลิงก์ขึ้นต้นด้วย `https://www.biotensor.tech/account/verify/?token=` → ยืนยัน → เข้าสู่ระบบด้วย `POST /v1/auth/session` แล้วดู `Set-Cookie` มี `HttpOnly; Path=/api/license; SameSite=strict; Secure`
 สคริปต์ที่ใช้ทดสอบในเครื่อง (29 + 21 ข้อ) อธิบายไว้ใน `02-LICENSE-MANAGER/docs/TEST_REPORT.md` §6
+
+## ตัวติดตั้ง (BT-03.01.51)
+
+ไฟล์อยู่ที่ `/opt/biotensor-releases/<product>/<version>/<ชื่อไฟล์>` (นอก `/opt/biotensor` — deploy เว็บไม่ลบ) mount แบบ read-only
+เข้า gateway และ License Server ไม่มี URL สาธารณะ: ผู้ใช้ได้ไฟล์ผ่าน `/api/license/v1/downloads/<token>` ที่ใช้ครั้งเดียวเท่านั้น
+(License Server ตอบ `X-Accel-Redirect: /_protected_downloads/...` → location `internal` ใน `gateway/locations/license-api.conf`)
+
+เพิ่ม release ใหม่:
+
+```bash
+# บนเครื่องที่มีไฟล์ (ตรวจ SHA-256 ก่อน)
+scp Setup.exe biotensor-prod:/opt/biotensor-releases/.incoming-Setup.exe
+# บน server
+D=/opt/biotensor-releases/vision-forge/<version>; mkdir -p $D
+sha256sum /opt/biotensor-releases/.incoming-Setup.exe        # ต้องตรงกับค่าใน catalog/releases.v1.json
+mv /opt/biotensor-releases/.incoming-Setup.exe $D/<ชื่อไฟล์>; chmod 644 $D/<ชื่อไฟล์>
+```
+
+แล้วเพิ่ม entry (`files`: platform, name, size, sha256) ใน `02-LICENSE-MANAGER/server/src/bt_license_server/catalog/releases.v1.json`
+ผ่าน PR และ deploy License Server — release แสดงเมื่อไฟล์อยู่ครบและขนาดตรงเท่านั้น
+ถอน release: ลบ entry (หรือย้ายไฟล์ออก) ลิงก์ที่ออกไปแล้วจะตอบ 404 `BT-LIC-4404` โดยไม่เสียลิงก์
 
 ## Rollback
 

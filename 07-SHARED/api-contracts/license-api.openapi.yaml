@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,10 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.6.0 (BT-03.01.51): GET /downloads/{token} no longer redirects to a file host; it answers 200 with
+    the installer itself (Content-Disposition: attachment), sent by the gateway after the one-time token is spent.
+    There is no public file URL. Each release in /releases gains `files` (platform, name, size, sha256); a release
+    is listed only when its file is on the server. Resuming a broken download needs a new link.
     CHANGELOG 0.5.0: Vision Forge Lite trial is 7 days (was 90, owner 2026-12-13), still counted from the first
     activation. PATCH /admin/licenses/{id} accepts trial_days (bt_admin) and expires_at for started trials; License
     gains trial_days. Client SDK checks once a day after the licence end, so an extension or renewal reaches the app.
@@ -423,6 +427,16 @@ paths:
                         version: { type: string }
                         released_at: { type: [string, 'null'], format: date }
                         platforms: { type: array, items: { type: string } }
+                        files:
+                          type: array
+                          items:
+                            type: object
+                            required: [platform, name, size, sha256]
+                            properties:
+                              platform: { type: string, example: windows-x64 }
+                              name: { type: string, example: BIOTENSOR-Vision-Forge-Setup-0.1.0.exe }
+                              size: { type: integer, minimum: 1, description: bytes }
+                              sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
   /downloads:
     post:
       tags: [account]
@@ -460,7 +474,12 @@ paths:
   /downloads/{token}:
     get:
       tags: [public]
-      summary: Redeem a download link once; redirects to the file host
+      summary: Redeem a download link once and receive the installer
+      description: |
+        The License Server spends the token and answers with X-Accel-Redirect; the gateway then sends the file from
+        a folder that has no public URL. Open the link with a normal navigation (not fetch). Used, expired or unknown
+        links give 400 BT-LIC-0401; a release withdrawn after the link was made gives 404 BT-LIC-4404 and the link
+        stays unused.
       security: []
       parameters:
         - name: token
@@ -468,8 +487,13 @@ paths:
           required: true
           schema: { type: string, minLength: 32, maxLength: 128 }
       responses:
-        '303': { description: Redirect to the installer }
+        '200':
+          description: The installer (Content-Disposition attachment)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
         '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
   /admin/session:
     post:
       tags: [admin]

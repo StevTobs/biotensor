@@ -20,7 +20,8 @@ import {
   shell,
   type WebContents,
 } from 'electron';
-import { IPC, type AppInfo, type ForgeResult, type SettingsView } from '../../shared/ipc';
+import { IPC, type AppInfo, type ForgeResult, type SettingsView, type UpdateCheck } from '../../shared/ipc';
+import { checkInstaller, installerFor } from './update-install';
 import { EngineClient } from './engine';
 import { resolveEngineLaunch } from './engine-launch';
 import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
@@ -384,6 +385,48 @@ if (!app.requestSingleInstanceLock()) {
       }
       return settingsView();
     });
+    ipcMain.handle(
+      IPC.updateInstallDownloaded,
+      async (event): Promise<ForgeResult<{ started: true; version: string }>> => {
+        const fail = (code: string, message: string): ForgeResult<{ started: true; version: string }> => ({
+          ok: false,
+          error: { code, message },
+        });
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine)
+          return fail('BT-ENG-0400', 'request refused');
+        // The offer is fetched and verified again here: nothing the renderer says is trusted.
+        const res = await engine.call<UpdateCheck>(
+          'license.checkUpdate',
+          {},
+          LICENSE_TIMEOUT_MS['license.checkUpdate'],
+        );
+        if (!res.ok) return res;
+        const offer = res.value.latest;
+        if (!offer) return fail('BT-ENG-1006', 'no update is offered for this version');
+        const platform = process.platform === 'win32' ? 'windows-x64' : `linux-${process.arch}`;
+        const expected = installerFor(offer, platform);
+        if (!expected) return fail('BT-ENG-1006', 'no installer for this computer in the update');
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: `เลือกไฟล์ติดตั้งที่ดาวน์โหลดมา (${expected.file_name})`,
+          defaultPath: path.join(app.getPath('downloads'), expected.file_name),
+          filters: [{ name: 'Installer', extensions: [path.extname(expected.file_name).slice(1) || 'exe'] }],
+          properties: ['openFile', 'dontAddToRecent'],
+        });
+        const file = picked.filePaths[0];
+        if (picked.canceled || !file) return fail('BT-ENG-1008', 'cancelled');
+        const check = await checkInstaller(file, offer, platform);
+        if (!check.ok) {
+          log('warn', 'update_installer_rejected', { reason: check.reason });
+          return fail('BT-ENG-1007', `the file is not the verified installer (${check.reason})`);
+        }
+        log('info', 'update_installer_started', { version: offer.version });
+        spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+        setTimeout(() => {
+          app.quit();
+        }, 500);
+        return { ok: true, value: { started: true, version: offer.version } };
+      },
+    );
     ipcMain.handle(IPC.logsRecent, async (event): Promise<string[]> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url)) return [];
       try {

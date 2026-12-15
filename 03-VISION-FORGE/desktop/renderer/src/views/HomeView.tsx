@@ -19,6 +19,7 @@ import {
 } from '../license/messages';
 import { CreateProjectDialog } from '../project/CreateProjectDialog';
 import { AiEngineSetup } from './AiEngineSetup';
+import { UpdateStatus } from './UpdateStatus';
 import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
 import { useOptionalProject, type ProjectContextValue } from '../project/ProjectContext';
 import { ROUTES, hrefFor, routeDescription, routeLabel, type RouteId } from '../routes';
@@ -257,6 +258,10 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           </dd>
           <dt>{tr('รุ่นโปรแกรม', 'App version')}</dt>
           <dd className="bt-num">{info ? `v${info.version}` : '-'}</dd>
+          <dt>{tr('อัปเดต', 'Updates')}</dt>
+          <dd data-testid="home-update">
+            {status?.configured && !license?.engineError ? <UpdateStatus /> : '-'}
+          </dd>
         </dl>
       </section>
     </div>

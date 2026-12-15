@@ -15,6 +15,7 @@ export const LICENSE_METHODS: readonly LicenseMethod[] = [
   'license.startTrial',
   'license.deactivate',
   'license.checkWorkflow',
+  'license.checkUpdate',
 ];
 
 /** Network calls can wait for the server's 10 s timeout and the SDK's activation retries. */
@@ -28,6 +29,7 @@ export const LICENSE_TIMEOUT_MS: Readonly<Record<LicenseMethod, number>> = {
   'license.startTrial': 60_000,
   'license.deactivate': 30_000,
   'license.checkWorkflow': 10_000,
+  'license.checkUpdate': 30_000,
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,6 +68,11 @@ export function sanitizeLicenseParams(method: LicenseMethod, raw: unknown): Reco
         clean.push({ kind: node['kind'] }); // only the node type is needed; nothing else leaves the UI
       }
       return { nodes: clean };
+    }
+    case 'license.checkUpdate': {
+      const channel = params['channel'];
+      if (channel === undefined) return {};
+      return channel === 'stable' || channel === 'beta' ? { channel } : null;
     }
     default:
       return {};

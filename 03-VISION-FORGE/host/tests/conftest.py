@@ -77,7 +77,7 @@ class Recorder(httpx.BaseTransport):
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         body = request.read()
         self.requests.append((request.method, request.url.path, body))
-        r = self.server.request(request.method, request.url.path, content=body,
+        r = self.server.request(request.method, request.url.raw_path.decode("ascii"), content=body,
                                 headers={k: v for k, v in request.headers.items() if k.lower() != "host"})
         return httpx.Response(r.status_code, headers=r.headers, content=r.content)
 

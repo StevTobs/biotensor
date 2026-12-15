@@ -40,7 +40,7 @@ def test_client_accepts_a_genuine_offer_and_up_to_date(api, pinned):  # noqa: F8
     _release(api, "1.1.0")
     client = make_client(api, pinned)
     latest = client.check_update("1.0.0")
-    assert latest["version"] == "1.1.0" and latest["files"][0]["sha256"] == SHA
+    assert latest["version"] == "1.1.0" and latest["files"][0]["sha256"] == SHA and latest["mandatory"] is False
     assert client.check_update("1.1.0") is None
 
 

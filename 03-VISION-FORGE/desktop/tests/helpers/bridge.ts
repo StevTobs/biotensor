@@ -2,6 +2,8 @@ import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import type {
   FlowGraph,
+  ForgeResult as UpdateResult,
+  UpdateCheck,
   AppInfo,
   BenchmarkResult,
   DatasetVersion,
@@ -105,6 +107,12 @@ export function licenseBridge(initial: LicenseStatus = status()) {
     startTrial: vi.fn(async () => ok(ACTIVE_LITE)),
     deactivate: vi.fn(async () => ok(status())),
     checkWorkflow: vi.fn(async () => ok({ ok: true as const, used: 2, allowed: 2 })),
+    checkUpdate: vi.fn(async (): Promise<UpdateResult<UpdateCheck>> =>
+      ok({ update_available: false, current_version: '0.1.0', latest: null }),
+    ),
+    installDownloadedUpdate: vi.fn(async (): Promise<UpdateResult<{ started: true; version: string }>> =>
+      ok({ started: true as const, version: '0.2.0' }),
+    ),
   } satisfies LicenseBridge;
 }
 

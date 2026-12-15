@@ -38,6 +38,9 @@ NETWORK_UNAVAILABLE = "BT-ENG-1001"
 NOT_CONFIGURED = "BT-ENG-1002"
 WORKFLOW_LIMIT = "BT-ENG-1003"
 STORE_DAMAGED = "BT-ENG-1004"
+UPDATE_REJECTED = "BT-ENG-1005"  # the update offer failed verification (signature, expiry, downgrade...)
+UPDATE_FIELDS = ("version", "channel", "released_at", "release_notes", "min_supported_version", "download_page",
+                 "mandatory", "files")
 
 # Fields of /v1/me/licenses passed to the UI (display + choosing which licence to activate).
 LICENSE_FIELDS = ("license_id", "product", "edition", "term", "status", "seats", "seats_used", "starts_at",
@@ -58,9 +61,11 @@ def default_device_label() -> str:
 
 
 class LicenseService:
-    def __init__(self, config: HostConfig, client_factory: Callable[[], LicenseClient] | None):
+    def __init__(self, config: HostConfig, client_factory: Callable[[], LicenseClient] | None,
+                 app_version: str = "0.0.0", platform: str = "windows-x64"):
         """client_factory is None when the build has no pinned public key (NOT_CONFIGURED)."""
         self.config = config
+        self.app_version, self.platform = app_version, platform
         self._factory = client_factory
         self._client: LicenseClient | None = None
         self._signed_in = False
@@ -201,8 +206,27 @@ class LicenseService:
         self._call(lambda: client.check_workflow(nodes, st))
         return {"ok": True, "used": count_ai_nodes(nodes), "allowed": st.limit("forge.workflow.max_ai_nodes")}
 
+    def check_update(self, params: dict[str, Any]) -> dict[str, Any]:
+        """BT-06.03.10 / 06.03.11: ask the Update Server for a newer version and accept the answer only after the
+        SDK has verified its signature, expiry and that it is not a downgrade. Nothing about projects is sent."""
+        channel = params.get("channel", "stable")
+        if channel not in ("stable", "beta"):
+            raise _bad("channel must be stable or beta")
+        from bt_license_client.updates import UpdateRejected
+
+        try:
+            latest = self._call(lambda: self.client.check_update(self.app_version, channel=channel,
+                                                                 platform=self.platform))
+        except UpdateRejected as exc:
+            raise app_error(UPDATE_REJECTED, f"the update offer was rejected: {exc}") from None
+        if latest is None:
+            return {"update_available": False, "current_version": self.app_version, "latest": None}
+        return {"update_available": True, "current_version": self.app_version,
+                "latest": {k: latest.get(k) for k in UPDATE_FIELDS}}
+
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {
+            "license.checkUpdate": self.check_update,
             "license.status": self.status,
             "license.refresh": self.refresh,
             "license.signIn": self.sign_in,

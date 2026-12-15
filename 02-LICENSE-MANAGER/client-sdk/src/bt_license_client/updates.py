@@ -47,7 +47,7 @@ def _time(text: Any) -> datetime:
 
 def verify_update_manifest(manifest: dict[str, Any], trusted: dict[str, str], *, product: str, current: str,
                            platform: str, now: datetime | None = None) -> dict[str, Any] | None:
-    """Returns the verified `latest` block when an update is offered, None when the app is up to date."""
+    """Returns the verified `latest` block (plus `mandatory`) when an update is offered, None when up to date."""
     if not isinstance(manifest, dict) or manifest.get("type") != "bt.update-manifest" \
             or manifest.get("schema_version") != 1:
         raise UpdateRejected("not an update manifest")
@@ -76,7 +76,7 @@ def verify_update_manifest(manifest: dict[str, Any], trusted: dict[str, str], *,
     if not files or any(f.get("platform") != platform or not _SAFE_NAME.match(str(f.get("file_name", "")))
                         or not re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha256", ""))) for f in files):
         raise UpdateRejected("manifest lists no usable installer")
-    return latest
+    return {**latest, "mandatory": bool(manifest.get("mandatory"))}
 
 
 def verify_installer(path: Path, expected_sha256: str, expected_size: int | None = None) -> None:

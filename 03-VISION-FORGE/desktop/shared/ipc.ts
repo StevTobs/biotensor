@@ -42,6 +42,7 @@ export const IPC = {
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
+  updateInstallDownloaded: 'forge:update:install-downloaded',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -196,6 +197,29 @@ export interface LicenseMethods {
   'license.startTrial': { params: { label?: string }; result: LicenseStatus };
   'license.deactivate': { params: Record<string, never>; result: LicenseStatus };
   'license.checkWorkflow': { params: { nodes: WorkflowNode[] }; result: WorkflowCheck };
+  'license.checkUpdate': { params: { channel?: UpdateChannel }; result: UpdateCheck };
+}
+
+// ---------------------------------------------------------------- updates (BT-06.03.10 / 06.03.11)
+
+export type UpdateChannel = 'stable' | 'beta';
+
+/** An update offer whose signature, expiry and version were verified by the engine host before it got here. */
+export interface UpdateOffer {
+  version: string;
+  channel: UpdateChannel;
+  released_at: string | null;
+  release_notes: string;
+  min_supported_version: string | null;
+  download_page: string;
+  mandatory: boolean;
+  files: { platform: string; file_name: string; sha256: string; size: number }[];
+}
+
+export interface UpdateCheck {
+  update_available: boolean;
+  current_version: string;
+  latest: UpdateOffer | null;
 }
 
 export type LicenseMethod = keyof LicenseMethods;
@@ -210,6 +234,9 @@ export interface LicenseBridge {
   startTrial(): Promise<ForgeResult<LicenseStatus>>;
   deactivate(): Promise<ForgeResult<LicenseStatus>>;
   checkWorkflow(nodes: WorkflowNode[]): Promise<ForgeResult<WorkflowCheck>>;
+  checkUpdate(channel?: UpdateChannel): Promise<ForgeResult<UpdateCheck>>;
+  /** Asks for the downloaded installer, checks it against the verified offer, then starts it and quits. */
+  installDownloadedUpdate(): Promise<ForgeResult<{ started: true; version: string }>>;
 }
 
 // ---------------------------------------------------------------- projects (BT-04.01.04)

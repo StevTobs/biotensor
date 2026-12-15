@@ -91,3 +91,44 @@ def test_ram_that_never_frees_stops_with_a_ram_message(tmp_path: Path, monkeypat
     with pytest.raises(EngineError) as err:
         detection.train(manifest, run, None, lambda _e: None)
     assert err.value.code == TrainErrorCode.OUT_OF_MEMORY and "RAM" in err.value.message
+
+
+def test_power_loss_mid_training_resumes_from_the_last_finished_epoch(tmp_path: Path) -> None:
+    """BT-06.02.13: the engine process is killed without warning (as by a power cut) during training. The
+    resume point on disk must be a complete checkpoint, and a new run continues from the next epoch."""
+    import json
+    import subprocess
+    import sys
+    import time
+
+    manifest = _project(tmp_path, "detection", 6)
+    run = tmp_path / "runs" / "1"
+    run.mkdir(parents=True)
+    (run / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, "-m", "biotensor_engine.cli", "train", "--manifest",
+                             str(run / "manifest.json")], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            cwd=Path(__file__).resolve().parents[1], text=True)
+    finished = 0
+    deadline = time.monotonic() + 300
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        ev = json.loads(line)
+        if ev.get("event") == "epoch":
+            finished = ev["epoch"]
+            if finished >= 2:
+                break
+        assert time.monotonic() < deadline, "training did not reach epoch 2"
+    proc.kill()  # no clean shutdown, no chance to write anything else
+    proc.wait(timeout=30)
+    assert finished >= 2
+
+    state = torch.load(run / "last.pt", map_location="cpu", weights_only=True)
+    assert state["format"] == "biotensor-resume" and state["epoch"] >= finished - 1
+
+    events: list[dict[str, Any]] = []
+    resumed = {**manifest, "config": {**manifest["config"], "epochs": state["epoch"] + 1},
+               "resume_from": "runs/1/last.pt"}
+    detection.train(resumed, run, None, events.append)
+    assert events[0]["resumed_from_epoch"] == state["epoch"]
+    assert [e["epoch"] for e in events if e["event"] == "epoch"] == [state["epoch"] + 1]
+    assert (run / "best.pt").is_file()

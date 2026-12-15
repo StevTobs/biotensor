@@ -210,6 +210,19 @@ export function CameraTest({ exports, allowed }: { exports: ExportInfo[]; allowe
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       stream.current = s;
+      // BT-06.02.19: unplugged camera / driver reset / another app took it -> stop cleanly and say so
+      for (const t of s.getVideoTracks()) {
+        t.addEventListener('ended', () => {
+          if (stream.current !== s) return;
+          stop();
+          setError(
+            tr(
+              'กล้องหลุดหรือถูกโปรแกรมอื่นใช้งาน: ตรวจสายกล้องแล้วกด "เปิดกล้อง" อีกครั้ง ผลที่ได้ก่อนหน้ายังอยู่',
+              'The camera was disconnected or taken by another program: check it, then press "Start camera" again. Earlier results are kept',
+            ),
+          );
+        });
+      }
       if (video.current) {
         video.current.srcObject = s;
         await video.current.play();
@@ -229,6 +242,7 @@ export function CameraTest({ exports, allowed }: { exports: ExportInfo[]; allowe
     const v = video.current;
     const c = shot.current;
     if (!v || !c || !chosen || v.videoWidth === 0) return;
+    if (!stream.current?.getVideoTracks().some((t) => t.readyState === 'live')) return;
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     c.getContext('2d')?.drawImage(v, 0, 0);

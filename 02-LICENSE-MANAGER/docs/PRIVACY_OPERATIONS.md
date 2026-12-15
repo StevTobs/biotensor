@@ -50,9 +50,9 @@ $DC exec license-server bt-license-admin retention             # ลบจริ
 
 **การป้องกันใน PostgreSQL (migration 0004):** ตาราง `audit_log` ยังแก้ไขหรือ TRUNCATE ไม่ได้ การลบทำได้เฉพาะเมื่อ transaction เปิดสวิตช์ `bt.audit_retention` **และ** แถวนั้นอายุเกิน 365 วันตามนาฬิกาของฐานข้อมูล ถ้าโค้ดผิดพลาดก็ลบบันทึกที่ใหม่กว่านั้นไม่ได้
 
-**cron** (เจ้าของอนุมัติระยะเวลาแล้ว 2026-12-14 ยังไม่ได้ติดตั้งบน server): `deployment/privacy-retention.cron.example` (ลบตามระยะเวลา) · `deployment/backup-prune.cron.example` (backup อายุเกิน 30 วัน) · `deployment/log-retention/` (log ไม่เกิน 1 ปี)
+**cron** (ติดตั้งบน production แล้ว 2026-12-15 ดูผลใน `/var/log/biotensor-license-retention.log` และ `/var/log/biotensor-backup-prune.log`): `deployment/privacy-retention.cron.example` (ลบตามระยะเวลา) · `deployment/backup-prune.cron.example` (backup อายุเกิน 30 วัน) · `deployment/log-retention/` (log ไม่เกิน 1 ปี)
 
-## 3. log ของ server (Docker / nginx) — ข้อเสนอ ยังไม่ติดตั้ง
+## 3. log ของ server (Docker / nginx) — ติดตั้งข้อ 1 (journald) แล้ว 2026-12-15
 
 log ของ gateway (nginx), website และ license-server ออกทาง stdout ของ Docker (json-file driver ค่าเริ่มต้นของ Docker **ไม่จำกัดอายุและขนาด**) ข้อเสนอ เรียงจากที่แนะนำ:
 

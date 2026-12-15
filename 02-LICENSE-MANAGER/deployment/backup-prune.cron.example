@@ -1,4 +1,4 @@
-# ตัวอย่าง (ยังไม่ติดตั้ง): ลบสำเนาสำรองที่อายุเกิน 30 วัน ทุกวัน 04:00 UTC (DECISION_REQUIRED E-4)
+# ติดตั้งบน production แล้ว 2026-12-15 เป็น /etc/cron.d/biotensor-backup-prune: ลบสำเนาสำรองที่อายุเกิน 30 วัน ทุกวัน 04:00 UTC (DECISION_REQUIRED E-4)
 # ติดตั้งเมื่อเจ้าของอนุมัติ: cp เป็น /etc/cron.d/biotensor-backup-prune (root, 644)
 # ลบเฉพาะ: dump ฐานข้อมูล (bt-license-*.dump) และ tar ของ /opt/biotensor (opt-biotensor-*.tgz)
 # ไม่ลบ: key backup ที่เข้ารหัส (*.gpg), /opt/biotensor-secrets, volume ของ Docker

@@ -129,10 +129,12 @@ class PatchLicenseRequest(Strict):
     reason: str | None = Field(default=None, max_length=500)
     custom_entitlements: dict[str, bool | int] | None = None
     trial_days: int | None = Field(default=None, ge=1, le=365)  # trial licences only, bt_admin (policy.TRIAL_MAX_DAYS)
+    order_reference: str | None = Field(default=None, max_length=100)  # BT-06.01.05: correct / add the order number
+    expected_updated_at: AwareDatetime | None = None  # BT-06.01.05: updated_at the staff member saw; stale = 409
 
     def changes(self) -> dict[str, Any]:
         # exclude_unset keeps "expires_at": null (explicit) apart from "not sent"
-        return self.model_dump(exclude_unset=True)
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "expected_updated_at"}
 
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # control characters except tab and newline

@@ -323,3 +323,47 @@ def test_staff_roles_in_browser(server, tmp_path):
         page.wait_for_selector("#staff-table tr:has-text('helper@example.com'):has-text('bt_sales')")
         assert "bt_support" not in page.locator("#staff-table tr", has_text="helper@example.com").inner_text()
         browser.close()
+
+
+def test_license_management_in_browser(server, tmp_path):
+    """BT-06.01.05: customer -> its licences only, order number edit, history, stale edit refused."""
+    import sqlite3
+
+    server.register("lic@example.com")
+    assert server.tc("trial", "--email", "lic@example.com").returncode == 0
+    import httpx
+    assert httpx.post(f"{server.url}/v1/accounts", json={"email": "other@example.com", "password": PASSWORD, "name": "O",
+                                                         "organization": "E2E Sample Org Two",
+                                                         "accept_terms_version": "e2e"}).status_code == 202
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+        page.click("[data-view=customers]")
+        row = page.locator("#customers-table tr[data-clickable]", has_text="lic@example.com")
+        row.locator("button:has-text('ออก License')").click()
+        page.fill("#dlg-order_reference", "PO-SAMPLE-1")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#license-detail:has-text('PO-SAMPLE-1')")
+        assert "เฉพาะองค์กร: E2E Sample Org" in page.inner_text("#licenses-org")
+        page.wait_for_selector("#licenses-table tr[data-clickable]")
+        assert page.locator("#licenses-table tr[data-clickable]").count() == 2  # the trial + the new licence only
+
+        page.click("#license-detail button:has-text('แก้เลขคำสั่งซื้อ')")
+        page.fill("#dlg-order_reference", "PO-SAMPLE-2")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('บันทึกเลขคำสั่งซื้อแล้ว')")
+        page.wait_for_selector("#license-detail:has-text('order_reference')")  # history row
+        assert "PO-SAMPLE-2" in page.inner_text("#license-detail")
+
+        # someone else saves the licence first: this edit is refused and the page reloads
+        page.click("#license-detail button:has-text('เปลี่ยนจำนวน Seat')")
+        with sqlite3.connect(server.db) as con:
+            con.execute("UPDATE licenses SET seats = 7, updated_at = '2030-01-01 00:00:00.000001' "
+                        "WHERE order_reference = 'PO-SAMPLE-2'")
+        page.fill("#dlg-seats", "3")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('ถูกแก้ไขโดยผู้อื่น')")
+        page.wait_for_selector("#license-detail:has-text('0/7')")
+        browser.close()

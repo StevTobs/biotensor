@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,9 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.10.0 (BT-06.01.05 licence management): License adds updated_at (microsecond precision);
+    PATCH /admin/licenses/{id} accepts order_reference and expected_updated_at (stale = 409); GET /admin/licenses adds
+    expiring_within_days; licence detail adds history. Additive.
     CHANGELOG 0.9.0 (BT-06.01.04 RBAC): GET /admin/me adds `permissions`; GET /admin/staff and
     PUT /admin/staff/{user_id}/roles (bt_admin). Matrix: 02-LICENSE-MANAGER/docs/RBAC.md. Additive.
     CHANGELOG 0.8.0 (BT-06.01.03 user management): /admin/users list / detail (all staff) and lock, unlock,
@@ -989,6 +992,7 @@ paths:
         - { name: edition, in: query, schema: { enum: [lite, professional, enterprise, runtime-pro] } }
         - { name: status, in: query, schema: { enum: [not_started, active, expired, suspended, revoked, pending] } }
         - { name: organization_id, in: query, schema: { type: string, format: uuid } }
+        - { name: expiring_within_days, in: query, schema: { type: integer, minimum: 1, maximum: 365 }, description: active licences ending within N days }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -1017,7 +1021,7 @@ paths:
   /admin/licenses/{license_id}:
     get:
       tags: [admin]
-      summary: Licence detail with entitlements and activation history
+      summary: Licence detail with entitlements, activation history and change history (last 50 audit records)
       security:
         - adminSession: []
       parameters:
@@ -1054,6 +1058,8 @@ paths:
                 reason: { type: string, maxLength: 500, description: required for suspended / revoked }
                 custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
                 trial_days: { type: integer, minimum: 1, maximum: 365, description: trial licences only (bt_admin) }
+                order_reference: { type: [string, 'null'], maxLength: 100, description: 'order / contract number (BT-06.01.05)' }
+                expected_updated_at: { type: string, format: date-time, description: 'updated_at as read; if the licence changed since, 409 and nothing is saved' }
       responses:
         '200':
           description: Updated
@@ -1333,6 +1339,7 @@ components:
         trial_days: { type: [integer, 'null'], description: 'Trial length set by staff; null = catalog default (7 days). Always null for non-trial licences.' }
         custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
         entitlements: { $ref: '#/components/schemas/Entitlements' }
+        updated_at: { type: string, format: date-time, description: 'microsecond precision; send back as expected_updated_at' }
     ActivationSummary:
       type: object
       required: [activation_id, license_id, seat_no]

@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -46,7 +46,16 @@ def license_view(session: Session, lic: License, now: datetime) -> dict[str, Any
         "seats_used": seats_used(session, lic.id), "starts_at": iso(lic.starts_at), "expires_at": iso(lic.expires_at),
         "custom_entitlements": lic.custom_entitlements or {}, "order_reference": lic.order_reference,
         "trial_days": lic.trial_days if lic.term == "trial" else None,
+        "updated_at": revision(lic),  # full precision: send back as expected_updated_at (BT-06.01.05)
     }
+
+
+def revision_of(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def revision(lic: License) -> str:
+    return revision_of(lic.updated_at)
 
 
 # ---------------------------------------------------------------- issuing
@@ -408,13 +417,17 @@ def _set_trial_length(lic: License, changes: dict[str, Any], roles: set[str]) ->
 
 
 def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[str], license_id: uuid.UUID,
-                 changes: dict[str, Any], ip: str | None) -> License:
-    """PATCH /admin/licenses/{id}: renew (expires_at), suspend / revoke / reinstate (status), seats, custom entitlements."""
+                 changes: dict[str, Any], ip: str | None, expected_updated_at: datetime | None = None) -> License:
+    """PATCH /admin/licenses/{id}: renew (expires_at), suspend / revoke / reinstate (status), seats, custom entitlements,
+    order reference. With expected_updated_at, a licence changed since the staff member read it answers 409."""
     lic = _lock_license(session, license_id)
     if lic is None:
         raise ProblemError(errors.NOT_FOUND, "licence not found")
+    if expected_updated_at is not None and revision(lic) != revision_of(expected_updated_at):
+        raise ProblemError(errors.CONFLICT, "This licence was changed by someone else: reload and try again")
     before = {"status": lic.status, "expires_at": iso(lic.expires_at), "seats": lic.seats,
-              "custom_entitlements": lic.custom_entitlements, "trial_days": lic.trial_days}
+              "custom_entitlements": lic.custom_entitlements, "trial_days": lic.trial_days,
+              "order_reference": lic.order_reference}
     reason = changes.get("reason")
     actions: list[str] = []
     status = changes.get("status")
@@ -456,12 +469,19 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
         rbac.require(roles, "licenses.entitlements", "Only bt_admin can change entitlements")
         lic.custom_entitlements = _check_custom(ctx, lic.edition, changes["custom_entitlements"])
         actions.append("entitlements")
+    if "order_reference" in changes:
+        ref = (changes["order_reference"] or "").strip() or None
+        if ref != lic.order_reference:
+            lic.order_reference = ref
+            actions.append("order_reference")
     if not actions:
         return lic
     if reason:
         lic.status_reason = reason
+    lic.updated_at = ctx.now()
     session.flush()
     audit(session, "license.update", "license", lic.id, actor=actor.id, ip=ip, actions=actions, before=before,
           after={"status": lic.status, "expires_at": iso(lic.expires_at), "seats": lic.seats,
-                 "custom_entitlements": lic.custom_entitlements, "trial_days": lic.trial_days}, reason=reason)
+                 "custom_entitlements": lic.custom_entitlements, "trial_days": lic.trial_days,
+                 "order_reference": lic.order_reference}, reason=reason)
     return lic

@@ -41,8 +41,8 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/admin/me` · `/stats` · `/products` | Admin (ทุก role) | – | – | `/me` คืน `permissions` |
 | GET | `/v1/admin/customers` | Admin (ทุก role) | – | – | ค้นหา (ชื่อ / อีเมล / เบอร์) + กรอง `has_license`, `verified`, `created_from`, `created_to` (UTC) + `sort` · แบ่งหน้า (BT-06.01.01) |
 | GET · PATCH | `/v1/admin/customers/{organization_id}` | Admin; PATCH = bt_admin, bt_sales | – | ✓ (PATCH, ไม่บังคับ) | รายละเอียด + สรุป License / Activation / ดาวน์โหลด · แก้ชื่อองค์กรและบันทึกภายใน ต้องส่ง `version` (เก่า → 409) · [CUSTOMER_MANAGEMENT.md](CUSTOMER_MANAGEMENT.md) |
-| GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง / แบ่งหน้า |
-| GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) |
+| GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง (รวม `organization_id`, `expiring_within_days`) / แบ่งหน้า |
+| GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) / เลขคำสั่งซื้อ · `expected_updated_at` เก่า → 409 · detail มี `history` |
 | GET | `/v1/admin/activations` | Admin | – | – | ประวัติการ Activate |
 | POST | `/v1/admin/activations/{id}/reset` | bt_admin, bt_support | – | – | เอาเครื่องออก (ไม่นับโควตาย้ายเครื่อง) |
 | GET | `/v1/admin/audit` | bt_admin, bt_support | – | – | audit log (append-only) |

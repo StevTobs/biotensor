@@ -69,8 +69,11 @@ def stats(ctx: AppContext, session: Session) -> dict[str, Any]:
 
 
 def licenses(ctx: AppContext, session: Session, *, q: str | None, product: str | None, edition: str | None,
-             status: str | None, organization_id: uuid.UUID | None, limit: int | None, offset: int | None) -> dict[str, Any]:
+             status: str | None, organization_id: uuid.UUID | None, limit: int | None, offset: int | None,
+             expiring_within_days: int | None = None) -> dict[str, Any]:
     limit, offset = _page(limit, offset)
+    if expiring_within_days is not None and not 1 <= expiring_within_days <= 365:
+        raise ProblemError(errors.VALIDATION, "expiring_within_days must be 1..365")
     stmt = select(License, Organization.name).join(Organization, Organization.id == License.organization_id)
     if product:
         stmt = stmt.where(License.product == product)
@@ -78,6 +81,10 @@ def licenses(ctx: AppContext, session: Session, *, q: str | None, product: str |
         stmt = stmt.where(License.edition == edition)
     if organization_id:
         stmt = stmt.where(License.organization_id == organization_id)
+    if expiring_within_days is not None:  # renewal follow-up: active licences ending soon (BT-06.01.05)
+        now = ctx.now()
+        stmt = stmt.where(License.expires_at > now, License.expires_at <= now + timedelta(days=expiring_within_days),
+                          License.status == "active")
     if q:
         conds = [Organization.name.ilike(_like(q), escape="\\"), License.order_reference.ilike(_like(q), escape="\\")]
         with contextlib.suppress(ValueError):
@@ -106,7 +113,17 @@ def license_detail(ctx: AppContext, session: Session, license_id: uuid.UUID) -> 
         "catalog_version": lic.catalog_version, "status_reason": lic.status_reason,
         "entitlements": ctx.catalog.entitlements_for(lic.edition, lic.custom_entitlements),
         "activations": [_activation_view(a, d, email) for a, d, email in acts],
+        "history": _license_history(session, lic.id),
     }
+
+
+def _license_history(session: Session, license_id: uuid.UUID) -> list[dict[str, Any]]:
+    """Changes to this licence from the audit log (BT-06.01.05), newest first; readable by every staff role."""
+    rows = session.execute(select(AuditLog, User.email).outerjoin(User, User.id == AuditLog.actor_user_id)
+                           .where(AuditLog.target_type == "license", AuditLog.target_id == str(license_id))
+                           .order_by(AuditLog.id.desc()).limit(50)).all()
+    return [{"at": iso(r.at), "action": r.action, "actor": email,
+             "actions": r.detail.get("actions"), "reason": r.detail.get("reason")} for r, email in rows]
 
 
 def _activation_view(a: Activation, d: Device, email: str | None) -> dict[str, Any]:

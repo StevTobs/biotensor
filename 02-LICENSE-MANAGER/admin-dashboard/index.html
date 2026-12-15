@@ -110,9 +110,14 @@
             <option>professional</option><option>enterprise</option><option>runtime-pro</option></select>
           <select class="bt-input" name="status"><option value="">ทุกสถานะ</option><option>active</option>
             <option>not_started</option><option>expired</option><option>suspended</option><option>revoked</option></select>
+          <select class="bt-input" name="expiring_within_days" aria-label="ใกล้หมดอายุ"><option value="">ทุกวันหมดอายุ</option>
+            <option value="30">หมดอายุใน 30 วัน</option><option value="60">หมดอายุใน 60 วัน</option>
+            <option value="90">หมดอายุใน 90 วัน</option></select>
+          <input type="hidden" name="organization_id">
           <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
           <a class="bt-btn bt-btn--ghost" href="/v1/admin/reports/licenses.csv" data-roles="bt_admin bt_sales">ส่งออก CSV</a>
         </form>
+        <p id="licenses-org" class="bt-caption" hidden></p>
         <div id="licenses-table"></div>
         <div id="license-detail" class="bt-card detail" hidden></div>
       </section>

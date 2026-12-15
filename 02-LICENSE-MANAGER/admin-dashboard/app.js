@@ -451,12 +451,35 @@ async function saveCustomer(id, body, key) {
   loaders.customers();
 }
 
+/* Licences of one organization: filter by its id (a name search would also match similarly named customers). */
 function openLicensesFor(org) {
   const form = document.querySelector('form[data-search="licenses"]');
   form.reset();
-  form.elements.q.value = org.name;
+  form.elements.organization_id.value = org.organization_id;
+  const note = $("#licenses-org");
+  note.replaceChildren(`เฉพาะองค์กร: ${org.name} `, el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button",
+    onclick: () => { form.elements.organization_id.value = ""; note.hidden = true; loaders.licenses(); } }, "แสดงทุกองค์กร"));
+  note.hidden = false;
   state.pages.licenses = { offset: 0, limit: 50 };
   show("licenses");
+}
+
+/* Every licence change sends the updated_at it was based on: if someone else saved first, the server answers 409. */
+async function patchLicense(d, body, message) {
+  try {
+    await api("PATCH", `/licenses/${d.license_id}`, { ...body, expected_updated_at: d.updated_at });
+  } catch (e) {
+    if (e.status === 401) return false;
+    flash(e.status === 409 && e.code === "BT-LIC-4429" && /someone else/.test(e.message)
+      ? "บันทึกไม่ได้: License นี้ถูกแก้ไขโดยผู้อื่น ระบบโหลดข้อมูลล่าสุดให้แล้ว" : errorText(e),
+    e.status === 409 ? "warning" : "danger");
+    if (e.status === 409) openLicense(d.license_id);
+    return false;
+  }
+  flash(message);
+  openLicense(d.license_id);
+  loaders.licenses();
+  return true;
 }
 
 async function issueLicense(org) {
@@ -572,12 +595,17 @@ async function openLicense(id) {
     ["License ID", el("span", { class: "bt-mono" }, d.license_id)], ["องค์กร", d.organization],
     ["ผลิตภัณฑ์", `${d.product} · ${d.edition} · ${d.term}`], ["สถานะ", badge(d.status)],
     ["เหตุผลล่าสุด", d.status_reason || "—"], ["เริ่ม", fmtDate(d.starts_at)], ["หมดอายุ", fmtDate(d.expires_at)],
-    ["Seat", `${d.seats_used}/${d.seats}`], ["Catalog version", d.catalog_version],
+    ["Seat", `${d.seats_used}/${d.seats}`], ["เลขคำสั่งซื้อ", d.order_reference || "—"], ["Catalog version", d.catalog_version],
   ];
   if (d.term === "trial") rows.push(["ระยะ Trial", `${trialDays(d)} วัน${d.starts_at ? "" : " (เริ่มนับเมื่อ Activate)"}`]);
   const acts = [];
   if (can("bt_admin", "bt_sales") && d.term === "annual") acts.push(btn("ต่ออายุ 1 ปี", () => renew(d)));
   if (can("bt_admin", "bt_sales") && d.term !== "trial") acts.push(btn("เปลี่ยนจำนวน Seat", () => changeSeats(d)));
+  if (can("bt_admin", "bt_sales") && d.status !== "revoked") acts.push(btn("แก้เลขคำสั่งซื้อ", async () => {
+    const v = await ask("เลขคำสั่งซื้อ / สัญญา", [{ name: "order_reference", label: "เลขอ้างอิง (เว้นว่าง = ลบ)",
+      value: d.order_reference || "", maxlength: 100 }]);
+    if (v) await patchLicense(d, { order_reference: v.order_reference || null }, "บันทึกเลขคำสั่งซื้อแล้ว");
+  }, "ghost"));
   if (can("bt_admin") && d.term === "trial" && d.status !== "revoked") {
     acts.push(btn("+7 วัน", () => setTrialDays(d, trialDays(d) + 7)));
     acts.push(btn("ตั้งเป็น 30 วัน", () => setTrialDays(d, 30)));
@@ -594,6 +622,13 @@ async function openLicense(id) {
     el("div", { class: "ents" }, Object.entries(d.entitlements).map(([k, v]) => el("div", {}, `${k} = ${v === -1 ? "unlimited" : v}`))),
     el("h3", { class: "bt-h3" }, "ประวัติการ Activate"),
     activationsTable(d.activations, () => openLicense(id)),
+    el("h3", { class: "bt-h3" }, "ประวัติการเปลี่ยนแปลง (ล่าสุด 50 รายการ)"),
+    table([
+      { label: "เวลา", render: (h) => fmtDate(h.at) },
+      { label: "ผู้ทำ", render: (h) => h.actor || "ระบบ / ลูกค้า" },
+      { label: "Action", render: (h) => el("span", { class: "bt-mono" }, `${h.action}${h.actions ? " · " + h.actions.join(", ") : ""}`) },
+      { label: "เหตุผล", render: (h) => h.reason || "—" },
+    ], d.history || [], null, "ยังไม่มีประวัติ"),
   );
   box.hidden = false;
   box.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -609,8 +644,7 @@ async function renew(d) {
   const v = await ask("ต่ออายุ License", [{ name: "expires_at", label: "วันหมดอายุใหม่ (UTC)", type: "date",
     value: base.toISOString().slice(0, 10), required: true }, { name: "reason", label: "หมายเหตุ / เลขคำสั่งซื้อ", maxlength: 500 }]);
   if (!v) return;
-  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { expires_at: `${v.expires_at}T23:59:59Z`,
-    reason: v.reason || null }), "ต่ออายุแล้ว") !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+  await patchLicense(d, { expires_at: `${v.expires_at}T23:59:59Z`, reason: v.reason || null }, "ต่ออายุแล้ว");
 }
 
 const TRIAL_DEFAULT_DAYS = 7;  // catalog trial_days (server is the source of truth)
@@ -630,8 +664,7 @@ async function setTrialDays(d, days, reason = null) {
     if (!v) return;
     reason = v.reason;
   }
-  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { trial_days: days, reason }),
-    `ตั้งระยะ Trial เป็น ${days} วันแล้ว`) !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+  await patchLicense(d, { trial_days: days, reason }, `ตั้งระยะ Trial เป็น ${days} วันแล้ว`);
 }
 
 async function askTrialDays(d) {
@@ -644,9 +677,7 @@ async function changeSeats(d) {
   const v = await ask("เปลี่ยนจำนวน Seat", [{ name: "seats", label: `จำนวน Seat (ใช้อยู่ ${d.seats_used})`, type: "number",
     value: d.seats, min: Math.max(1, d.seats_used), max: 10000, required: true }]);
   if (!v) return;
-  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { seats: Number(v.seats) }), "บันทึกแล้ว") !== undefined) {
-    openLicense(d.license_id); loaders.licenses();
-  }
+  await patchLicense(d, { seats: Number(v.seats) }, "บันทึกแล้ว");
 }
 
 async function setStatus(d, status) {
@@ -655,9 +686,7 @@ async function setStatus(d, status) {
   const v = await ask(labels[status], fields, "ยืนยัน", status === "revoked");
   if (!v) return;
   if (status !== "active" && !v.reason) { flash("ต้องระบุเหตุผล", "warning"); return; }
-  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { status, reason: v.reason || null }), "บันทึกแล้ว") !== undefined) {
-    openLicense(d.license_id); loaders.licenses();
-  }
+  await patchLicense(d, { status, reason: v.reason || null }, "บันทึกแล้ว");
 }
 
 // ------------------------------------------------------------------ devices

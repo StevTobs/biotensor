@@ -300,13 +300,15 @@ def products(request: Request) -> dict[str, Any]:
 @router.get("/licenses")
 def list_licenses(request: Request, q: str | None = None, product: str | None = None, edition: str | None = None,
                   status: str | None = None, organization_id: str | None = None,
+                  expiring_within_days: int | None = None,
                   limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
     ctx = ctx_of(request)
     org = parse_uuid(organization_id, "organization") if organization_id else None
     with ctx.db.session() as s:
         current_staff(ctx, s, request, need("licenses.read"))
         return admin.licenses(ctx, s, q=_q(q), product=product, edition=edition, status=status,
-                              organization_id=org, limit=limit, offset=offset)
+                              organization_id=org, expiring_within_days=expiring_within_days,
+                              limit=limit, offset=offset)
 
 
 @router.post("/licenses", status_code=201)
@@ -353,7 +355,7 @@ def patch_license(license_id: str, body: schemas.PatchLicenseRequest, request: R
     with ctx.db.session() as s:
         user, roles = current_staff(ctx, s, request, need("licenses.update"))
         lic = licensing.admin_update(ctx, s, actor=user, roles=roles, license_id=lid, changes=changes,
-                                     ip=client_ip(request))
+                                     ip=client_ip(request), expected_updated_at=body.expected_updated_at)
         return licensing.license_view(s, lic, ctx.now())
 
 

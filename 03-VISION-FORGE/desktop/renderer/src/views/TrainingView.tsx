@@ -583,8 +583,8 @@ export function TrainingView({
               {detail.batch_size ? ` · Batch ${String(detail.batch_size)}` : ''}
               {detail.oom
                 ? tr(
-                    ' · หน่วยความจำ GPU ไม่พอ ลด Batch อัตโนมัติแล้ว',
-                    ' · Not enough GPU memory, Batch size reduced automatically',
+                    ' · หน่วยความจำ (GPU หรือ RAM) ไม่พอ ลด Batch อัตโนมัติแล้ว',
+                    ' · Not enough memory (GPU or RAM), Batch size reduced automatically',
                   )
                 : ''}
             </p>

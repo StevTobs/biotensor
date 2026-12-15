@@ -198,8 +198,8 @@ function workErrors(code: string): string | undefined {
       'The pretrained weights file does not match its checksum, so it was not used',
     ],
     'BT-ENG-3006': [
-      'หน่วยความจำ GPU ไม่พอแม้ลด Batch แล้ว ลองใช้ CPU หรือโมเดลที่เล็กกว่า',
-      'Not enough GPU memory even with a smaller Batch. Try CPU or a smaller model.',
+      'หน่วยความจำ (GPU หรือ RAM) ไม่พอแม้ลด Batch แล้ว ลองปิดโปรแกรมอื่น ใช้โมเดลที่เล็กกว่า หรือลดขนาดภาพ',
+      'Not enough memory (GPU or RAM) even with a smaller Batch. Close other programs, use a smaller model or a smaller image size.',
     ],
     'BT-ENG-3007': ['ไม่พบ GPU ที่ใช้ได้ เลือก CPU แทน', 'No usable GPU found. Choose CPU instead.'],
     'BT-ENG-3008': ['บันทึกโมเดลไม่ได้ (ดิสก์อาจเต็ม)', 'Could not save the model (the disk may be full)'],

@@ -26,7 +26,6 @@ BT_LICENSE_SMTP_PORT=587
 BT_LICENSE_SMTP_USER=
 BT_LICENSE_SMTP_PASSWORD=
 BT_LICENSE_SMTP_FROM=no-reply@biotensor.tech
-BT_LICENSE_DOWNLOAD_BASE_URL=
 ENV
 chmod 600 "$DIR/license.env" "$DIR/license-db.env"
 echo "created $DIR/license.env and $DIR/license-db.env (mode 600). SMTP is a placeholder: run set-smtp.sh later."

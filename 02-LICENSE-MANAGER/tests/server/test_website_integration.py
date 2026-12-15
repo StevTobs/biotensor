@@ -202,7 +202,8 @@ def test_web_session_rows_are_kind_web_and_hashed(api, ctx):
 # ------------------------------------------------------------------ downloads (BT-03.01.51)
 
 
-def test_no_release_yet(api, ctx):
+def test_no_release_yet(api, ctx, tmp_path):
+    set_setting(ctx, download_files_dir=tmp_path / "empty-releases")  # catalog lists 0.1.0, file not uploaded
     assert api.c.get("/v1/releases").json() == {"releases": []}
     _, auth = api.user()
     r = api.c.post("/v1/downloads", headers=auth, json={"product": "vision-forge", "version": "1.0.0"})
@@ -231,8 +232,11 @@ def test_download_with_cookie_session_and_api_base_url(api, ctx, sample_release)
 
 def test_release_list_ignores_malformed_entries(api, ctx, tmp_path):
     path = tmp_path / "releases.json"
-    path.write_text('{"releases": [{"product": "vision-forge", "version": "../x"}, {"product": "other", '
-                    '"version": "1.0.0"}, {"product": "vision-runtime", "version": "1.2.3"}]}', encoding="utf-8")
+    f = '[{"platform": "windows-x64", "name": "a.exe", "size": 1, "sha256": "' + "a" * 64 + '"}]'
+    path.write_text('{"releases": [{"product": "vision-forge", "version": "../x", "files": ' + f + '}, '
+                    '{"product": "other", "version": "1.0.0", "files": ' + f + '}, '
+                    '{"product": "vision-runtime", "version": "1.2.4"}, '
+                    '{"product": "vision-runtime", "version": "1.2.3", "files": ' + f + '}]}', encoding="utf-8")
     set_setting(ctx, releases_file=path)
     out = api.c.get("/v1/releases").json()["releases"]
     assert [(r["product"], r["version"]) for r in out] == [("vision-runtime", "1.2.3")]

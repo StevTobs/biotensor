@@ -1,5 +1,19 @@
 {
-  "$comment": "Published installers (BT-03.01.51). Add an entry only after the installer is uploaded to BT_LICENSE_DOWNLOAD_BASE_URL/<product>/<version>/. Empty = nothing released yet; POST /v1/downloads answers BT-LIC-4404. Entry shape: {\"product\": \"vision-forge\", \"version\": \"1.0.0\", \"released_at\": \"2027-01-31\", \"platforms\": [\"windows-x64\"]}",
+  "$comment": "Published installers (BT-03.01.51). Add an entry only after the file is uploaded to <releases dir>/<product>/<version>/<name> on the server and its SHA-256 checked (08-INFRASTRUCTURE/LICENSE_SERVER.md). Empty = nothing released yet; POST /v1/downloads answers BT-LIC-4404. Entry shape: {\"product\": \"vision-forge\", \"version\": \"1.0.0\", \"released_at\": \"2027-01-31\", \"files\": [{\"platform\": \"windows-x64\", \"name\": \"Setup.exe\", \"size\": 123, \"sha256\": \"<64 hex>\"}]}",
   "version": 1,
-  "releases": []
+  "releases": [
+    {
+      "product": "vision-forge",
+      "version": "0.1.0",
+      "released_at": "2026-12-15",
+      "files": [
+        {
+          "platform": "windows-x64",
+          "name": "BIOTENSOR-Vision-Forge-Setup-0.1.0.exe",
+          "size": 207854183,
+          "sha256": "d88ed1c7f1e8f21858e1127bf85e119b4fd2c0637c96a133609fdec4cda45290"
+        }
+      ]
+    }
+  ]
 }

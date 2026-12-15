@@ -209,7 +209,8 @@ def test_download_link_is_one_time_and_short_lived(api, sample_release):
     assert r.status_code == 201
     path = r.json()["url"].split("127.0.0.1:8080")[1]
     first = api.c.get(path, follow_redirects=False)
-    assert first.status_code == 303 and first.headers["location"].startswith("https://downloads.example.invalid/")
+    assert first.status_code == 200
+    assert first.headers["x-accel-redirect"] == "/_protected_downloads/vision-forge/0.1.0/Sample-Setup-0.1.0.exe"
     assert api.c.get(path, follow_redirects=False).status_code == 400
     r = api.c.post("/v1/downloads", headers=auth, json={"product": "vision-forge", "version": "0.1.0"})
     path = r.json()["url"].split("127.0.0.1:8080")[1]

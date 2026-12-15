@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy import select, text
 
@@ -362,13 +362,23 @@ def create_download(body: schemas.DownloadRequest, request: Request) -> dict[str
 
 
 @router.get("/v1/downloads/{token}", include_in_schema=False)
-def redeem_download(token: str, request: Request) -> RedirectResponse:
+def redeem_download(token: str, request: Request) -> Response:
+    """Spend the link, then let the gateway send the file (X-Accel-Redirect to an `internal` location).
+
+    The body is empty: without the gateway (local runs) nothing is served. Resuming a broken download needs
+    a new link because the token is spent on the first request.
+    """
     ctx = ctx_of(request)
     if not (32 <= len(token) <= 128):
         raise ProblemError(errors.TOKEN_INVALID)
     with ctx.db.session() as s:
-        url = downloads.redeem(ctx, s, token, client_ip(request))
-    return RedirectResponse(url, status_code=303, headers={"Cache-Control": "no-store"})
+        f = downloads.redeem(ctx, s, token, client_ip(request))
+    return Response(status_code=200, media_type="application/octet-stream", headers={
+        "X-Accel-Redirect": f"{ctx.settings.download_internal_path}/{f.internal_path}",
+        "Content-Disposition": f'attachment; filename="{f.name}"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 def _first_error(exc: ValidationError) -> str:

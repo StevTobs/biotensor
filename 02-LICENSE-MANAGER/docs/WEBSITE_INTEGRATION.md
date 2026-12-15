@@ -68,7 +68,7 @@ async function api(path, { method = "GET", body } = {}) {
 | แก้ข้อมูลติดต่อ | `PATCH /v1/me` `{name?, phone?, line_id?, marketing_opt_in?}` + `X-CSRF-Token` → 200 ข้อมูลใหม่ + `changed` · `line_id: null` = ลบ · ลบ phone ไม่ได้ |
 | เข้าสู่ระบบ / Portal | §2 → `GET /v1/me`, `GET /v1/me/licenses`, `GET /v1/me/activations`, `DELETE /v1/activations/{id}` (ปลดเครื่อง) |
 | ทดลองใช้ Lite | `POST /v1/trials` (+CSRF) → 201 · ใช้แล้ว → 409 `BT-LIC-4403` |
-| Download Center | `GET /v1/releases` → ถ้า `releases` ว่าง แสดง "ยังไม่เปิดให้ดาวน์โหลด" · มีแล้ว → `POST /v1/downloads {product, version}` (+CSRF) → เปิด `url` ที่ได้ (ใช้ครั้งเดียว 10 นาที) |
+| Download Center | `GET /v1/releases` → ถ้า `releases` ว่าง แสดง "ยังไม่เปิดให้ดาวน์โหลด" · มีแล้ว → `POST /v1/downloads {product, version}` (+CSRF) → เปิด `url` ที่ได้ด้วยการนำทางปกติ (ใช้ครั้งเดียว 10 นาที) — gateway ส่งไฟล์มาเป็น attachment ไม่มี URL ไฟล์สาธารณะ แสดงขนาดและ SHA-256 จาก `files` ได้ · ดาวน์โหลดสะดุดต้องขอลิงก์ใหม่ |
 
 **หน้า `/account/verify/` และ `/account/reset/` ต้อง:**
 - ตั้ง `<meta name="referrer" content="no-referrer">` (กัน token ไปกับ Referer ของลิงก์/รูปภายนอก) และไม่โหลด script ภายนอก
@@ -131,7 +131,7 @@ staging ต้องมี SMTP จริงหรือ SMTP ทดสอบ (�
 
 ## 6. สิ่งที่ยังไม่มี
 
-- ตัวติดตั้งจริง — `GET /v1/releases` ว่าง, `POST /v1/downloads` ตอบ 404 `BT-LIC-4404` จนกว่าจะเพิ่ม release ใน `catalog/releases.v1.json` (ต้องอัปโหลดไฟล์จริงก่อน)
+- ตัวติดตั้ง — release แสดงใน `GET /v1/releases` เมื่อไฟล์อยู่บน server แล้วและขนาดตรงกับ `catalog/releases.v1.json` เท่านั้น ก่อนนั้น `POST /v1/downloads` ตอบ 404 `BT-LIC-4404`
 - ผู้ให้บริการ SMTP (D-SMTP ใน `DECISION_REQUIRED.md`)
 - HTTPS บน server (BT-02.01.23) — **API จะไม่ deploy ก่อน HTTPS**
 

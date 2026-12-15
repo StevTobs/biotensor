@@ -9,6 +9,8 @@ services:
   gateway:
     volumes:
       - ./gateway/locations:/etc/nginx/biotensor-locations:ro
+      # Installers, served only through the `internal` /_protected_downloads/ location (BT-03.01.51)
+      - ${BT_RELEASES_DIR:-/opt/biotensor-releases}:/srv/biotensor-releases:ro
 
   license-db:
     image: postgres:16-alpine
@@ -37,8 +39,11 @@ services:
     env_file: ["${BT_SECRETS_DIR:-/opt/biotensor-secrets}/license.env"]      # DB URL, SMTP, URLs, proxy count
     environment:
       BT_LICENSE_ENV: production           # refuses to start without HTTPS URLs, SMTP and secure cookies
+      BT_LICENSE_DOWNLOAD_INTERNAL_PATH: /_protected_downloads       # gateway location above (no secret)
+      BT_LICENSE_DOWNLOAD_FILES_DIR: /srv/biotensor-releases         # hide a release whose file is missing
     volumes:
       - license-keys:/keys                 # private signing keys: back up encrypted (LICENSE_SERVER.md)
+      - ${BT_RELEASES_DIR:-/opt/biotensor-releases}:/srv/biotensor-releases:ro   # only checks the files exist
     ports:
       - "127.0.0.1:18080:8080"             # loopback only: staff dashboard over an SSH tunnel, smoke checks
     read_only: true

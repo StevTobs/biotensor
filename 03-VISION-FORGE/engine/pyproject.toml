@@ -7,7 +7,7 @@ dependencies = [
     "torch>=2.6",          # BSD-3-Clause; >=2.6 so torch.load defaults and weights_only behave as tested
     "safetensors>=0.4,<1", # Apache-2.0; tensor-only weight format, no pickle
     "torchvision>=0.21",   # BSD-3-Clause; classification models and image transforms (BT-04.05)
-    "pillow>=11,<13",      # HPND; reading pictures for training and prediction
+    "pillow>=13,<14",      # HPND; reading pictures for training and prediction
 ]
 
 [dependency-groups]

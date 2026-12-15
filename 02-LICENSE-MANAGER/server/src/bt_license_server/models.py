@@ -66,6 +66,11 @@ class Organization(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # BT-06.01.01 customer management (migration 0007)
+    notes: Mapped[str | None] = mapped_column(Text)  # internal note for BIOTENSOR staff, never shown to the customer
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # optimistic concurrency
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # last edit in the admin console
+    __table_args__ = (CheckConstraint("version >= 1", name="ck_organizations_version"),)
 
 
 class User(Base):

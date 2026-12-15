@@ -1,4 +1,4 @@
-"""Read side of the admin dashboard: search, dashboards, reports (BT-03.01.37–47)."""
+"""Read side of the admin dashboard: search, dashboards, reports (BT-03.01.37–47). Customers: services/customers.py."""
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from .. import errors
 from ..context import AppContext, iso
 from ..errors import ProblemError
-from ..models import Activation, AuditLog, Device, Download, License, Membership, Organization, User
+from ..models import Activation, AuditLog, Device, Download, License, Organization, User
 from .licensing import effective_status, license_view
 
 MAX_PAGE = 200
@@ -66,32 +66,6 @@ def stats(ctx: AppContext, session: Session) -> dict[str, Any]:
         "downloads_30d": session.execute(select(func.count()).select_from(Download)
                                          .where(Download.created_at > now - timedelta(days=30))).scalar_one(),
     }
-
-
-def customers(ctx: AppContext, session: Session, q: str | None, limit: int | None, offset: int | None) -> dict[str, Any]:
-    limit, offset = _page(limit, offset)
-    stmt = select(Organization).order_by(Organization.created_at.desc())
-    if q:
-        match = User.email.like(_like(q.lower()), escape="\\")
-        digits = "".join(ch for ch in q if ch.isdigit())
-        if len(digits) >= 4:  # search by phone: any part of the number, or the full number written the Thai way
-            match = or_(match, User.phone.like(f"%{digits[1:] if digits.startswith('0') else digits}%"))
-        sub = select(Membership.organization_id).join(User, User.id == Membership.user_id).where(match)
-        stmt = stmt.where(or_(Organization.name.ilike(_like(q), escape="\\"), Organization.id.in_(sub)))
-    total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
-    out = []
-    for org in session.execute(stmt.limit(limit).offset(offset)).scalars():
-        members = session.execute(select(User.email, User.name, User.phone, User.line_id, Membership.role,
-                                         User.email_verified_at)
-                                  .join(Membership, Membership.user_id == User.id)
-                                  .where(Membership.organization_id == org.id)).all()
-        out.append({"organization_id": str(org.id), "name": org.name, "created_at": iso(org.created_at),
-                    "members": [{"email": m.email, "name": m.name, "phone": m.phone, "line_id": m.line_id, "role": m.role,
-                                 "verified": m.email_verified_at is not None}
-                                for m in members],
-                    "licenses": session.execute(select(func.count()).select_from(License)
-                                                .where(License.organization_id == org.id)).scalar_one()})
-    return {"total": total, "items": out}
 
 
 def licenses(ctx: AppContext, session: Session, *, q: str | None, product: str | None, edition: str | None,

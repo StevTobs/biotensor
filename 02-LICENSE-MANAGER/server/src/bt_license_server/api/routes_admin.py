@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Request, Response
@@ -10,7 +11,7 @@ from fastapi.responses import JSONResponse
 from .. import errors, policy
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
-from ..services import accounts, admin, licensing
+from ..services import accounts, admin, customers, licensing
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 
@@ -66,11 +67,53 @@ def stats(request: Request) -> dict[str, Any]:
 
 
 @router.get("/customers")
-def customers(request: Request, q: str | None = None, limit: int | None = None, offset: int | None = None) -> dict:
+def list_customers(request: Request, q: str | None = None, has_license: bool | None = None,
+                   verified: bool | None = None, created_from: date | None = None, created_to: date | None = None,
+                   sort: str | None = None, limit: int | None = None, offset: int | None = None) -> dict:
+    """BT-03 search (q, limit, offset) plus BT-06.01.01 filters and sort; all staff roles may read."""
     ctx = ctx_of(request)
     with ctx.db.session() as s:
         current_staff(ctx, s, request, ALL_STAFF)
-        return admin.customers(ctx, s, _q(q), limit, offset)
+        return customers.customers(ctx, s, q=_q(q), has_license=has_license, verified=verified,
+                                   created_from=created_from, created_to=created_to, sort=_q(sort),
+                                   limit=limit, offset=offset)
+
+
+@router.get("/customers/{organization_id}")
+def customer_detail(organization_id: str, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    oid = parse_uuid(organization_id, "customer")
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, ALL_STAFF)
+        return customers.customer_detail(ctx, s, oid)
+
+
+@router.patch("/customers/{organization_id}")
+def patch_customer(organization_id: str, body: schemas.PatchCustomerRequest, request: Request) -> JSONResponse:
+    """Name and internal notes (bt_admin, bt_sales). Stale `version` = 409. Optional Idempotency-Key for retries."""
+    ctx = ctx_of(request)
+    oid = parse_uuid(organization_id, "customer")
+    changes = body.changes()
+    if not changes:
+        raise ProblemError(errors.VALIDATION, "Nothing to change")
+    raw_key = request.headers.get("idempotency-key")
+    try:
+        key = uuid.UUID(raw_key) if raw_key is not None else None
+    except ValueError as exc:
+        raise ProblemError(errors.VALIDATION, "Idempotency-Key header must be a UUID") from exc
+    payload = {"organization_id": str(oid), **body.model_dump(mode="json", exclude_unset=True)}
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, SALES)
+        scope = f"admin-customer:{user.id}"
+        if key is not None:
+            cached = idempotency_lookup(s, scope, key, payload)
+            if cached:
+                return JSONResponse(cached[1], status_code=cached[0])
+        result = customers.update_customer(ctx, s, actor=user, organization_id=oid, version=body.version,
+                                           changes=changes, ip=client_ip(request))
+        if key is not None:
+            idempotency_store(s, scope, key, payload, 200, result)
+    return JSONResponse(result)
 
 
 @router.get("/products")
@@ -184,6 +227,23 @@ def licenses_csv(request: Request) -> Response:
         audit(s, "admin.report_export", "report", "licenses.csv", actor=user.id, ip=client_ip(request))
     return Response(body.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": 'attachment; filename="licenses.csv"'})
+
+
+@router.get("/reports/customers.csv")
+def customers_csv(request: Request, q: str | None = None, has_license: bool | None = None,
+                  verified: bool | None = None, created_from: date | None = None, created_to: date | None = None,
+                  sort: str | None = None) -> Response:
+    """Customer list with the same filters as GET /customers (bt_admin, bt_sales). No internal notes."""
+    ctx = ctx_of(request)
+    filters = {"q": _q(q), "has_license": has_license, "verified": verified, "created_from": created_from,
+               "created_to": created_to, "sort": _q(sort)}
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, SALES)
+        body = customers.customers_csv(ctx, s, **filters)
+        audit(s, "admin.report_export", "report", "customers.csv", actor=user.id, ip=client_ip(request),
+              filters={k: v for k, v in filters.items() if v is not None})
+    return Response(body.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="customers.csv"'})
 
 
 def _q(value: str | None) -> str | None:

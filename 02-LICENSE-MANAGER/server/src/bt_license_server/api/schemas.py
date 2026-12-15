@@ -1,6 +1,7 @@
 """Request bodies. Field limits mirror 07-SHARED/api-contracts/license-api.openapi.yaml."""
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any, Literal
 
@@ -132,3 +133,35 @@ class PatchLicenseRequest(Strict):
     def changes(self) -> dict[str, Any]:
         # exclude_unset keeps "expires_at": null (explicit) apart from "not sent"
         return self.model_dump(exclude_unset=True)
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # control characters except tab and newline
+
+
+class PatchCustomerRequest(Strict):
+    """PATCH /admin/customers/{id} (BT-06.01.01). `version` from the last read; omitted fields are unchanged."""
+    version: int = Field(ge=1, le=2_000_000_000)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=2000)  # null or "" = remove the note
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        if v is None:
+            raise ValueError("name cannot be null")
+        v = v.strip()
+        if not v or _CONTROL.search(v) or "\n" in v or "\t" in v:
+            raise ValueError("name must have text and no control characters")
+        return v
+
+    @field_validator("notes")
+    @classmethod
+    def _notes(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        if _CONTROL.search(v):
+            raise ValueError("notes must not contain control characters")
+        return v.strip() or None
+
+    def changes(self) -> dict[str, Any]:
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "version"}

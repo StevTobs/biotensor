@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,12 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.6.0 (BT-06.01.01 customer management): GET /admin/customers adds filters has_license, verified,
+    created_from, created_to (UTC dates, inclusive) and sort; items add members[].status, version, updated_at,
+    read_only. Members whose account is closed or deleted are returned without personal data (email, name, phone,
+    line_id null) and cannot be found by them. New GET / PATCH /admin/customers/{organization_id} (detail; edit
+    name and internal notes with optimistic concurrency on `version`, bt_admin / bt_sales) and
+    GET /admin/reports/customers.csv. Additive for existing clients.
     CHANGELOG 0.5.0: Vision Forge Lite trial is 7 days (was 90, owner 2026-12-13), still counted from the first
     activation. PATCH /admin/licenses/{id} accepts trial_days (bt_admin) and expires_at for started trials; License
     gains trial_days. Client SDK checks once a day after the licence end, so an extension or renewal reaches the app.
@@ -528,16 +534,85 @@ paths:
   /admin/customers:
     get:
       tags: [admin]
-      summary: Search organizations by name or member email
+      summary: Search and filter customers (organizations with their members); all staff roles
+      description: |
+        `q` matches the organization name, a member's email, or (4+ digits) a member's phone. Wildcards are literal.
+        Members with a closed or deleted account are listed with `status` only (email, name, phone, line_id null)
+        and are not matched by `q` or counted by `verified`.
       security:
         - adminSession: []
       parameters:
         - $ref: '#/components/parameters/Q'
+        - { name: has_license, in: query, schema: { type: boolean }, description: any licence, trial included }
+        - { name: verified, in: query, schema: { type: boolean }, description: at least one open account with a verified email }
+        - { name: created_from, in: query, schema: { type: string, format: date }, description: registered on or after (UTC) }
+        - { name: created_to, in: query, schema: { type: string, format: date }, description: registered on or before (UTC) }
+        - $ref: '#/components/parameters/CustomerSort'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
-        '200': { description: '{total, items}' }
+        '200':
+          description: '{total, items}'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/CustomerSummary' } }
         '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/customers/{organization_id}:
+    get:
+      tags: [admin]
+      summary: Customer detail with members, licence / activation / download summary (read-only); all staff roles
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [admin]
+      summary: Edit customer name and internal notes (bt_admin, bt_sales); audited as customer.update
+      description: |
+        Send the `version` from the last read. If someone else changed the customer since, the answer is 409
+        (BT-LIC-4429) and nothing is written. Sending the same values again changes nothing and writes no audit
+        record. With an Idempotency-Key, a retried request returns the first result (24 h). A customer with no open
+        account left (all members closed / deleted) is read-only: 409. The audit record keeps the name before / after;
+        for notes it keeps only that they changed and their length.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatchCustomerRequest' }
+      responses:
+        '200':
+          description: Updated (or unchanged)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
   /admin/products:
     get:
       tags: [admin]
@@ -672,6 +747,30 @@ paths:
       responses:
         '200': { description: '{total, items}' }
         '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/customers.csv:
+    get:
+      tags: [admin]
+      summary: Customer report (CSV, formula-injection safe; bt_admin, bt_sales); same filters as /admin/customers
+      description: Columns organization_id, organization, created_at, members, owner_name, owner_email, owner_phone,
+        email_verified, licenses_total, licenses_active, next_expiry. No internal notes, no secrets; closed accounts
+        without personal data. Each export is audited (admin.report_export).
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: has_license, in: query, schema: { type: boolean } }
+        - { name: verified, in: query, schema: { type: boolean } }
+        - { name: created_from, in: query, schema: { type: string, format: date } }
+        - { name: created_to, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/CustomerSort'
+      responses:
+        '200':
+          description: CSV (UTF-8 with BOM)
+          content:
+            text/csv: {}
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
   /admin/reports/licenses.csv:
     get:
       tags: [admin]
@@ -718,6 +817,21 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    OrganizationId:
+      name: organization_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OptionalIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional client-generated UUID; a retried request with the same key returns the first result (24 h).
+      schema: { type: string, format: uuid }
+    CustomerSort:
+      name: sort
+      in: query
+      schema: { enum: [-created_at, created_at, name, -name], default: -created_at }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -923,6 +1037,81 @@ components:
         endorsement:
           type: [string, 'null']
           description: 'Ed25519 signature by endorsed_by over canonical JSON {created_at, key_id, public_key, purpose: "lease"}'
+    CustomerMember:
+      type: object
+      required: [email, name, phone, line_id, role, verified, status]
+      description: email, name, phone and line_id are null when status is closed or deleted.
+      properties:
+        email: { type: [string, 'null'] }
+        name: { type: [string, 'null'] }
+        phone: { type: [string, 'null'], description: E.164 }
+        line_id: { type: [string, 'null'] }
+        role: { enum: [org_owner, org_admin, org_member] }
+        verified: { type: boolean }
+        status: { enum: [active, locked, closed, deleted] }
+        registered_at: { type: string, format: date-time, description: detail only }
+    CustomerSummary:
+      type: object
+      required: [organization_id, name, created_at, members, licenses, version, read_only]
+      properties:
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        members: { type: array, items: { $ref: '#/components/schemas/CustomerMember' } }
+        licenses: { type: integer, description: number of licences, trial included }
+        version: { type: integer, minimum: 1 }
+        updated_at: { type: [string, 'null'], format: date-time }
+        read_only: { type: boolean, description: no open account left; cannot be edited }
+    CustomerDetail:
+      type: object
+      required: [organization_id, name, notes, version, created_at, read_only, members, licenses, activations, downloads]
+      properties:
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        notes: { type: [string, 'null'], description: internal note for BIOTENSOR staff, never shown to the customer }
+        version: { type: integer, minimum: 1, description: send back in PATCH }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+        read_only: { type: boolean }
+        members: { type: array, items: { $ref: '#/components/schemas/CustomerMember' } }
+        licenses:
+          type: object
+          required: [total, by_status, next_expiry, items]
+          properties:
+            total: { type: integer }
+            by_status: { type: object, additionalProperties: { type: integer } }
+            next_expiry: { type: [string, 'null'], format: date-time, description: earliest expiry of an active licence }
+            items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/License' } }
+        activations:
+          type: object
+          required: [active, recent]
+          properties:
+            active: { type: integer }
+            recent: { type: array, maxItems: 10, items: { type: object } }
+        downloads:
+          type: object
+          required: [last_30d, recent]
+          properties:
+            last_30d: { type: integer }
+            recent:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                properties:
+                  product: { type: string }
+                  version: { type: string }
+                  at: { type: string, format: date-time }
+                  user: { type: [string, 'null'] }
+    PatchCustomerRequest:
+      type: object
+      required: [version]
+      minProperties: 2
+      additionalProperties: false
+      properties:
+        version: { type: integer, minimum: 1, description: version from the last read }
+        name: { type: string, minLength: 1, maxLength: 200, description: trimmed; no control characters }
+        notes: { type: [string, 'null'], maxLength: 2000, description: internal note; null or empty removes it }
     IssueLicenseRequest:
       type: object
       required: [organization_id, product, edition, seats, term]

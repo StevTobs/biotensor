@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://biotensor.ai/schemas/model-package/1.json",
   "title": "BIOTENSOR Model Package manifest",
-  "description": "manifest.json at the root of a .btpkg (zip) exported by Vision Forge and loaded by Vision Runtime (BT-01.03.13). Every file listed is checked by SHA-256 before loading.",
+  "description": "manifest.json at the root of a .btpkg (zip) exported by Vision Forge and loaded by Vision Runtime (BT-01.03.13). Every file listed (models[].path, models[].files[].path, extras[].path) is checked by SHA-256 and size before loading. 1.1 (BT-05.01.12-17) adds optional fields only. Tensor names: input 'images'; outputs 'logits' (softmax) or 'pred_logits', 'pred_boxes' (+ 'pred_masks') for detr-boxes(-masks); pred_logits has one column per class plus a last 'no object' column, class id = column index.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "format_version", "package_id", "name", "version", "task", "created_at", "created_by", "classes", "input", "output", "models", "runtime"],
@@ -71,7 +71,8 @@
         "decoder": { "enum": ["softmax", "detr-boxes", "detr-boxes-masks"], "description": "How Runtime turns raw tensors into results" },
         "box_format": { "enum": ["cxcywh-normalized", "xyxy-pixels"] },
         "score_threshold": { "type": "number", "minimum": 0, "maximum": 1 },
-        "max_detections": { "type": "integer", "minimum": 1 }
+        "max_detections": { "type": "integer", "minimum": 1 },
+        "mask_activation": { "enum": ["sigmoid", "none"], "description": "detr-boxes-masks: 'sigmoid' = pred_masks are logits, 'none' = already probabilities (1.1, default sigmoid)" }
       }
     },
     "models": {
@@ -87,6 +88,25 @@
           "precision": { "enum": ["fp32", "fp16", "int8"] },
           "opset": { "type": "integer", "minimum": 11 },
           "target": { "type": "string", "description": "Hardware target for engine formats, e.g. 'sm_86' or 'hailo8'" },
+          "batch": { "type": "integer", "minimum": 1, "description": "Fixed batch size of this file; absent = dynamic (1.1)" },
+          "layout": { "enum": ["NCHW", "NHWC"], "description": "Input layout of this file when it differs from input.layout, e.g. TFLite; the runtime transposes (1.1)" },
+          "input_name": { "type": "string", "maxLength": 200, "description": "Input tensor name, default 'images' (1.1)" },
+          "outputs": { "type": "array", "items": { "type": "string", "maxLength": 200 }, "description": "Output tensor names in decoder order (1.1)" },
+          "files": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Companion files this model file needs, e.g. the .bin of an OpenVINO .xml (1.1)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["path", "sha256", "bytes"],
+              "properties": {
+                "path": { "type": "string", "pattern": "^models/[A-Za-z0-9._-]+$" },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+                "bytes": { "type": "integer", "minimum": 1 }
+              }
+            }
+          },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
           "bytes": { "type": "integer", "minimum": 1 }
         }
@@ -123,13 +143,29 @@
         "dataset_version": { "type": "string" }
       }
     },
+    "extras": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Other files in the package (code examples, docs), hashed like the models (1.1)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "sha256", "bytes"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^(examples|docs)/[A-Za-z0-9._-]+$" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "bytes": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
     "signature": {
       "type": "object",
-      "description": "Optional Ed25519 signature over the canonical manifest without this field.",
+      "description": "Optional Ed25519 signature (base64url, no padding) over the canonical manifest without this field: UTF-8 JSON, keys sorted, separators (',', ':'), ensure_ascii false.",
       "additionalProperties": false,
       "required": ["key_id", "value"],
       "properties": {
-        "key_id": { "type": "string" },
+        "key_id": { "type": "string", "pattern": "^[0-9a-f]{16}$", "description": "First 16 hex characters of the SHA-256 of the raw public key" },
+        "public_key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "Ed25519 public key (base64url, 32 bytes) for self-checks; trust comes only from the runtime's list of trusted key_ids (1.1)" },
         "value": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" }
       }
     }

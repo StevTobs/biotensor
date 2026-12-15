@@ -23,7 +23,7 @@ info:
     and staff /admin/tickets (list, read with internal notes, reply or note, status / priority / assignee). Additive.
     CHANGELOG 0.12.0 (BT-06.01.07 version management, BT-06.01.08 update server): /admin/releases (list, create
     draft, patch, publish, withdraw); GET /updates/{product} returns a signed manifest (update-manifest.schema.json);
-    /releases items add `channel` and now include releases published in the admin console. Additive.
+    /releases (same shape) now also lists stable releases published in the admin console. Additive.
     CHANGELOG 0.11.0 (BT-06.01.06 download statistics): GET /admin/downloads/stats and
     GET /admin/reports/downloads.csv (aggregates only, no personal data). Additive.
     CHANGELOG 0.10.0 (BT-06.01.05 licence management): License adds updated_at (microsecond precision);
@@ -513,7 +513,6 @@ paths:
                         version: { type: string }
                         released_at: { type: [string, 'null'], format: date }
                         platforms: { type: array, items: { type: string } }
-                        channel: { enum: [stable, beta] }
   /updates/{product}:
     get:
       tags: [public]

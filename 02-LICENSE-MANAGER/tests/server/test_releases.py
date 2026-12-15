@@ -64,7 +64,7 @@ def test_lifecycle_draft_publish_withdraw(api):
     assert _publish(api, csrf, pub) == pub  # repeated publish: same answer, no second audit
     listed = api.c.get("/v1/releases").json()["releases"]
     assert listed == [{"product": "vision-forge", "version": "1.0.0", "released_at": pub["published_at"][:10],
-                       "platforms": ["windows-x64"], "channel": "stable"}]
+                       "platforms": ["windows-x64"]}]
     r = api.c.post(f"{REL}/{rel['release_id']}/withdraw", headers=csrf, json={"row_version": pub["row_version"],
                                                                              "reason": "crash on start (sample)"})
     assert r.status_code == 200 and r.json()["status"] == "withdrawn"
@@ -90,9 +90,12 @@ def test_withdrawn_release_blocks_download_link_even_if_listed_in_file(api, samp
 def test_published_release_can_be_downloaded(api):
     csrf = api.admin_login("bt_admin")
     _publish(api, csrf, _create(api, csrf, version="1.2.0"))
+    _publish(api, csrf, _create(api, csrf, version="1.3.0-beta.1", channel="beta"))
     _, auth = api.user()
-    r = api.c.post("/v1/downloads", headers=auth, json={"product": "vision-forge", "version": "1.2.0"})
-    assert r.status_code == 201, r.text
+    for v in ("1.2.0", "1.3.0-beta.1"):  # a beta is not on the public list but its testers can download it
+        r = api.c.post("/v1/downloads", headers=auth, json={"product": "vision-forge", "version": v})
+        assert r.status_code == 201, r.text
+    assert [r["version"] for r in api.c.get("/v1/releases").json()["releases"]] == ["1.2.0"]
 
 
 def test_create_validation_duplicate_and_idempotency(api):

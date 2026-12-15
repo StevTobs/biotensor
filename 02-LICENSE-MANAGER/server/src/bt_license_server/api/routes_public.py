@@ -364,7 +364,9 @@ def update_check(product: str, request: Request, current: str = "", channel: str
 @router.get("/v1/releases")
 def releases(request: Request) -> dict[str, Any]:
     """Published installers. Empty until a real release exists, so pages can say "not available yet"."""
-    return {"releases": downloads.published(ctx_of(request))}
+    # Same shape as before BT-06.01.07 (no `channel` key); beta builds are offered only through /v1/updates?channel=beta.
+    return {"releases": [{k: v for k, v in r.items() if k != "channel"}
+                         for r in downloads.published(ctx_of(request)) if r["channel"] == "stable"]}
 
 
 @router.post("/v1/downloads", status_code=201)

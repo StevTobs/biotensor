@@ -53,7 +53,7 @@ Schema: [07-SHARED/api-contracts/update-manifest.schema.json](../../07-SHARED/ap
 ## เรื่องที่ต้องให้เจ้าของโครงการตัดสินใจ
 
 - ใช้กุญแจชุดเดียวกับ lease (แยกด้วย prefix) หรือแยกกุญแจสำหรับ update โดยเฉพาะ (ต้องแก้ CHECK constraint ของ `signing_keys`)
-- ฝั่ง client ของ Forge / Runtime ที่เรียก endpoint นี้ยังไม่ได้ทำ (อยู่ในงาน Installer / Runtime)
+- client SDK ตรวจ manifest ได้แล้ว (BT-06.02.30): `LicenseClient.check_update()` และ `bt_license_client.updates` ตรวจกุญแจ, ลายเซ็น, product/platform/รุ่นปัจจุบัน, วันหมดอายุ, ไม่ยอม downgrade และ `verify_installer()` ตรวจ SHA-256 ของไฟล์ที่ดาวน์โหลด (`tests/sdk/test_updates.py`) · ส่วนที่ยังไม่ทำคือหน้าจอและขั้นตอนติดตั้ง/rollback ใน Forge / Runtime (BT-06.03.10–13)
 - Code signing certificate ของตัวติดตั้งยังไม่มี (BT-06.05)
 
 ## การทดสอบ

@@ -287,6 +287,26 @@ class LicenseClient:
     def _trusted(self) -> dict[str, str]:
         return trusted_keys(self.pinned_keys, self.store.load().get("published_keys") or [])
 
+    def check_update(self, current: str, *, channel: str = "stable", platform: str = "windows-x64"
+                     ) -> dict[str, Any] | None:
+        """Verified update offer (see updates.verify_update_manifest), or None when up to date.
+
+        Raises NetworkError when offline and updates.UpdateRejected when the answer cannot be trusted."""
+        from urllib.parse import urlencode
+
+        from .updates import UpdateRejected, verify_update_manifest
+
+        query = urlencode({"current": current, "channel": channel, "platform": platform})
+        manifest = self._request("GET", f"/v1/updates/{self.product}?{query}").json()
+        kwargs = {"product": self.product, "current": current, "platform": platform, "now": self.clock()}
+        try:
+            return verify_update_manifest(manifest, self._trusted(), **kwargs)
+        except UpdateRejected as exc:
+            if str(exc) != "unknown signing key":
+                raise
+            self._sync_keys()
+            return verify_update_manifest(manifest, self._trusted(), **kwargs)
+
     def _verify_lease(self, lease: dict[str, Any]) -> str | None:
         """Returns None when valid, otherwise the reason."""
         keys = self._trusted()

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
 | BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 24 routes TH/EN + ระบบบัญชี / Download เชื่อม License Server (e2e ในเครื่อง 21/21) · production `d27ed4f` (HTTPS + License Server, ระบบบัญชี + Legal ฉบับใช้งาน ขึ้นแล้ว 2026-12-13) · ติดขัด: ชื่อนิติบุคคล + นักกฎหมายตรวจ Legal (ฉบับใช้งาน `2026-12-13-review` ขึ้นแล้ว), Case Studies จริง, ช่องทาง Contact Sales · ตาราง: `01-WEBSITE/docs/BT-02.01-REVIEW.md` |
-| BT-03 | 02-LICENSE-MANAGER | ⚪ ยังไม่เริ่ม | |
+| BT-03 | 02-LICENSE-MANAGER | 🟢 ตรวจรับแล้ว (Checklist 51/51, เจ้าของอนุมัติ 2026-12-16) | production: License Server + ระบบบัญชี + Download Vision Forge 0.1.0 (main `7f494bc`) · cron ลบข้อมูล / backup + log ≤ 1 ปี ติดตั้งแล้ว · ค้าง: ให้ผู้ใช้เดิมยอมรับข้อตกลงใหม่ (ออกแบบแล้ว), code sign ตัวติดตั้ง |
 | BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
 | BT-06 | Integration & Testing | ⚪ ยังไม่เริ่ม | |
@@ -76,14 +76,13 @@
 - **รวมกับ `origin/bt-02.01-website`** และ deploy ขึ้น production แล้ว (`DEPLOYED_COMMIT=57f9f0a`, HTTP) · ตรวจบนโดเมนจริงแล้ว 0 console error · HTTPS เตรียม config ไว้ ยังไม่ได้ใช้งาน
 - **ตรวจรับ:** รอเจ้าของโครงการ — ยังไม่ติ๊กใน Checklist V5
 
-### BT-03 License Manager (BT-03.01.01–51) — 2026-12-13
+### BT-03 License Manager (BT-03.01.01–51) — อัปเดต 2026-12-16
 
-- **Branch:** `feature/bt-03-license-manager` (ยังไม่ merge) · รายละเอียด `02-LICENSE-MANAGER/docs/`
-- **ตรวจแล้ว (ในเครื่อง):** pytest SQLite 115 ผ่าน / 1 ข้าม (PG-only) · PostgreSQL 112/112 ผ่าน · Playwright (Edge) ผ่าน · ruff ผ่าน · `validate_contracts.py` 0 problem · pip-audit 0 vulnerability · Docker build + compose + backup/restore + restart smoke test ผ่าน
-- **ยังไม่ได้ทดสอบ:** GitHub Actions job `license-manager`, staging จริง (ไม่มี environment), load test, pentest ภายนอก
-- **BLOCKED:** BT-03.01.50 (เชื่อมเว็บไซต์ — นอกขอบเขต BT-03)
-- **การตัดสินใจที่ต้องอนุมัติ:** D-02, D-03, D-04, D-05, D-09, D-10, D-11, D-12, C-1…C-5 (`02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md`)
-- **ตรวจรับ:** รออนุมัติจากเจ้าของโครงการ
+- **สถานะ:** ตรวจรับแล้ว — เจ้าของอนุมัติติ๊ก Checklist BT-03.01.01–51 (2026-12-16) · merge เข้า main ครบ (PR #2–#35) · รายละเอียด `02-LICENSE-MANAGER/docs/`
+- **production:** License Server + PostgreSQL หลัง gateway (`/api/license/`) · ระบบบัญชีบนเว็บ (cookie session, เบอร์โทรบังคับ) · Lite trial 7 วัน · Download Vision Forge 0.1.0 ผ่านลิงก์ครั้งเดียว (X-Accel-Redirect ไม่มี URL สาธารณะ) · SMTP Resend · cron retention / backup prune + journald ≤ 1 ปี
+- **ทดสอบ:** pytest SQLite 325 ผ่าน / 6 ข้าม (PG-only) · CI ของ BT-03 ผ่าน · smoke test ผ่าน gateway หลัง deploy ทุกครั้ง · E2E download ผ่าน nginx 20/20
+- **ยังไม่ได้ทดสอบ:** load test, pentest ภายนอก, staging แยก, ดาวน์โหลดจากหน้า Download Center จริง (รอ BT-02)
+- **ค้าง / ต้องตัดสินใจ:** ให้ผู้ใช้เดิมยอมรับข้อตกลงฉบับใหม่ (proposal ใน DECISION_REQUIRED.md) · code sign ตัวติดตั้ง (SmartScreen เตือน)
 
 ### BT-02 เชื่อมเว็บกับ License Server (BT-02.01.11–13, 21 · BT-03.01.50–51 ฝั่งเว็บ) — 2026-12-13
 

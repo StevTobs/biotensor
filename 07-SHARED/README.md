@@ -9,3 +9,4 @@
 | `design-system/` | Tokens (`tokens/tokens.json`), UI Component Library (`components/`), `preview.html` และ [DESIGN_SYSTEM.md](design-system/DESIGN_SYSTEM.md) — Deep Ink `#070E19`, Mint `#39E6B0`, Soft White `#F4F7F6`, Blue `#4C83FF` |
 | `api-contracts/` | สเปก API ระหว่างระบบ (Website ↔ License, Forge → Runtime, TGTS) |
 | `shared-sdk/` | โค้ดที่ใช้ร่วมกัน |
+| `tools/check_no_cloud_upload.py` | ตรวจว่าโค้ดที่ส่งข้อมูลออกเน็ตมีเฉพาะไฟล์ที่ทบทวนแล้ว และไม่มี Cloud storage SDK (BT-06.01.15) · ดู [NO_CLOUD_UPLOAD.md](../00-MASTER/architecture/NO_CLOUD_UPLOAD.md) |

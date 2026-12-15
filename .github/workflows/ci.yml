@@ -37,6 +37,7 @@ jobs:
           python-version: '3.11'
       - run: pip install pyyaml==6.0.3 jsonschema==4.26.0
       - run: python 07-SHARED/api-contracts/tools/validate_contracts.py
+      - run: python 07-SHARED/tools/check_no_cloud_upload.py
       - run: python 00-MASTER/architecture/sql/test_forge_project.py
 
   license-db-schema:

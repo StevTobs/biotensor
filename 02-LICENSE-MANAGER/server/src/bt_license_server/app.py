@@ -61,6 +61,9 @@ def create_app(settings: Settings | None = None, ctx: AppContext | None = None) 
         length = request.headers.get("content-length")
         if length and (not length.isdigit() or int(length) > MAX_BODY):
             response = problem(errors.VALIDATION, request, "Request body is too large")
+        elif not length and "chunked" in request.headers.get("transfer-encoding", "").lower():
+            # A chunked body has no length to check up front; every client of this API sends Content-Length.
+            response = problem(errors.VALIDATION, request, "Content-Length is required")
         else:
             started = time.perf_counter()
             try:

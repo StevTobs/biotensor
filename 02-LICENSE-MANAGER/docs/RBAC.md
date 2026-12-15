@@ -34,6 +34,8 @@
 | `downloads.export` | ส่งออก downloads.csv | ✓ | ✓ | – |
 | `releases.read` | ดูเวอร์ชันโปรแกรม | ✓ | ✓ | ✓ |
 | `releases.manage` | ลงทะเบียน / เผยแพร่ / ถอนเวอร์ชัน | ✓ | – | – |
+| `tickets.read` | ดู Support Ticket | ✓ | ✓ | ✓ |
+| `tickets.manage` | ตอบ / บันทึกภายใน / เปลี่ยนสถานะ Ticket | ✓ | – | ✓ |
 | `activations.read` | ดูอุปกรณ์ | ✓ | ✓ | ✓ |
 | `activations.reset` | Reset อุปกรณ์ | ✓ | – | ✓ |
 | `audit.read` | ดู Audit Log | ✓ | – | ✓ |

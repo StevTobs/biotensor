@@ -463,3 +463,57 @@ def test_release_management_in_browser(server, tmp_path):
         assert not httpx.get(f"{server.url}/v1/updates/vision-forge", params={"current": "0.9.0"}).json()["update_available"]
         assert page.locator("#release-detail button").count() == 0  # withdrawn is final
         browser.close()
+
+
+def test_support_tickets_in_browser(server, tmp_path):
+    """BT-06.01.09: a customer opens a ticket over the API, support adds a note, answers, closes; offline retry."""
+    import httpx
+
+    server.register("tk@example.com")
+    token = httpx.post(f"{server.url}/v1/auth/token", json={"email": "tk@example.com", "password": PASSWORD}).json()
+    auth = {"Authorization": f"Bearer {token['access_token']}"}
+    r = httpx.post(f"{server.url}/v1/support/tickets", headers=auth, json={
+        "subject": "SAMPLE: export ค้าง", "category": "bug", "product": "vision-forge", "body": "ตัวอย่าง: export แล้วค้างที่ 90%"})
+    assert r.status_code == 201, r.text
+    number = r.json()["number"]
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        context = browser.new_context(viewport={"width": 1366, "height": 900})
+        page = context.new_page()
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+        page.click("[data-view=tickets]")
+        page.wait_for_selector(f"#tickets-table:has-text('{number}')")
+        assert "tk@example.com" in page.inner_text("#tickets-table")
+        page.locator("#tickets-table tr[data-clickable]", has_text=number).click()
+        page.wait_for_selector("#ticket-detail:has-text('export แล้วค้าง')")
+
+        page.click("#ticket-detail button:has-text('บันทึกภายใน')")
+        page.fill("#dlg-body", "SAMPLE note: ตรวจ log ก่อน")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#ticket-detail .thread__msg--internal")
+
+        page.click("#ticket-detail button:has-text('ตอบลูกค้า')")
+        page.fill("#dlg-body", "SAMPLE: ลองอัปเดตไดรเวอร์")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#ticket-detail:has-text('รอลูกค้าตอบ')")
+
+        mine = httpx.get(f"{server.url}/v1/support/tickets/{number}", headers=auth).json()
+        assert [m["from"] for m in mine["messages"]] == ["customer", "support"] and "ตรวจ log" not in str(mine)
+
+        page.click("#ticket-detail button:has-text('เปลี่ยนสถานะ')")
+        page.select_option("#dlg-status", "closed")
+        page.select_option("#dlg-priority", "high")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#ticket-detail button:has-text('เปิด Ticket อีกครั้ง')")
+        assert httpx.post(f"{server.url}/v1/support/tickets/{number}/messages", headers=auth,
+                          json={"body": "x"}).status_code == 409
+
+        page.select_option("[data-search=tickets] [name=status]", "closed")
+        context.set_offline(True)
+        page.click("[data-search=tickets] button[type=submit]")
+        page.wait_for_selector("#tickets-table .bt-alert--danger")
+        context.set_offline(False)
+        page.click("#tickets-table button:has-text('ลองอีกครั้ง')")
+        page.wait_for_selector(f"#tickets-table:has-text('{number}')")
+        browser.close()

@@ -36,6 +36,10 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/catalog` | – | – | – | Product / Edition / Feature ที่ใช้งาน |
 | GET | `/v1/releases` | – | – | – | ตัวติดตั้งที่เผยแพร่แล้ว (ตอนนี้ว่าง) จาก `catalog/releases.v1.json` (BT-03.01.51) |
 | GET | `/v1/updates/{product}` | – | 600/ชม./IP | – | `current`, `channel`, `platform` → manifest ลงลายเซ็น Ed25519 (BT-06.01.08) · ไม่มีกุญแจ → 503 BT-LIC-5510 |
+| POST | `/v1/support/tickets` | Bearer หรือ Cookie | 20/ชม./บัญชี (รวมการตอบ) | ไม่บังคับ | ต้องยืนยันอีเมล · ข้อความเท่านั้น ไม่มีไฟล์แนบ (BT-06.01.09) |
+| GET | `/v1/support/tickets` | Bearer หรือ Cookie | – | – | เฉพาะ Ticket ที่ตัวเองเปิด |
+| GET | `/v1/support/tickets/{id}` | Bearer หรือ Cookie | – | – | ไม่มีบันทึกภายในและชื่อเจ้าหน้าที่ · ของคนอื่น → 404 |
+| POST | `/v1/support/tickets/{id}/messages` | Bearer หรือ Cookie | 20/ชม./บัญชี | ไม่บังคับ | เปิด Ticket ใหม่อีกครั้ง · ปิดแล้ว → 409 |
 | POST | `/v1/downloads` | Bearer หรือ Cookie | 20/ชม./บัญชี | – | ต้องยืนยันอีเมล + รุ่นต้องอยู่ใน `/v1/releases` (ไม่มี → 404 BT-LIC-4404) → token 10 นาที |
 | GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
 | POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
@@ -63,6 +67,10 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | PATCH | `/v1/admin/releases/{id}` | bt_admin | – | – | `row_version` (ค่าเก่า → 409) · หลังเผยแพร่แก้ได้เฉพาะ release_notes, min_supported_version |
 | POST | `/v1/admin/releases/{id}/publish` | bt_admin | – | (ทำซ้ำได้) | ต้องมีไฟล์ + SHA-256 · audit `release.publish` |
 | POST | `/v1/admin/releases/{id}/withdraw` | bt_admin | – | (ทำซ้ำได้) | ต้องระบุเหตุผล · หายจาก `/v1/releases` และ update manifest ทันที |
+| GET | `/v1/admin/tickets` | ทุกบทบาท staff (`tickets.read`) | – | – | ตัวกรอง q (เลข T-, หัวข้อ, องค์กร, อีเมล · escape LIKE), status (`active`), priority, category, assignee=me/none |
+| GET | `/v1/admin/tickets/{id}` | ทุกบทบาท staff | – | – | ข้อความทั้งหมดรวมบันทึกภายใน · บัญชีที่ปิดแล้วไม่แสดงอีเมล/ชื่อ |
+| POST | `/v1/admin/tickets/{id}/messages` | bt_admin, bt_support (`tickets.manage`) | – | ไม่บังคับ | `internal=true` = บันทึกภายใน · ตอบลูกค้า → pending_customer + อีเมลแจ้ง (มีแต่ลิงก์) |
+| PATCH | `/v1/admin/tickets/{id}` | bt_admin, bt_support | – | – | status / priority / assignee · `row_version` ค่าเก่า → 409 · audit `ticket.update` |
 
 ## Error code
 

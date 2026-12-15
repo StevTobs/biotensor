@@ -282,3 +282,46 @@ class ReleaseActionRequest(Strict):
 class WithdrawReleaseRequest(Strict):
     row_version: int = Version
     reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+
+# ---------------------------------------------------------------- support tickets (BT-06.01.09)
+
+
+def _clean_text(v: str) -> str:
+    if _CONTROL.search(v):
+        raise ValueError("must not contain control characters")
+    v = v.strip()
+    if not v:
+        raise ValueError("must not be empty")
+    return v
+
+
+class CreateTicketRequest(Strict):
+    organization_id: uuid.UUID | None = None
+    subject: str = Field(min_length=1, max_length=200)
+    category: Literal["license", "installation", "bug", "question", "other"]
+    product: Literal["vision-forge", "vision-runtime"] | None = None
+    body: str = Field(min_length=1, max_length=10000)
+
+    _subject = field_validator("subject")(lambda cls, v: _clean_text(v).replace("\n", " ").replace("\t", " "))
+    _body = field_validator("body")(lambda cls, v: _clean_text(v))
+
+
+class TicketReplyRequest(Strict):
+    body: str = Field(min_length=1, max_length=10000)
+    _body = field_validator("body")(lambda cls, v: _clean_text(v))
+
+
+class StaffTicketReplyRequest(TicketReplyRequest):
+    internal: bool = False
+
+
+class PatchTicketRequest(Strict):
+    row_version: int = Version
+    status: Literal["open", "pending_customer", "resolved", "closed"] | None = None
+    priority: Literal["low", "normal", "high", "urgent"] | None = None
+    assignee_id: uuid.UUID | None = None
+
+    def changes(self) -> dict[str, Any]:
+        out = {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "row_version"}
+        return out

@@ -15,7 +15,7 @@ from ..context import iso
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..models import Activation, Device, License, SigningKey
-from ..services import accounts, downloads, licensing
+from ..services import accounts, downloads, licensing, tickets
 from ..services import releases as release_service
 from . import schemas
 from .deps import CSRF_HEADER, WEB_COOKIE, bearer_token, client_ip, ctx_of, current_user, parse_uuid, web_session_token
@@ -377,6 +377,72 @@ def create_download(body: schemas.DownloadRequest, request: Request) -> dict[str
     with ctx.db.session() as s:
         user = current_user(ctx, s, request)
         return downloads.create_link(ctx, s, user, body.product, body.version, ip)
+
+
+# ------------------------------------------------------------------ support tickets (BT-06.01.09)
+
+
+def _ticket_id(value: str) -> int:
+    v = value.upper().removeprefix("T-")
+    if not v.isdigit() or len(v) > 12:
+        raise ProblemError(errors.NOT_FOUND, "ticket not found")
+    return int(v)
+
+
+def _ticket_write(request: Request, scope: str, payload: Any, action):
+    """Rate limit per account, then optional Idempotency-Key replay (a retried submit creates nothing twice)."""
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        user_id = current_user(ctx, s, request).id
+    rate_limit(ctx, "ticket_write_user", str(user_id))
+    raw_key = request.headers.get("idempotency-key")
+    key = None
+    if raw_key is not None:
+        try:
+            key = uuid.UUID(raw_key)
+        except ValueError as exc:
+            raise ProblemError(errors.VALIDATION, "Idempotency-Key header must be a UUID") from exc
+    with ctx.db.session() as s:
+        user = current_user(ctx, s, request)
+        if key is not None:
+            cached = idempotency_lookup(s, f"{scope}:{user.id}", key, payload)
+            if cached:
+                return JSONResponse(cached[1], status_code=cached[0])
+        result = action(ctx, s, user)
+        if key is not None:
+            idempotency_store(s, f"{scope}:{user.id}", key, payload, 201, result)
+    return JSONResponse(result, status_code=201)
+
+
+@router.post("/v1/support/tickets", status_code=201)
+def create_ticket(body: schemas.CreateTicketRequest, request: Request) -> JSONResponse:
+    """Open a support ticket (verified account). Text only: do not paste datasets, images or passwords."""
+    return _ticket_write(request, "ticket-create", body.model_dump(mode="json"), lambda ctx, s, user: tickets.create(
+        ctx, s, user=user, organization_id=body.organization_id, subject=body.subject, category=body.category,
+        product=body.product, body=body.body, ip=client_ip(request)))
+
+
+@router.get("/v1/support/tickets")
+def list_my_tickets(request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        return tickets.my_tickets(s, current_user(ctx, s, request))
+
+
+@router.get("/v1/support/tickets/{ticket_id}")
+def my_ticket(ticket_id: str, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    tid = _ticket_id(ticket_id)
+    with ctx.db.session() as s:
+        return tickets.customer_detail(s, current_user(ctx, s, request), tid)
+
+
+@router.post("/v1/support/tickets/{ticket_id}/messages", status_code=201)
+def reply_my_ticket(ticket_id: str, body: schemas.TicketReplyRequest, request: Request) -> JSONResponse:
+    tid = _ticket_id(ticket_id)
+    return _ticket_write(request, f"ticket-reply-{tid}", body.model_dump(mode="json"),
+                         lambda ctx, s, user: tickets.customer_reply(ctx, s, user=user, ticket_id=tid, body=body.body,
+                                                                     ip=client_ip(request)))
 
 
 @router.get("/v1/downloads/{token}", include_in_schema=False)

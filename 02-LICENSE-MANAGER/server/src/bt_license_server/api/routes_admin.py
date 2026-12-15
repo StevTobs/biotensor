@@ -12,7 +12,7 @@ from .. import errors, policy, rbac
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
 from ..rbac import need
-from ..services import accounts, admin, customers, download_stats, licensing, organizations, releases, staff, users
+from ..services import accounts, admin, customers, download_stats, licensing, organizations, releases, staff, tickets, users
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 from .schemas import Product
@@ -516,3 +516,72 @@ def withdraw_release(release_id: str, body: schemas.WithdrawReleaseRequest, requ
         user, _ = current_staff(ctx, s, request, need("releases.manage"))
         return releases.withdraw(ctx, s, actor=user, release_id=rid, row_version=body.row_version,
                                  reason=body.reason.strip(), ip=client_ip(request))
+
+
+# ------------------------------------------------------------------ support tickets (BT-06.01.09)
+
+TicketStatusFilter = Literal["active", "open", "pending_customer", "resolved", "closed"]
+
+
+def _ticket_id(value: str) -> int:
+    v = value.upper().removeprefix("T-")
+    if not v.isdigit() or len(v) > 12:
+        raise ProblemError(errors.NOT_FOUND, "ticket not found")
+    return int(v)
+
+
+@router.get("/tickets")
+def list_tickets(request: Request, q: str | None = None, status: TicketStatusFilter | None = None,
+                 priority: Literal["low", "normal", "high", "urgent"] | None = None,
+                 category: Literal["license", "installation", "bug", "question", "other"] | None = None,
+                 assignee: Literal["me", "none"] | None = None,
+                 limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("tickets.read"))
+        return tickets.list_tickets(s, actor=user, q=_q(q), status=status, priority=priority, category=category,
+                                    assignee=assignee, limit=limit, offset=offset)
+
+
+@router.get("/tickets/{ticket_id}")
+def ticket_detail(ticket_id: str, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    tid = _ticket_id(ticket_id)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, need("tickets.read"))
+        return tickets.detail(s, tid)
+
+
+@router.post("/tickets/{ticket_id}/messages", status_code=201)
+def reply_ticket(ticket_id: str, body: schemas.StaffTicketReplyRequest, request: Request) -> JSONResponse:
+    """Answer the customer (status -> pending_customer, mail with a link only) or add an internal note."""
+    ctx = ctx_of(request)
+    tid = _ticket_id(ticket_id)
+    raw_key = request.headers.get("idempotency-key")
+    key = _required_idempotency_key(request) if raw_key is not None else None
+    payload = body.model_dump(mode="json")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("tickets.manage"))
+        scope = f"admin-ticket-reply-{tid}:{user.id}"
+        if key is not None:
+            cached = idempotency_lookup(s, scope, key, payload)
+            if cached:
+                return JSONResponse(cached[1], status_code=cached[0])
+        result = tickets.staff_reply(ctx, s, actor=user, ticket_id=tid, body=body.body, internal=body.internal,
+                                     ip=client_ip(request))
+        if key is not None:
+            idempotency_store(s, scope, key, payload, 201, result)
+    return JSONResponse(result, status_code=201)
+
+
+@router.patch("/tickets/{ticket_id}")
+def patch_ticket(ticket_id: str, body: schemas.PatchTicketRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    tid = _ticket_id(ticket_id)
+    changes = body.changes()
+    if any(changes.get(k, "") is None for k in ("status", "priority")):
+        raise ProblemError(errors.VALIDATION, "status and priority cannot be null")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("tickets.manage"))
+        return tickets.update(ctx, s, actor=user, ticket_id=tid, row_version=body.row_version, changes=changes,
+                              ip=client_ip(request))

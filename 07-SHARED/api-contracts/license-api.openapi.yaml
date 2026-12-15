@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.12.0
+  version: 0.13.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,8 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.13.0 (BT-06.01.09 support tickets): customer /support/tickets (create, list, read, reply; text only)
+    and staff /admin/tickets (list, read with internal notes, reply or note, status / priority / assignee). Additive.
     CHANGELOG 0.12.0 (BT-06.01.07 version management, BT-06.01.08 update server): /admin/releases (list, create
     draft, patch, publish, withdraw); GET /updates/{product} returns a signed manifest (update-manifest.schema.json);
     /releases items add `channel` and now include releases published in the admin console. Additive.
@@ -285,6 +287,71 @@ paths:
         '400': { $ref: '#/components/responses/Problem', description: 'BT-LIC-0400 detail starts with phone / line_id / name, or unknown field' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1405 CSRF token missing or wrong (cookie) }
+  /support/tickets:
+    post:
+      tags: [account]
+      summary: Open a support ticket (verified account; 20 writes / hour). Text only - no attachments
+      description: organization_id is needed only when the user belongs to several organizations (404 if not a member).
+        An optional Idempotency-Key makes a retried submit return the first result.
+      parameters:
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, category, body]
+              additionalProperties: false
+              properties:
+                organization_id: { type: [string, 'null'], format: uuid }
+                subject: { type: string, minLength: 1, maxLength: 200 }
+                category: { enum: [license, installation, bug, question, other] }
+                product: { enum: [vision-forge, vision-runtime, null] }
+                body: { type: string, minLength: 1, maxLength: 10000 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerTicket' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { description: email not verified (BT-LIC-1403) or missing CSRF token, $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [account]
+      summary: The signed-in user's own tickets (newest first, at most 200)
+      responses:
+        '200': { description: '{total, items}' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /support/tickets/{ticket_id}:
+    get:
+      tags: [account]
+      summary: One of the user's own tickets with its messages (internal staff notes are never included)
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerTicket' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { description: not found or not the user's ticket, $ref: '#/components/responses/Problem' }
+  /support/tickets/{ticket_id}/messages:
+    post:
+      tags: [account]
+      summary: Reply to an own ticket (re-opens it); a closed ticket answers 409
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [body], additionalProperties: false, properties: { body: { type: string, minLength: 1, maxLength: 10000 } } }
+      responses:
+        '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerTicket' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /me/licenses:
     get:
       tags: [account]
@@ -1323,6 +1390,92 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+  /admin/tickets:
+    get:
+      tags: [admin]
+      summary: Support tickets (all staff; tickets.read), newest activity first
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: status, in: query, schema: { enum: [active, open, pending_customer, resolved, closed] } }
+        - { name: priority, in: query, schema: { enum: [low, normal, high, urgent] } }
+        - { name: category, in: query, schema: { enum: [license, installation, bug, question, other] } }
+        - { name: assignee, in: query, schema: { enum: [me, none] } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: '{total, limit, offset, items}; customer email / name are null for closed accounts' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/tickets/{ticket_id}:
+    get:
+      tags: [admin]
+      summary: Ticket with all messages, internal notes included (all staff)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [admin]
+      summary: Status, priority or assignee (bt_admin, bt_support; tickets.manage); stale row_version = 409; audited
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version]
+              additionalProperties: false
+              properties:
+                row_version: { type: integer, minimum: 1 }
+                status: { enum: [open, pending_customer, resolved, closed] }
+                priority: { enum: [low, normal, high, urgent] }
+                assignee_id: { type: [string, 'null'], format: uuid, description: staff with tickets.manage }
+      responses:
+        '200': { description: OK }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/tickets/{ticket_id}/messages:
+    post:
+      tags: [admin]
+      summary: Answer the customer (status pending_customer, mail with a link only) or add an internal note
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              additionalProperties: false
+              properties:
+                body: { type: string, minLength: 1, maxLength: 10000 }
+                internal: { type: boolean, default: false }
+      responses:
+        '201': { description: OK }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /admin/reports/licenses.csv:
     get:
       tags: [admin]
@@ -1379,6 +1532,12 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    TicketId:
+      name: ticket_id
+      in: path
+      required: true
+      description: number, also accepted as T-000123
+      schema: { type: string, maxLength: 14 }
     ReleaseId:
       name: release_id
       in: path
@@ -1437,6 +1596,29 @@ components:
         file_name: { type: string, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$' }
         sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
         size: { type: integer, minimum: 1 }
+    CustomerTicket:
+      type: object
+      properties:
+        ticket_id: { type: integer }
+        number: { type: string, examples: [T-000123] }
+        subject: { type: string }
+        category: { enum: [license, installation, bug, question, other] }
+        product: { enum: [vision-forge, vision-runtime, null] }
+        priority: { enum: [low, normal, high, urgent] }
+        status: { enum: [open, pending_customer, resolved, closed] }
+        row_version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              message_id: { type: integer }
+              from: { enum: [customer, support] }
+              author: { type: string }
+              body: { type: string }
+              created_at: { type: string, format: date-time }
     AdminRelease:
       type: object
       properties:

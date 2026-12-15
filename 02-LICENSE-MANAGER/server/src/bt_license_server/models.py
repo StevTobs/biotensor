@@ -337,3 +337,39 @@ class Release(Base):
         CheckConstraint("status IN ('draft','published','withdrawn')", name="ck_release_status"),
         Index("ux_release_product_version", "product", "version", unique=True),
     )
+
+
+class SupportTicket(Base):
+    """Support ticket (BT-06.01.09). Text only: no attachments, so no customer dataset or image reaches the cloud."""
+
+    __tablename__ = "support_tickets"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    subject: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(20))
+    product: Mapped[str | None] = mapped_column(String(30))
+    priority: Mapped[str] = mapped_column(String(10), default="normal")
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    assignee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (
+        CheckConstraint("category IN ('license','installation','bug','question','other')", name="ck_ticket_category"),
+        CheckConstraint("priority IN ('low','normal','high','urgent')", name="ck_ticket_priority"),
+        CheckConstraint("status IN ('open','pending_customer','resolved','closed')", name="ck_ticket_status"),
+        Index("ix_ticket_status_updated", "status", "updated_at"),
+        Index("ix_ticket_created_by", "created_by"),
+    )
+
+
+class TicketMessage(Base):
+    __tablename__ = "ticket_messages"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id"))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+    internal: Mapped[bool] = mapped_column(Boolean, default=False)  # staff-only note, never shown to the customer
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (Index("ix_ticket_messages_ticket", "ticket_id", "id"),)

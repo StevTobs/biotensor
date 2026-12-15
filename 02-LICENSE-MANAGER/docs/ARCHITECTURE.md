@@ -11,7 +11,7 @@
 │       ├── api/               HTTP routes (บาง): public / desktop / admin
 │       ├── services/          business logic: accounts, licensing, admin, downloads
 │       ├── catalog/           entitlements.v1.json (Product / Edition / Feature, มีเวอร์ชัน)
-│       ├── migrations/        Alembic 0001 (schema), 0002 (TOTP replay guard) … 0007 (customer notes / version), 0008 (releases)
+│       ├── migrations/        Alembic 0001 (schema), 0002 (TOTP replay guard) … 0007 (customer notes / version), 0008 (releases), 0009 (support tickets)
 │       ├── policy.py          ค่านโยบาย (ค่าที่รอตัดสินใจมีป้าย D-xx)
 │       ├── signing.py keys.py Ed25519, canonical JSON, key rotation + endorsement
 │       └── cli.py             bt-license-admin (migrate, keys, create-staff, purge, seed-demo)

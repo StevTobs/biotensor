@@ -44,6 +44,7 @@
         <button class="bt-tab" data-view="licenses">License</button>
         <button class="bt-tab" data-view="devices">อุปกรณ์</button>
         <button class="bt-tab" data-view="downloads">ดาวน์โหลด</button>
+        <button class="bt-tab" data-view="tickets">แจ้งปัญหา</button>
         <button class="bt-tab" data-view="audit" data-roles="bt_admin bt_support">Audit Log</button>
         <button class="bt-tab" data-view="products">ผลิตภัณฑ์</button>
         <button class="bt-tab" data-view="releases">เวอร์ชัน</button>
@@ -149,6 +150,23 @@
         </form>
         <div id="downloads-view"></div>
         <p class="bt-caption">นับจากการดาวน์โหลดจริงในฐานข้อมูล (เวลา UTC) แสดงเฉพาะตัวเลขรวม ไม่มีข้อมูลรายบุคคล</p>
+      </section>
+
+      <section data-section="tickets" hidden>
+        <h1 class="bt-h2">Support Ticket</h1>
+        <form class="toolbar" data-search="tickets">
+          <input class="bt-input" name="q" placeholder="เลข T-000123, หัวข้อ, องค์กร หรืออีเมล" maxlength="100">
+          <select class="bt-input" name="status" aria-label="สถานะ"><option value="active">ยังไม่ปิด</option>
+            <option value="open">รอทีมงานตอบ</option><option value="pending_customer">รอลูกค้าตอบ</option>
+            <option value="resolved">แก้ไขแล้ว</option><option value="closed">ปิดแล้ว</option><option value="">ทั้งหมด</option></select>
+          <select class="bt-input" name="priority" aria-label="ความเร่งด่วน"><option value="">ทุกระดับ</option>
+            <option value="urgent">urgent</option><option value="high">high</option><option value="normal">normal</option><option value="low">low</option></select>
+          <select class="bt-input" name="assignee" aria-label="ผู้รับผิดชอบ"><option value="">ทุกคน</option>
+            <option value="me">ของฉัน</option><option value="none">ยังไม่มีผู้รับผิดชอบ</option></select>
+          <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+        </form>
+        <div id="tickets-table"></div>
+        <div id="ticket-detail" class="bt-card detail" hidden></div>
       </section>
 
       <section data-section="audit" hidden>

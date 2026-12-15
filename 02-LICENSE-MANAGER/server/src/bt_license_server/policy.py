@@ -58,4 +58,5 @@ RATE_LIMITS: dict[str, tuple[int, timedelta]] = {
     "admin_login_ip": (10, timedelta(minutes=15)),
     "admin_user_email": (5, timedelta(hours=1)),  # BT-06.01.03: staff-sent verification / reset mails per person
     "update_check_ip": (600, timedelta(hours=1)),  # BT-06.01.08: many machines of one site share an IP (NAT)
+    "ticket_write_user": (20, timedelta(hours=1)),  # BT-06.01.09: new tickets + replies per customer account
 }

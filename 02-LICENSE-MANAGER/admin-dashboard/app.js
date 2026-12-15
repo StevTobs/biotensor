@@ -32,7 +32,8 @@ const can = (...roles) => roles.some((r) => state.roles.includes(r));
 
 const STATUS_BADGE = { active: "success", not_started: "info", expired: "warning", suspended: "warning",
   revoked: "danger", ended: "neutral", locked: "danger", closed: "neutral", deleted: "neutral",
-  draft: "info", published: "success", withdrawn: "danger" };
+  draft: "info", published: "success", withdrawn: "danger",
+  open: "warning", pending_customer: "info", resolved: "success", urgent: "danger", high: "warning" };
 function badge(status) {
   return el("span", { class: `bt-badge bt-badge--${STATUS_BADGE[status] || "neutral"}` }, status);
 }
@@ -866,6 +867,95 @@ function openRelease(r) {
       { label: "ขนาด", render: (f) => `${f.size.toLocaleString("th-TH")} byte` }], r.files, null, "ยังไม่มีไฟล์ (ต้องมีก่อนเผยแพร่)"),
     el("h3", { class: "bt-h4" }, "Release notes"),
     el("p", { class: "notes" }, r.release_notes || "—"),
+    el("div", { class: "actions" }, acts),
+  );
+  box.scrollIntoView({ block: "nearest" });
+}
+
+// ------------------------------------------------------------------ support tickets (BT-06.01.09)
+
+const TICKET_STATUS_TH = { open: "รอทีมงานตอบ", pending_customer: "รอลูกค้าตอบ", resolved: "แก้ไขแล้ว", closed: "ปิดแล้ว" };
+const CATEGORY_TH = { license: "License", installation: "ติดตั้ง", bug: "ปัญหาการใช้งาน", question: "สอบถาม", other: "อื่นๆ" };
+
+loaders.tickets = async () => {
+  const box = $("#tickets-table");
+  const form = document.querySelector('form[data-search="tickets"]');
+  loading(box);
+  let d;
+  try { d = await api("GET", `/tickets?${formParams(form, "tickets")}`); } catch (e) { loadFailed(box, e, loaders.tickets); return; }
+  box.replaceChildren(table([
+    { label: "เลขที่", render: (t) => el("span", { class: "bt-mono" }, t.number) },
+    { label: "หัวข้อ", render: (t) => t.subject },
+    { label: "องค์กร", render: (t) => t.organization || "—" },
+    { label: "ลูกค้า", render: (t) => (t.customer && t.customer.email) || "บัญชีปิดแล้ว" },
+    { label: "สถานะ", render: (t) => el("span", { class: `bt-badge bt-badge--${STATUS_BADGE[t.status] || "neutral"}` }, TICKET_STATUS_TH[t.status]) },
+    { label: "ความเร่งด่วน", render: (t) => badge(t.priority) },
+    { label: "ผู้รับผิดชอบ", render: (t) => t.assignee || "—" },
+    { label: "อัปเดตล่าสุด", render: (t) => fmtDate(t.updated_at) },
+  ], d.items, (t) => openTicket(t.ticket_id), "ไม่มี Ticket ตามเงื่อนไขที่เลือก"), pager("tickets", d.total, loaders.tickets));
+};
+
+async function openTicket(id) {
+  const box = $("#ticket-detail");
+  box.hidden = false;
+  loading(box);
+  let t;
+  try { t = await api("GET", `/tickets/${encodeURIComponent(id)}`); } catch (e) { loadFailed(box, e, () => openTicket(id)); return; }
+  const assignee = t.handlers.find((h) => h.user_id === t.assignee_id);
+  const rows = [["องค์กร", t.organization || "—"], ["ลูกค้า", t.customer && t.customer.email ? `${t.customer.name || ""} <${t.customer.email}>` : "บัญชีปิดแล้ว (ข้อมูลส่วนบุคคลถูกซ่อน)"],
+    ["หมวด", CATEGORY_TH[t.category]], ["ผลิตภัณฑ์", t.product || "—"], ["สถานะ", TICKET_STATUS_TH[t.status]],
+    ["ความเร่งด่วน", badge(t.priority)], ["ผู้รับผิดชอบ", assignee ? assignee.name : "—"], ["เปิดเมื่อ", fmtDate(t.created_at)]];
+  const thread = el("ol", { class: "thread" }, t.messages.map((m) => el("li", { class: `thread__msg${m.internal ? " thread__msg--internal" : ""}${m.from === "support" ? " thread__msg--support" : ""}` },
+    el("div", { class: "bt-caption" }, `${m.author} · ${fmtDate(m.created_at)}${m.internal ? " · บันทึกภายใน (ลูกค้าไม่เห็น)" : ""}`),
+    el("p", { class: "notes" }, m.body))));
+  const acts = [];
+  if (can("bt_admin", "bt_support")) {
+    const send = (internal) => async () => {
+      const v = await ask(internal ? "บันทึกภายใน (ลูกค้าไม่เห็น)" : "ตอบลูกค้า", [{ name: "body", label: internal ? "บันทึก" :
+        "ข้อความถึงลูกค้า (ลูกค้าได้อีเมลแจ้งเตือนพร้อมลิงก์ ไม่มีเนื้อหาในอีเมล)", type: "textarea", maxlength: 10000, rows: 6, required: true }],
+        internal ? "บันทึก" : "ส่งคำตอบ");
+      if (!v || !v.body) return;
+      const key = crypto.randomUUID();
+      const ok = await run(() => api("POST", `/tickets/${t.ticket_id}/messages`, { body: v.body, internal }, { "Idempotency-Key": key }),
+        internal ? "บันทึกแล้ว" : "ส่งคำตอบแล้ว");
+      if (ok) { openTicket(t.ticket_id); loaders.tickets(); }
+    };
+    const patch = async (body, msg) => {
+      try {
+        await api("PATCH", `/tickets/${t.ticket_id}`, { row_version: t.row_version, ...body });
+        flash(msg, "success");
+      } catch (e) {
+        if (e.status === 401) return;
+        flash(errorText(e), "danger");
+      }
+      openTicket(t.ticket_id); loaders.tickets();
+    };
+    if (t.status !== "closed") {
+      acts.push(btn("ตอบลูกค้า", send(false)), btn("บันทึกภายใน", send(true), "secondary"));
+      acts.push(btn("เปลี่ยนสถานะ / ความเร่งด่วน", async () => {
+        const names = ["(ไม่มี)", ...t.handlers.map((h) => h.name)];
+        const v = await ask(`จัดการ ${t.number}`, [
+          { name: "status", label: "สถานะ", options: ["open", "pending_customer", "resolved", "closed"], value: t.status },
+          { name: "priority", label: "ความเร่งด่วน", options: ["low", "normal", "high", "urgent"], value: t.priority },
+          { name: "assignee", label: "ผู้รับผิดชอบ", options: names, value: assignee ? assignee.name : "(ไม่มี)" },
+        ], "บันทึก");
+        if (!v) return;
+        const h = t.handlers.find((x) => x.name === v.assignee);
+        const body = {};
+        if (v.status !== t.status) body.status = v.status;
+        if (v.priority !== t.priority) body.priority = v.priority;
+        if ((h ? h.user_id : null) !== t.assignee_id) body.assignee_id = h ? h.user_id : null;
+        if (!Object.keys(body).length) { flash("ไม่มีข้อมูลที่เปลี่ยนแปลง", "warning"); return; }
+        await patch(body, "บันทึกแล้ว");
+      }, "ghost"));
+    } else {
+      acts.push(btn("เปิด Ticket อีกครั้ง", () => patch({ status: "open" }, "เปิดอีกครั้งแล้ว"), "secondary"));
+    }
+  }
+  box.replaceChildren(
+    el("h2", { class: "bt-h3" }, `${t.number} · ${t.subject}`),
+    el("dl", { class: "detail__grid" }, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+    el("h3", { class: "bt-h4" }, "ข้อความ"), thread,
     el("div", { class: "actions" }, acts),
   );
   box.scrollIntoView({ block: "nearest" });

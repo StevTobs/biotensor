@@ -58,3 +58,10 @@ pre.json { white-space: pre-wrap; font-family: var(--bt-font-family-mono); font-
 .chart__bar { width: 100%; background: var(--bt-accent); border-radius: 4px 4px 0 0; min-height: 0; }
 .chart figcaption { grid-column: 2; }
 [data-theme="light"] .chart__bar { background: var(--bt-color-mint-700); }
+
+/* Support ticket conversation (BT-06.01.09) */
+.thread { list-style: none; padding: 0; margin: 0 0 var(--bt-space-4); display: grid; gap: var(--bt-space-3); }
+.thread__msg { padding: var(--bt-space-3) var(--bt-space-4); border: 1px solid var(--bt-border); border-radius: 8px; }
+.thread__msg--support { margin-left: var(--bt-space-8); background: var(--bt-surface-raised); }
+.thread__msg--internal { border-style: dashed; border-color: var(--bt-border-strong); }
+.thread__msg p { margin: var(--bt-space-1) 0 0; }

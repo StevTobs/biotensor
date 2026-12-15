@@ -14,6 +14,7 @@ import {
   previewPath,
   projectErrorMessage,
 } from '../../renderer/src/project/project';
+import { ProjectProvider } from '../../renderer/src/project/ProjectContext';
 import { HomeView } from '../../renderer/src/views/HomeView';
 import {
   SAMPLE_LOCATION,
@@ -157,9 +158,17 @@ describe('project name rules', () => {
 
 // ---------------------------------------------------------------- dialog on the Home Dashboard
 
+function renderHome(s: LicenseStatus | null) {
+  return render(
+    <ProjectProvider>
+      <HomeView license={ctx(s)} info={appInfo} />
+    </ProjectProvider>,
+  );
+}
+
 async function openDialog(s: LicenseStatus = ACTIVE) {
   const user = userEvent.setup();
-  render(<HomeView license={ctx(s)} info={appInfo} />);
+  renderHome(s);
   await user.click(screen.getByTestId('home-create-project'));
   await waitFor(() => {
     expect(screen.getByTestId('project-location')).toHaveTextContent(SAMPLE_LOCATION);
@@ -184,8 +193,10 @@ describe('Create Project dialog', () => {
       task: 'instance-segmentation',
       location: SAMPLE_LOCATION,
     });
-    expect(await screen.findByTestId('home-project-created')).toHaveTextContent('Instance Segmentation');
-    expect(screen.getByTestId('home-project-created-path')).toHaveTextContent(
+    // A new Project opens straight away
+    expect(project.open).toHaveBeenCalledWith(`${SAMPLE_LOCATION}\\Shrimp HP (ตัวอย่าง)`);
+    expect(await screen.findByTestId('home-project-open')).toBeInTheDocument();
+    expect(screen.getByTestId('home-project-path')).toHaveTextContent(
       `${SAMPLE_LOCATION}\\Shrimp HP (ตัวอย่าง)`,
     );
     expect(screen.queryByTestId('create-project-dialog')).toBeNull();
@@ -293,7 +304,7 @@ describe('Create Project dialog', () => {
     expect(submit).toHaveTextContent('กำลังสร้าง');
     await user.click(submit);
     finish();
-    await screen.findByTestId('home-project-created');
+    await screen.findByTestId('home-project-open');
     expect(project.create).toHaveBeenCalledTimes(1);
   });
 
@@ -302,7 +313,7 @@ describe('Create Project dialog', () => {
     project.defaultLocation.mockResolvedValueOnce(fail('BT-ENG-2003'));
     installBridge(licenseBridge(), undefined, project);
     const user = userEvent.setup();
-    render(<HomeView license={ctx(ACTIVE)} info={appInfo} />);
+    renderHome(ACTIVE);
     await user.click(screen.getByTestId('home-create-project'));
     expect(await screen.findByText('เขียนไฟล์ในตำแหน่งนี้ไม่ได้ เลือกโฟลเดอร์อื่นที่มีสิทธิ์เขียน')).toBeVisible();
     expect(screen.getByTestId('project-create-submit')).toBeDisabled();
@@ -320,7 +331,7 @@ describe('Create Project dialog', () => {
   it('expired (read-only) licence: the create button is disabled', () => {
     installBridge();
     const expired = status({ state: 'expired', usable: false, read_only: true, features: {} });
-    render(<HomeView license={ctx(expired)} info={appInfo} />);
+    renderHome(expired);
     expect(screen.getByTestId('home-create-project')).toBeDisabled();
     expect(screen.getByText(/สร้าง Project ใหม่ไม่ได้/)).toBeVisible();
   });
@@ -331,7 +342,7 @@ describe('Create Project dialog', () => {
     const user = await openDialog();
     await user.type(screen.getByTestId('project-name-input'), 'Private');
     await user.click(screen.getByTestId('project-create-submit'));
-    await screen.findByTestId('home-project-created');
+    await screen.findByTestId('home-project-open');
     for (const fn of Object.values(license)) expect(vi.mocked(fn)).not.toHaveBeenCalled();
   });
 });

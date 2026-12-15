@@ -7,6 +7,7 @@
 import { useId, useState, type SyntheticEvent } from 'react';
 import type { ForgeError, LicenseSummary } from '../../../shared/ipc';
 import markUrl from '../../../../../07-SHARED/brand-assets/logo/biotensor-mark-dark.svg';
+import { t, useT } from '../i18n';
 import { useLicense } from './LicenseContext';
 import {
   LINKS,
@@ -35,6 +36,7 @@ export function ActivationScreen() {
   const [error, setError] = useState<string | null>(null);
   const emailId = useId();
   const passwordId = useId();
+  const tr = useT();
 
   if (!status) return null;
   const msg = stateMessage(status);
@@ -142,7 +144,7 @@ export function ActivationScreen() {
             onClick={() => void onRetry()}
             disabled={busy !== null}
           >
-            {busy === 'retry' ? 'กำลังตรวจสอบ…' : 'ตรวจสอบอีกครั้ง'}
+            {busy === 'retry' ? tr('กำลังตรวจสอบ…', 'Checking…') : tr('ตรวจสอบอีกครั้ง', 'Check again')}
           </button>
         )}
 
@@ -150,7 +152,7 @@ export function ActivationScreen() {
           <form className="activation__form" onSubmit={(e) => void onSignIn(e)} noValidate>
             <div className="bt-field">
               <label className="bt-label" htmlFor={emailId}>
-                อีเมล
+                {tr('อีเมล', 'Email')}
               </label>
               <input
                 id={emailId}
@@ -167,7 +169,7 @@ export function ActivationScreen() {
             </div>
             <div className="bt-field">
               <label className="bt-label" htmlFor={passwordId}>
-                รหัสผ่าน
+                {tr('รหัสผ่าน', 'Password')}
               </label>
               <input
                 id={passwordId}
@@ -187,7 +189,7 @@ export function ActivationScreen() {
               className="bt-btn bt-btn--primary"
               disabled={busy !== null || !email.trim() || !password}
             >
-              {busy === 'sign-in' ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
+              {busy === 'sign-in' ? tr('กำลังเข้าสู่ระบบ…', 'Signing in…') : tr('เข้าสู่ระบบ', 'Sign in')}
             </button>
             <div className="activation__links">
               <button
@@ -197,7 +199,7 @@ export function ActivationScreen() {
                   openLink(LINKS.register);
                 }}
               >
-                สมัครบัญชี
+                {tr('สมัครบัญชี', 'Create account')}
               </button>
               <button
                 type="button"
@@ -206,7 +208,7 @@ export function ActivationScreen() {
                   openLink(LINKS.forgot);
                 }}
               >
-                ลืมรหัสผ่าน
+                {tr('ลืมรหัสผ่าน', 'Forgot password')}
               </button>
             </div>
           </form>
@@ -216,7 +218,9 @@ export function ActivationScreen() {
           <div className="activation__choose">
             {licenses.length > 0 ? (
               <fieldset className="activation__licenses">
-                <legend className="bt-label">เลือก License ที่จะเปิดใช้งานบนเครื่องนี้</legend>
+                <legend className="bt-label">
+                  {tr('เลือก License ที่จะเปิดใช้งานบนเครื่องนี้', 'Choose a License to activate on this computer')}
+                </legend>
                 {licenses.map((l) => (
                   <label key={l.license_id} className="activation__license" data-disabled={!isActivatable(l)}>
                     <input
@@ -240,7 +244,7 @@ export function ActivationScreen() {
               </fieldset>
             ) : (
               <p className="bt-caption" data-testid="no-licenses">
-                บัญชีนี้ยังไม่มี License ของ Vision Forge
+                {tr('บัญชีนี้ยังไม่มี License ของ Vision Forge', 'This account has no Vision Forge License yet')}
               </p>
             )}
             <div className="activation__actions">
@@ -251,7 +255,9 @@ export function ActivationScreen() {
                   onClick={() => void onActivate()}
                   disabled={busy !== null || !selected}
                 >
-                  {busy === 'activate' ? 'กำลังเปิดใช้งาน…' : 'เปิดใช้งานบนเครื่องนี้'}
+                  {busy === 'activate'
+                    ? tr('กำลังเปิดใช้งาน…', 'Activating…')
+                    : tr('เปิดใช้งานบนเครื่องนี้', 'Activate on this computer')}
                 </button>
               )}
               <button
@@ -260,10 +266,17 @@ export function ActivationScreen() {
                 onClick={() => void onTrial()}
                 disabled={busy !== null}
               >
-                {busy === 'trial' ? 'กำลังเริ่มทดลองใช้…' : 'เริ่มทดลองใช้ Vision Forge Lite 90 วัน'}
+                {busy === 'trial'
+                  ? tr('กำลังเริ่มทดลองใช้…', 'Starting trial…')
+                  : tr('เริ่มทดลองใช้ Vision Forge Lite 90 วัน', 'Start 90-day Vision Forge Lite trial')}
               </button>
             </div>
-            <p className="bt-caption">ระยะทดลองใช้ 90 วันเริ่มนับตั้งแต่เปิดใช้งานครั้งแรก ใช้ได้ 1 ครั้งต่อองค์กร</p>
+            <p className="bt-caption">
+              {tr(
+                'ระยะทดลองใช้ 90 วันเริ่มนับตั้งแต่เปิดใช้งานครั้งแรก ใช้ได้ 1 ครั้งต่อองค์กร',
+                'The 90-day trial starts at first activation. One trial per organization.',
+              )}
+            </p>
             <div className="activation__links">
               <button
                 type="button"
@@ -272,14 +285,14 @@ export function ActivationScreen() {
                   openLink(LINKS.contactSales);
                 }}
               >
-                ติดต่อฝ่ายขาย
+                {tr('ติดต่อฝ่ายขาย', 'Contact Sales')}
               </button>
               <button
                 type="button"
                 className="bt-btn bt-btn--ghost bt-btn--sm"
                 onClick={() => void onSignOut()}
               >
-                ออกจากระบบ
+                {tr('ออกจากระบบ', 'Sign out')}
               </button>
             </div>
           </div>
@@ -293,8 +306,11 @@ function licenseDetails(l: LicenseSummary): string {
   return [
     l.organization,
     statusLabel(l.status),
-    `ใช้แล้ว ${String(l.seats_used)}/${String(l.seats)} เครื่อง`,
-    l.expires_at ? `หมดอายุ ${formatDate(l.expires_at)}` : null,
+    t(
+      `ใช้แล้ว ${String(l.seats_used)}/${String(l.seats)} เครื่อง`,
+      `${String(l.seats_used)}/${String(l.seats)} computers used`,
+    ),
+    l.expires_at ? t(`หมดอายุ ${formatDate(l.expires_at)}`, `Expires ${formatDate(l.expires_at)}`) : null,
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ');

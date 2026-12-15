@@ -2,9 +2,9 @@
 
 **รหัสงาน:** BT-05.01.01 · **ฉบับ:** 0.1 (2026-12-13) · Python API ของ `biotensor_engine.export`
 
-## 1. Input: Training Checkpoint (ชั่วคราว รอ BT-04)
+## 1. Input: Training Checkpoint
 
-ยังไม่มี Training Output Contract จาก BT-04 โมดูลนี้จึงรับรูปแบบขั้นต่ำต่อไปนี้ และต้องยืนยันอีกครั้งเมื่อ BT-04 เริ่ม
+BT-04.05 เขียน `runs/<n>/best.pt` เป็น dict ที่มี `format: "biotensor-checkpoint"` และ `model_state` (tensor บน CPU) ซึ่งตรงกับรูปแบบด้านล่าง ทดสอบร่วมกันแล้วเมื่อ 2026-12-15 (`tests/test_forge_integration.py`)
 
 | รูปแบบ | การตรวจ |
 |---|---|

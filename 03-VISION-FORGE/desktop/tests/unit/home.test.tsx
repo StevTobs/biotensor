@@ -7,6 +7,7 @@ import type { LicenseStatus } from '../../shared/ipc';
 import type { LicenseContextValue } from '../../renderer/src/license/LicenseContext';
 import { CAPABILITY_GROUPS, WORKFLOW_NODES_KEY } from '../../renderer/src/license/capabilities';
 import { LINKS } from '../../renderer/src/license/messages';
+import { ProjectProvider } from '../../renderer/src/project/ProjectContext';
 import { HomeView } from '../../renderer/src/views/HomeView';
 import { ACTIVE_LITE, appInfo, installBridge, licenseBridge, removeBridge, status } from '../helpers/bridge';
 
@@ -62,14 +63,17 @@ describe('HomeView', () => {
     expect(screen.getByTestId('home-workflow-nodes')).toHaveTextContent('AI Node ไม่จำกัด');
   });
 
-  it('create project is available (BT-04.01.04); open and recent projects are marked with their steps', () => {
+  it('create and open project are available (BT-04.01.04–05); recent projects list is shown', async () => {
     installBridge();
-    render(<HomeView license={ctx(ACTIVE_LITE)} info={appInfo} />);
+    render(
+      <ProjectProvider>
+        <HomeView license={ctx(ACTIVE_LITE)} info={appInfo} />
+      </ProjectProvider>,
+    );
     expect(screen.getByRole('button', { name: 'สร้าง Project ใหม่' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'เปิด Project' })).toBeDisabled();
-    expect(screen.getByText(/เปิด Project · BT-04\.01\.05/)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'เปิด Project' })).toBeEnabled();
     expect(screen.getByTestId('home-recent-empty')).toHaveTextContent('ยังไม่มี Project');
-    expect(screen.getByTestId('home-jobs')).toHaveTextContent('BT-04.01.13');
+    expect(screen.getByTestId('home-jobs')).toHaveTextContent('งานเบื้องหลัง');
   });
 
   it('pipeline links to every step in order', () => {

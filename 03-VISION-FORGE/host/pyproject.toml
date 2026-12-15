@@ -5,6 +5,8 @@ description = "Vision Forge engine host (BT-04.01.02): JSON-RPC over stdio betwe
 requires-python = ">=3.11"
 dependencies = [
     "bt-license-client", # BT-03 Client SDK (02-LICENSE-MANAGER/client-sdk), used as-is
+    "pillow>=11,<13",    # HPND licence; image checks and thumbnails at import
+    "opencv-python-headless>=4.10,<5",  # Apache-2.0; video frames (BT-04.03.03-04)
 ]
 
 [project.scripts]
@@ -32,6 +34,8 @@ packages = ["src/bt_forge_host"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+# Model checkpoints make each run ~1 GB: keep temp folders of failed tests only (disk space).
+tmp_path_retention_policy = "failed"
 filterwarnings = ["error::DeprecationWarning:bt_forge_host.*"]
 
 [tool.ruff]

@@ -1,0 +1,87 @@
+// BT-06.03.01 Windows Installer: builds release/BIOTENSOR-Vision-Forge-Setup-<version>.exe
+//
+//   npm run package
+//
+// What goes in (resources/):
+//   python/   a relocatable CPython 3.12 (python-build-standalone, via uv) with the engine host and its locked
+//             runtime dependencies installed (host/uv.lock, no dev tools)
+//   uv/       uv.exe, used only to install the AI engine on demand (BT-06.03.03)
+//   ai/       the BIOTENSOR AI engine wheel and the pinned pretrained-weights list (weights.json)
+//   forge.config.json   the production config (License Server URL and public signing key; no secrets)
+// PyTorch itself is NOT bundled: it is downloaded from the official PyTorch index when the user installs the
+// AI engine from the Home page. That keeps the installer small enough to download.
+import { execFileSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const forge = path.resolve(desktop, '..');
+const hostDir = path.join(forge, 'host');
+const engineDir = path.join(forge, 'engine');
+const stage = path.join(desktop, 'release', 'stage');
+const PYTHON = '3.12';
+
+const run = (cmd, args, opts = {}) => {
+  console.log(`> ${cmd} ${args.join(' ')}`);
+  return execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8', ...opts });
+};
+const step = (s) => console.log(`\n=== ${s}`);
+
+step('clean');
+rmSync(path.join(desktop, 'release'), { recursive: true, force: true });
+mkdirSync(stage, { recursive: true });
+
+step('production config (must have a pinned public key)');
+const cfgPath = path.join(desktop, 'config', 'forge.config.production.json');
+const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+if (cfg.environment !== 'production' || !cfg.license?.base_url?.startsWith('https://'))
+  throw new Error('production config is not a production HTTPS config');
+if (!cfg.license.pinned_keys || Object.keys(cfg.license.pinned_keys).length === 0)
+  throw new Error('production config has no pinned public key: a release build cannot verify licences');
+if (/private|secret/i.test(JSON.stringify(cfg))) throw new Error('config must not carry secrets');
+writeFileSync(path.join(stage, 'forge.config.json'), JSON.stringify(cfg, null, 2) + '\n');
+
+step('bundled Python');
+run('uv', ['python', 'install', PYTHON]);
+const found = run('uv', ['python', 'find', '--managed-python', PYTHON]).trim();
+const pyHome = realpathSync(path.dirname(found));
+cpSync(pyHome, path.join(stage, 'python'), { recursive: true, dereference: true });
+const py = path.join(stage, 'python', 'python.exe');
+// python-build-standalone marks itself as externally managed; this copy is ours alone.
+rmSync(path.join(stage, 'python', 'Lib', 'EXTERNALLY-MANAGED'), { force: true });
+
+step('engine host + locked runtime dependencies');
+const req = path.join(desktop, 'release', 'host-requirements.txt');
+run('uv', ['export', '--frozen', '--no-dev', '--no-emit-project', '--no-hashes', '-o', req], {
+  cwd: hostDir,
+});
+run('uv', ['pip', 'install', '--no-config', '--python', py, '-r', req], { cwd: hostDir });
+run('uv', ['pip', 'install', '--no-config', '--no-deps', '--python', py, hostDir]);
+run(py, ['-I', '-c', 'import bt_forge_host.__main__, bt_license_client, PIL; print("host ok")']);
+
+step('uv (AI engine installer)');
+const uvExe = run('where', ['uv']).split(/\r?\n/)[0].trim();
+mkdirSync(path.join(stage, 'uv'));
+cpSync(uvExe, path.join(stage, 'uv', 'uv.exe'));
+
+step('AI engine wheel + weights list');
+mkdirSync(path.join(stage, 'ai'));
+run('uv', ['build', '--wheel', '--no-config', '--out-dir', path.join(stage, 'ai'), engineDir]);
+cpSync(
+  path.join(engineDir, 'biotensor_engine', 'models', 'weights.json'),
+  path.join(stage, 'ai', 'weights.json'),
+);
+
+step('desktop app');
+run('npm', ['run', 'build'], { cwd: desktop, shell: true });
+if (!existsSync(path.join(desktop, 'dist', 'renderer', 'index.html')))
+  throw new Error('renderer build missing');
+
+step('installer');
+run('npx', ['electron-builder', '--win', 'nsis', '--x64', '--config', 'electron-builder.config.cjs'], {
+  cwd: desktop,
+  shell: true,
+  stdio: 'inherit',
+});
+console.log('\ndone: see release/');

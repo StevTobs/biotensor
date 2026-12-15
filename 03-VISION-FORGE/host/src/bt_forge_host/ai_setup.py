@@ -1,0 +1,303 @@
+"""AI Runtime installation for the installed app (BT-06.03.03 / BT-06.03.04).
+
+The Windows installer stays small (desktop app, Python and this host). PyTorch (2.5 GB+ with CUDA) is installed
+on demand into the user's local app data:
+
+1. a virtual environment made from the bundled Python with the bundled `uv`,
+2. PyTorch and torchvision from the official PyTorch index (CUDA build when an NVIDIA driver is present, else CPU),
+3. the BIOTENSOR AI engine wheel shipped inside the installer,
+4. the pinned pretrained weights, each checked against its SHA-256.
+
+It is built in a staging folder and switched in only after it imports and the weights check out, so a failed or
+cancelled install never leaves a half-working engine. Only packages and weights are downloaded: no project data,
+images or licence information is sent anywhere.
+"""
+from __future__ import annotations
+
+import contextlib
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+import urllib.request
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Any
+
+from .jobs import Job, JobFailed, Jobs
+from .rpc import INVALID_PARAMS, RpcError, app_error, log
+
+AI_SETUP_UNAVAILABLE = "BT-ENG-2401"  # this build cannot install the AI engine (development build)
+AI_SETUP_BUSY = "BT-ENG-2402"
+AI_SETUP_FAILED = "BT-ENG-2403"  # reason: venv / packages / engine / verify / weights / network / space
+AI_SETUP_NO_SPACE = "BT-ENG-2404"
+
+TORCH = ("torch==2.14.0", "torchvision==0.29.0")
+TORCH_INDEX = {"cuda": "https://download.pytorch.org/whl/cu130", "cpu": "https://download.pytorch.org/whl/cpu"}
+PYPI = "https://pypi.org/simple"
+WEIGHTS_HOST = "https://download.pytorch.org/"
+NEED_BYTES = {"cuda": 7 * 1024**3, "cpu": 2 * 1024**3}  # download + unpacked, with margin
+DOWNLOAD_BYTES = {"cuda": int(2.7 * 1024**3), "cpu": 350 * 1024**2}  # about what the PyTorch step downloads
+WATCH_SECONDS = 2.0
+CHUNK = 1024 * 1024
+WEIGHT_MAX_BYTES = 512 * 1024**2
+
+Runner = Callable[..., None]  # (cmd, job, env=...) -> None
+Fetcher = Callable[[str, Path, Callable[[int], None]], None]
+
+
+def nvidia_present() -> bool:
+    """An NVIDIA driver is installed (nvidia-smi ships with it). The CUDA build still falls back to CPU at run time."""
+    if shutil.which("nvidia-smi"):
+        return True
+    system32 = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "nvidia-smi.exe"
+    return sys.platform == "win32" and system32.is_file()
+
+
+def venv_python(venv: Path) -> Path:
+    return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+
+
+def _run(cmd: Sequence[str], job: Job, env: dict[str, str] | None = None) -> None:
+    """Runs one setup command; cancel kills it. Output goes to the log only (no user data in it)."""
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    proc = subprocess.Popen(  # noqa: S603 (bundled uv / python with arguments we built)
+        list(cmd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        encoding="utf-8", errors="replace", creationflags=flags)
+    job.on_cancel = proc.kill
+    tail: list[str] = []
+    assert proc.stdout
+    for line in proc.stdout:
+        tail = [*tail[-20:], line.rstrip()[:300]]
+    code = proc.wait()
+    job.on_cancel = None
+    if job.cancel.is_set():
+        raise _Cancelled
+    if code != 0:
+        log("ai_setup_step_failed", cmd=Path(cmd[0]).name, code=code, tail=tail[-5:])
+        reason = "network" if _looks_offline(tail) else "packages"
+        raise JobFailed(AI_SETUP_FAILED, "a setup step failed", reason=reason)
+
+
+def _looks_offline(lines: list[str]) -> bool:
+    text = " ".join(lines).lower()
+    return any(w in text for w in ("failed to fetch", "dns", "connection", "timed out", "network"))
+
+
+def _fetch(url: str, dest: Path, progress: Callable[[int], None]) -> None:
+    if not url.startswith(WEIGHTS_HOST):
+        raise JobFailed(AI_SETUP_FAILED, "weights come only from the pinned host", reason="weights")
+    req = urllib.request.Request(url, headers={"User-Agent": "BIOTENSOR-Vision-Forge"})  # noqa: S310 (https, fixed host)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as res, dest.open("wb") as out:  # noqa: S310
+            done = 0
+            while chunk := res.read(CHUNK):
+                done += len(chunk)
+                if done > WEIGHT_MAX_BYTES:
+                    raise JobFailed(AI_SETUP_FAILED, "weights file too large", reason="weights")
+                out.write(chunk)
+                progress(done)
+    except OSError as exc:
+        raise JobFailed(AI_SETUP_FAILED, "download failed", reason="network") from exc
+
+
+class _Cancelled(Exception):
+    pass
+
+
+def _dir_bytes(folder: Path) -> int:
+    total = 0
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            with contextlib.suppress(OSError):
+                total += os.lstat(os.path.join(root, name)).st_size
+    return total
+
+
+class _Watch:
+    """While a long step runs, moves the job's progress with the bytes landing in uv's cache."""
+
+    def __init__(self, job: Job, folder: Path, expected: int, start: float, end: float) -> None:
+        self.job, self.folder, self.expected, self.start, self.end = job, folder, expected, start, end
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, name="ai-setup-watch", daemon=True)
+
+    def _loop(self) -> None:
+        base = _dir_bytes(self.folder)
+        while not self._stop.wait(WATCH_SECONDS):
+            got = max(0, _dir_bytes(self.folder) - base)
+            self.job.detail = {**self.job.detail, "downloaded_bytes": got}
+            self.job.progress = self.start + (self.end - self.start) * min(0.99, got / self.expected)
+
+    def __enter__(self) -> _Watch:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self._stop.set()
+        self._thread.join(5)
+
+
+class AiSetupService:
+    def __init__(self, jobs: Jobs, home: Path | None, uv: Path | None, wheels: Path | None,
+                 manifest: Path | None, weights_dir: Path,
+                 on_ready: Callable[[Path, Path], None],
+                 runner: Runner = _run, fetcher: Fetcher = _fetch,
+                 base_python: Path | None = None,
+                 disk_free: Callable[[Path], int] = lambda p: shutil.disk_usage(p).free,
+                 has_gpu: Callable[[], bool] = nvidia_present) -> None:
+        self.jobs = jobs
+        self.home = home
+        self.uv = uv
+        self.wheels = wheels
+        self.manifest = manifest
+        self.weights_dir = weights_dir
+        self.on_ready = on_ready
+        self.runner = runner
+        self.fetcher = fetcher
+        self.base_python = base_python or Path(sys.executable)
+        self.disk_free = disk_free
+        self.has_gpu = has_gpu
+        self._lock = threading.Lock()
+
+    @property
+    def venv(self) -> Path | None:
+        return self.home / ".venv" if self.home else None
+
+    def configured(self) -> bool:
+        return bool(self.home and self.uv and self.uv.is_file() and self.wheels and self.wheels.is_dir()
+                    and self.manifest and self.manifest.is_file())
+
+    def installed(self) -> bool:
+        v = self.venv
+        return bool(v and venv_python(v).is_file() and (v / "bt-ready").is_file())
+
+    def status(self, _params: dict[str, Any]) -> dict[str, Any]:
+        return {"can_install": self.configured(), "installed": self.installed(),
+                "installing": bool(self.jobs.running("ai_install")), "gpu": self.has_gpu()}
+
+    def install(self, params: dict[str, Any]) -> dict[str, Any]:
+        variant = params.get("variant", "auto")
+        if variant not in ("auto", "cuda", "cpu") or set(params) - {"variant"}:
+            raise RpcError(INVALID_PARAMS, "variant must be auto, cuda or cpu")
+        if not self.configured():
+            raise app_error(AI_SETUP_UNAVAILABLE, "this build cannot install the AI engine")
+        with self._lock:
+            if self.jobs.running("ai_install") or self.jobs.running("train"):
+                raise app_error(AI_SETUP_BUSY, "wait for the running job")
+            kind = ("cuda" if self.has_gpu() else "cpu") if variant == "auto" else variant
+            assert self.home
+            self.home.mkdir(parents=True, exist_ok=True)
+            if self.disk_free(self.home) < NEED_BYTES[kind]:
+                raise app_error(AI_SETUP_NO_SPACE, "not enough free space", need_bytes=NEED_BYTES[kind])
+            job = self.jobs.start("ai_install", "", lambda j: self._install(j, kind))
+        return {"job_id": job.id, "variant": kind}
+
+    # ------------------------------------------------------------------ the install job
+
+    def _step(self, job: Job, name: str, progress: float) -> None:
+        job.detail = {"step": name, "variant": job.detail.get("variant")}
+        job.progress = progress
+        if job.cancel.is_set():
+            raise _Cancelled
+
+    def _install(self, job: Job, kind: str) -> dict[str, Any] | None:
+        assert self.home and self.uv and self.wheels and self.manifest
+        job.detail = {"variant": kind}
+        staging = self.home / ".venv-new"
+        shutil.rmtree(staging, ignore_errors=True)
+        uv = str(self.uv)
+        # uv's download cache lives next to the engine: its growth shows download progress, and it is removed
+        # after a successful install (it would otherwise keep ~2.5 GB). A failed install keeps it for a retry.
+        cache = self.home / ".cache"
+        env = {**os.environ, "UV_CACHE_DIR": str(cache), "UV_NO_CONFIG": "1", "UV_PYTHON_DOWNLOADS": "never"}
+        env_py = venv_python(staging)
+        try:
+            self._step(job, "venv", 0.02)
+            self.runner([uv, "venv", "--no-config", "--python", str(self.base_python), str(staging)], job, env=env)
+            self._step(job, "torch", 0.05)
+            # Only the PyTorch index here: uv would prefer an extra index (PyPI), whose Windows torch is CPU-only.
+            # The PyTorch index also carries torch's own dependencies.
+            with _Watch(job, cache, DOWNLOAD_BYTES[kind], 0.05, 0.75):
+                self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
+                             "--index-url", TORCH_INDEX[kind], *TORCH], job, env=env)
+            self._step(job, "engine", 0.75)
+            wheels = sorted(self.wheels.glob("biotensor_engine-*.whl"))
+            if not wheels:
+                raise JobFailed(AI_SETUP_FAILED, "the engine package is missing", reason="engine")
+            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py), "--index-url", PYPI,
+                         str(wheels[-1])], job, env=env)
+            self._step(job, "verify", 0.8)
+            check = "import torch, torchvision, biotensor_engine.cli"
+            if kind == "cuda":  # the CUDA build really was installed (it still falls back to CPU without a GPU)
+                check += "; assert torch.version.cuda, 'not a CUDA build'"
+            self.runner([str(env_py), "-I", "-c", check], job, env=env)
+            self._step(job, "weights", 0.82)
+            self._weights(job)
+            self._step(job, "switch", 0.99)
+            (staging / "bt-ready").write_text(kind, encoding="utf-8")
+            assert self.venv
+            old = self.home / ".venv-old"
+            shutil.rmtree(old, ignore_errors=True)
+            if self.venv.exists():
+                self.venv.rename(old)
+            staging.rename(self.venv)
+            shutil.rmtree(old, ignore_errors=True)
+            shutil.rmtree(cache, ignore_errors=True)
+        except _Cancelled:
+            shutil.rmtree(staging, ignore_errors=True)
+            return None
+        except JobFailed:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        except OSError as exc:
+            shutil.rmtree(staging, ignore_errors=True)
+            log("ai_setup_failed", error=type(exc).__name__)
+            raise JobFailed(AI_SETUP_FAILED, "could not write the AI engine", reason="space") from exc
+        self.on_ready(venv_python(self.venv), self.home)
+        log("ai_setup_done", variant=kind)
+        return {"variant": kind}
+
+    def _weights(self, job: Job) -> None:
+        assert self.manifest
+        try:
+            entries = json.loads(self.manifest.read_text(encoding="utf-8"))["weights"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise JobFailed(AI_SETUP_FAILED, "weights manifest unreadable", reason="weights") from exc
+        self.weights_dir.mkdir(parents=True, exist_ok=True)
+        total = sum(int(e["bytes"]) for e in entries.values()) or 1
+        done_before = 0
+        for entry in entries.values():
+            dest = self.weights_dir / Path(str(entry["file"])).name
+            if dest.is_file() and _sha256(dest) == entry["sha256"]:
+                done_before += int(entry["bytes"])
+                continue
+            part = dest.with_name(dest.name + ".part")
+
+            def progress(n: int, base: int = done_before) -> None:
+                job.progress = 0.82 + 0.16 * min(1.0, (base + n) / total)
+                if job.cancel.is_set():
+                    raise _Cancelled
+
+            try:
+                self.fetcher(str(entry["url"]), part, progress)
+                if _sha256(part) != entry["sha256"]:
+                    raise JobFailed(AI_SETUP_FAILED, "weights checksum mismatch", reason="weights")
+                part.replace(dest)
+            finally:
+                part.unlink(missing_ok=True)
+            done_before += int(entry["bytes"])
+
+    def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
+        return {"ai.status": self.status, "ai.install": self.install}
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        while chunk := f.read(CHUNK):
+            h.update(chunk)
+    return h.hexdigest()

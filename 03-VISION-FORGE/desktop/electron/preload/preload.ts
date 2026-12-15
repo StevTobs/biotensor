@@ -8,22 +8,61 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppInfo,
+  AppSettingsPatch,
+  SettingsView,
   CreateProjectRequest,
   ForgeBridge,
   ForgeResult,
   LicenseMethod,
   LicenseMethods,
+  OpenProjectInfo,
+  ProjectSettings,
   ProjectSummary,
+  ProjectUpdate,
+  RecentProject,
+  WorkMethod,
+  WorkMethods,
+  AnnotationFormat,
+  FlowGraph,
 } from '../../shared/ipc';
 
 const IPC = {
   getAppInfo: 'forge:app:get-info',
+  settingsGet: 'forge:settings:get',
+  settingsSet: 'forge:settings:set',
+  settingsChooseProjectsFolder: 'forge:settings:choose-projects-folder',
+  logsRecent: 'forge:logs:recent',
+  logsOpenFolder: 'forge:logs:open-folder',
+  logsExport: 'forge:logs:export',
+  hardwareSaveReport: 'forge:hardware:save-report',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
   projectDefaultLocation: 'forge:project:default-location',
   projectChooseLocation: 'forge:project:choose-location',
   projectCreate: 'forge:project:create',
+  projectChooseProject: 'forge:project:choose-project',
+  projectOpen: 'forge:project:open',
+  projectClose: 'forge:project:close',
+  projectCurrent: 'forge:project:current',
+  projectRecent: 'forge:project:recent',
+  projectForgetRecent: 'forge:project:forget-recent',
+  projectSettings: 'forge:project:settings',
+  projectUpdate: 'forge:project:update',
+  projectBackup: 'forge:project:backup',
+  projectImport: 'forge:project:import',
+  projectImported: 'forge:project:imported',
+  workCall: 'forge:work:call',
+  workImport: 'forge:work:import',
+  workPredict: 'forge:work:predict',
+  workReveal: 'forge:work:reveal',
+  workImportVideo: 'forge:work:import-video',
+  workImportAnnotations: 'forge:work:import-annotations',
+  workExportDataset: 'forge:work:export-dataset',
+  workPredictVideo: 'forge:work:predict-video',
+  workPredictFrame: 'forge:work:predict-frame',
+  workReportPdf: 'forge:work:report-pdf',
+  workWorkflowRunFolder: 'forge:work:workflow-run-folder',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -38,6 +77,16 @@ function call<M extends LicenseMethod>(
 const bridge: ForgeBridge = {
   app: Object.freeze({
     getInfo: () => ipcRenderer.invoke(IPC.getAppInfo) as Promise<AppInfo>,
+    getSettings: () => ipcRenderer.invoke(IPC.settingsGet) as Promise<SettingsView>,
+    setSettings: (patch: AppSettingsPatch) =>
+      ipcRenderer.invoke(IPC.settingsSet, patch) as Promise<SettingsView | null>,
+    chooseProjectsFolder: () =>
+      ipcRenderer.invoke(IPC.settingsChooseProjectsFolder) as Promise<SettingsView | null>,
+    recentLogs: () => ipcRenderer.invoke(IPC.logsRecent) as Promise<string[]>,
+    openLogsFolder: () => ipcRenderer.invoke(IPC.logsOpenFolder) as Promise<boolean>,
+    exportLogs: () => ipcRenderer.invoke(IPC.logsExport) as Promise<boolean>,
+    saveHardwareReport: (text: string) =>
+      ipcRenderer.invoke(IPC.hardwareSaveReport, text) as Promise<boolean>,
   }),
   shell: Object.freeze({
     openExternal: (url: string) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<boolean>,
@@ -65,6 +114,59 @@ const bridge: ForgeBridge = {
         task: request.task,
         location: request.location,
       }) as Promise<ForgeResult<ProjectSummary>>,
+    chooseProject: () => ipcRenderer.invoke(IPC.projectChooseProject) as Promise<string | null>,
+    open: (path: string) =>
+      ipcRenderer.invoke(IPC.projectOpen, path) as Promise<ForgeResult<OpenProjectInfo>>,
+    close: () => ipcRenderer.invoke(IPC.projectClose) as Promise<ForgeResult<{ open: false }>>,
+    current: () => ipcRenderer.invoke(IPC.projectCurrent) as Promise<ForgeResult<OpenProjectInfo | null>>,
+    recent: () =>
+      ipcRenderer.invoke(IPC.projectRecent) as Promise<ForgeResult<{ projects: RecentProject[] }>>,
+    forgetRecent: (path: string) =>
+      ipcRenderer.invoke(IPC.projectForgetRecent, path) as Promise<ForgeResult<{ removed: boolean }>>,
+    settings: () => ipcRenderer.invoke(IPC.projectSettings) as Promise<ForgeResult<ProjectSettings>>,
+    update: (changes: ProjectUpdate) =>
+      ipcRenderer.invoke(IPC.projectUpdate, { ...changes }) as Promise<ForgeResult<OpenProjectInfo>>,
+    importProject: () =>
+      ipcRenderer.invoke(IPC.projectImport) as Promise<ForgeResult<{ job_id: string; name: string }> | null>,
+    importedPath: (jobId: string) =>
+      ipcRenderer.invoke(IPC.projectImported, jobId) as Promise<ForgeResult<string>>,
+    backup: () =>
+      ipcRenderer.invoke(IPC.projectBackup) as Promise<ForgeResult<{ job_id: string; file: string }> | null>,
+  }),
+  work: Object.freeze({
+    call: <M extends WorkMethod>(method: M, params: WorkMethods[M]['params']) =>
+      ipcRenderer.invoke(IPC.workCall, method, params) as Promise<ForgeResult<WorkMethods[M]['result']>>,
+    importImages: (kind: 'files' | 'folder') =>
+      ipcRenderer.invoke(IPC.workImport, kind) as Promise<ForgeResult<{ job_id: string }> | null>,
+    predict: (name: string) =>
+      ipcRenderer.invoke(IPC.workPredict, name) as Promise<ForgeResult<{ job_id: string }> | null>,
+    reveal: (name: string) => ipcRenderer.invoke(IPC.workReveal, name) as Promise<boolean>,
+    importVideo: (opts: { every_seconds: number; max_frames: number }) =>
+      ipcRenderer.invoke(IPC.workImportVideo, opts) as Promise<ForgeResult<{ job_id: string }> | null>,
+    importAnnotations: (format: AnnotationFormat) =>
+      ipcRenderer.invoke(IPC.workImportAnnotations, format) as Promise<ForgeResult<{
+        job_id: string;
+      }> | null>,
+    exportDataset: (versionId: number | null) =>
+      ipcRenderer.invoke(IPC.workExportDataset, versionId) as Promise<ForgeResult<{
+        job_id: string;
+        folder: string;
+      }> | null>,
+    predictVideo: (name: string, opts: { frames: number; threshold: number }) =>
+      ipcRenderer.invoke(IPC.workPredictVideo, name, { ...opts }) as Promise<ForgeResult<{
+        job_id: string;
+      }> | null>,
+    predictFrame: (name: string, dataUrl: string) =>
+      ipcRenderer.invoke(IPC.workPredictFrame, name, dataUrl) as Promise<ForgeResult<{
+        job_id: string;
+      }> | null>,
+    reportPdf: (runId: number) =>
+      ipcRenderer.invoke(IPC.workReportPdf, runId) as Promise<ForgeResult<{ file: string }> | null>,
+    runWorkflowOnFolder: (params: { graph: FlowGraph; name?: string; debug?: boolean }) =>
+      ipcRenderer.invoke(IPC.workWorkflowRunFolder, { ...params }) as Promise<ForgeResult<{
+        job_id: string;
+        images: number;
+      }> | null>,
   }),
 };
 

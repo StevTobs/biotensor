@@ -1,0 +1,225 @@
+/**
+ * Export (BT-05.01.01 Export Native Model) and a quick test of an exported model on a picture.
+ *
+ * Export writes `exports/<name>/` in the Project (safetensors weights + native.json + export_report.json); the
+ * engine reloads it and compares outputs before publishing it. Needs `forge.export.native` (has()).
+ * ONNX / TensorRT / OpenVINO / TFLite are later Checklist steps.
+ */
+import { useState } from 'react';
+import type { Detection, ExportInfo, ForgeError, OpenProjectInfo, Prediction } from '../../../shared/ipc';
+import { can, type LicenseContextValue } from '../license/LicenseContext';
+import { formatDateTime } from '../license/messages';
+import { useT } from '../i18n';
+import { hrefFor } from '../routes';
+import { call, percent, useJob, useLoad, workErrorMessage } from '../work/work';
+import { useRuns } from './EvaluationView';
+import { CameraTest, SpeedTest, VideoTest } from './ModelTests';
+
+interface ExportResult {
+  name: string;
+  status: string;
+}
+
+const exportList = () => call('export.list', {});
+
+export function ExportView({
+  project,
+  license,
+}: {
+  project: OpenProjectInfo;
+  license: LicenseContextValue | null;
+}) {
+  const tr = useT();
+  const allowed = can(license?.status ?? null, 'forge.export.native');
+  const { runs } = useRuns();
+  const { value: listed, reload: reloadExports } = useLoad(exportList);
+  const exports: ExportInfo[] = listed?.exports ?? [];
+  const [error, setError] = useState<ForgeError | null>(null);
+  const [exportJob, setExportJob] = useState<string | null>(null);
+  const [predictJob, setPredictJob] = useState<{ id: string; name: string } | null>(null);
+
+  const job = useJob<ExportResult>(exportJob, () => {
+    reloadExports();
+  });
+  const pjob = useJob<{ predictions: Prediction[]; detections?: Detection[] }>(predictJob?.id ?? null);
+
+  const models = (runs ?? []).filter((r) => r.model);
+
+  const runExport = async (modelId: number) => {
+    setError(null);
+    const res = await call('export.run', { model_id: modelId });
+    if (res.ok) setExportJob(res.value.job_id);
+    else setError(res.error);
+  };
+
+  const test = async (name: string) => {
+    setError(null);
+    const res = await window.forge?.work.predict(name);
+    if (!res) return;
+    if (res.ok) setPredictJob({ id: res.value.job_id, name });
+    else setError(res.error);
+  };
+
+  return (
+    <div className="work export" data-testid="export-view">
+      {!allowed && (
+        <div className="bt-alert bt-alert--warning" role="status">
+          {tr('สิทธิ์ใช้งานของคุณไม่รวมการ Export โมเดล', 'Your License does not include model Export')}
+        </div>
+      )}
+      {error && (
+        <div className="bt-alert bt-alert--danger" role="alert" data-testid="export-error">
+          {workErrorMessage(error)}
+        </div>
+      )}
+
+      <section className="bt-card" aria-labelledby="export-models">
+        <h2 id="export-models" className="bt-h3">
+          {tr('โมเดลที่ Train แล้ว', 'Trained models')}
+        </h2>
+        {models.length === 0 ? (
+          <p>
+            {tr('ยังไม่มีโมเดล', 'No models yet.')}{' '}
+            <a href={hrefFor('training')}>{tr('ไปหน้า Training', 'Go to Training')}</a>
+          </p>
+        ) : (
+          <table className="bt-table" data-testid="export-models">
+            <thead>
+              <tr>
+                <th scope="col">{tr('โมเดล', 'Model')}</th>
+                <th scope="col">{tr('สถาปัตยกรรม', 'Architecture')}</th>
+                <th scope="col">{tr('ผล Test', 'Test result')}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{tr('คำสั่ง', 'Actions')}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {models.map((r) => (
+                <tr key={r.id}>
+                  <th scope="row">{r.model?.name}</th>
+                  <td>{r.architecture}</td>
+                  <td className="bt-num">
+                    {r.test_map50 !== null && r.test_map50 !== undefined
+                      ? `mAP@0.5 ${percent(r.test_map50)}`
+                      : `Accuracy ${percent(r.test_accuracy)}`}
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="bt-btn bt-btn--primary bt-btn--sm"
+                      disabled={!allowed || project.read_only || job?.status === 'running'}
+                      onClick={() => r.model && void runExport(r.model.id)}
+                      data-testid="export-run"
+                    >
+                      Export (Native)
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {job && (
+          <p aria-live="polite" data-testid="export-status">
+            {job.status === 'running'
+              ? tr('กำลัง Export และตรวจผลหลัง Export…', 'Exporting and checking the exported model…')
+              : job.status === 'completed'
+                ? tr(
+                    `Export เสร็จ: ${job.result?.name ?? ''} (ตรวจผลก่อน / หลัง Export: ${job.result?.status === 'passed' ? 'ผ่าน' : 'ไม่ผ่าน'})`,
+                    `Export finished: ${job.result?.name ?? ''} (before / after Export check: ${job.result?.status === 'passed' ? 'passed' : 'failed'})`,
+                  )
+                : job.error
+                  ? workErrorMessage(job.error)
+                  : tr('Export ไม่สำเร็จ', 'Export failed')}
+          </p>
+        )}
+      </section>
+
+      <section className="bt-card" aria-labelledby="export-files">
+        <h2 id="export-files" className="bt-h3">
+          {tr('ไฟล์ที่ Export แล้ว', 'Exported files')}
+        </h2>
+        {exports.length === 0 ? (
+          <p className="bt-caption">{tr('ยังไม่มี', 'None yet')}</p>
+        ) : (
+          <ul className="export__list" data-testid="export-list">
+            {exports.map((e) => (
+              <li key={e.name} className="export__item">
+                <div>
+                  <strong className="bt-mono">{e.name}</strong>
+                  <div className="bt-caption">
+                    {e.architecture} · {e.classes.length} Class ({e.classes.slice(0, 6).join(', ')}
+                    {e.classes.length > 6 ? ', …' : ''}) · {formatDateTime(e.created_at)}
+                  </div>
+                </div>
+                <div className="export__actions">
+                  <button
+                    type="button"
+                    className="bt-btn bt-btn--secondary bt-btn--sm"
+                    onClick={() => void test(e.name)}
+                  >
+                    {tr('ทดสอบกับรูปภาพ', 'Test with an image')}
+                  </button>
+                  <button
+                    type="button"
+                    className="bt-btn bt-btn--ghost bt-btn--sm"
+                    onClick={() => void window.forge?.work.reveal(e.name)}
+                  >
+                    {tr('เปิดโฟลเดอร์', 'Open folder')}
+                  </button>
+                </div>
+                <VideoTest name={e.name} />
+                <SpeedTest info={e} onDone={reloadExports} />
+                {predictJob?.name === e.name && pjob && (
+                  <div className="export__predict" aria-live="polite" data-testid="export-predict">
+                    {pjob.status === 'running' ? (
+                      tr('กำลังทดสอบ…', 'Testing…')
+                    ) : pjob.status === 'completed' && pjob.result?.detections ? (
+                      pjob.result.detections.length === 0 ? (
+                        tr('ไม่พบวัตถุที่ Confidence ≥ 50%', 'No objects found at confidence ≥ 50%')
+                      ) : (
+                        <ol data-testid="export-detections">
+                          {pjob.result.detections.slice(0, 10).map((d, i) => (
+                            <li key={i}>
+                              {d.name} <span className="bt-num">{percent(d.score)}</span>{' '}
+                              <span className="bt-caption">
+                                [{d.box.map((v) => Math.round(v)).join(', ')}] px
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      )
+                    ) : pjob.status === 'completed' && pjob.result ? (
+                      <ol>
+                        {pjob.result.predictions.slice(0, 3).map((p) => (
+                          <li key={p.class_id}>
+                            {p.name} <span className="bt-num">{percent(p.score)}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : (
+                      pjob.error && workErrorMessage(pjob.error)
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {exports.length > 0 && (
+          <>
+            <h3 className="bt-h4">{tr('ทดสอบกับกล้องสด', 'Live camera test')}</h3>
+            <CameraTest exports={exports} allowed={can(license?.status ?? null, 'forge.eval.live_camera')} />
+          </>
+        )}
+        <p className="bt-caption">
+          {tr(
+            'รูปแบบ Native (PyTorch safetensors + native.json) เตรียมไว้สำหรับ Vision Runtime (BT-05) · ONNX / TensorRT / OpenVINO / TFLite อยู่ในขั้นตอนถัดไป',
+            'The Native format (PyTorch safetensors + native.json) is prepared for Vision Runtime (BT-05) · ONNX / TensorRT / OpenVINO / TFLite come in later steps',
+          )}
+        </p>
+      </section>
+    </div>
+  );
+}

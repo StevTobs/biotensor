@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import errno
+import shutil
 import sqlite3
+import tempfile
 import threading
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from bt_forge_host.project_service import (
     LICENSE_READ_ONLY,
     LOCATION_UNAVAILABLE,
     PATH_TOO_LONG,
+    PROJECT_PATH_MAX,
     TASK_NOT_LICENSED,
     WRITE_FAILED,
     DiskUsage,
@@ -121,8 +124,43 @@ def test_invalid_names_are_refused_with_a_reason(tmp_path, name, reason):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_eighty_characters_is_allowed(tmp_path):
-    assert service().create({"name": "x" * 80, "task": "detection", "location": str(tmp_path)})["name"] == "x" * 80
+@pytest.fixture
+def short_root():
+    """A folder with a short path the test controls.
+
+    tmp_path's length depends on the machine (user name, pytest counter): about 100 characters on a GitHub
+    Windows runner, so tmp_path + an 80-character name passes the 180-character limit there but not here.
+    """
+    root = Path(tempfile.mkdtemp(prefix="bt-"))
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
+def location_of_length(root: Path, length: int) -> Path:
+    """A folder under root whose path is exactly `length` characters long."""
+    pad = length - len(str(root)) - 1
+    assert pad >= 1, f"temp folder path too long for this test: {root}"
+    folder = root / ("p" * pad)
+    folder.mkdir()
+    assert len(str(folder)) == length
+    return folder
+
+
+def test_eighty_characters_is_allowed(short_root):
+    name = "x" * 80
+    at_limit = location_of_length(short_root, PROJECT_PATH_MAX - len(name) - 1)
+    out = service().create({"name": name, "task": "detection", "location": str(at_limit)})
+    assert out["name"] == name
+    assert len(out["path"]) == PROJECT_PATH_MAX  # the limit itself is allowed
+
+
+def test_one_character_past_the_path_limit_is_refused(short_root):
+    name = "x" * 80
+    over = location_of_length(short_root, PROJECT_PATH_MAX - len(name))
+    with pytest.raises(RpcError) as e:
+        service().create({"name": name, "task": "detection", "location": str(over)})
+    assert err(e) == PATH_TOO_LONG
+    assert list(over.iterdir()) == []
 
 
 @pytest.mark.parametrize("params", [
@@ -306,4 +344,5 @@ def test_unreadable_disk_usage_is_reported(tmp_path):
 
 
 def test_project_creation_is_registered_as_an_rpc_method():
-    assert list(service().handlers()) == ["project.create"]
+    assert list(service().handlers()) == ["project.create", "project.open", "project.close", "project.current",
+                                         "project.recent", "project.forgetRecent", "project.settings", "project.update"]

@@ -1,6 +1,6 @@
 # Vision Forge — Engine Host (`bt_forge_host`)
 
-Process Python ที่โปรแกรม Desktop เปิดขึ้นมาและคุยด้วย **JSON-RPC 2.0 ผ่าน stdin/stdout (1 ข้อความต่อบรรทัด)** ตาม `00-MASTER/architecture/AI_ENGINE_ARCHITECTURE.md` ตอนนี้มีส่วนสิทธิ์ใช้งาน (BT-04.01.02) และการสร้าง Project (BT-04.01.04) ส่วนสิทธิ์ใช้ BT-03 Client SDK (`02-LICENSE-MANAGER/client-sdk`) โดยไม่ได้แก้ SDK
+Process Python ที่โปรแกรม Desktop เปิดขึ้นมาและคุยด้วย **JSON-RPC 2.0 ผ่าน stdin/stdout (1 ข้อความต่อบรรทัด)** ตาม `00-MASTER/architecture/AI_ENGINE_ARCHITECTURE.md` ตอนนี้มีส่วนสิทธิ์ใช้งาน (BT-04.01.02) และการสร้าง / เปิด Project (BT-04.01.04–05) ส่วนสิทธิ์ใช้ BT-03 Client SDK (`02-LICENSE-MANAGER/client-sdk`) โดยไม่ได้แก้ SDK
 
 ```
 Electron main ──spawn──► python -m bt_forge_host --config <file> --data-dir <userData> --app-version <v>
@@ -21,6 +21,10 @@ Electron main ──spawn──► python -m bt_forge_host --config <file> --dat
 | `license.deactivate` | ✓ | ย้ายเครื่อง (คืน Seat) |
 | `license.checkWorkflow` `{nodes:[{kind}]}` | – | SDK `check_workflow()` (Input/Output ไม่นับ) |
 | `project.create` `{name, task, location}` | – | สร้างโฟลเดอร์ Project + `project.db` (schema v1) แบบทั้งหมดหรือไม่มีเลย ตรวจ `forge.task.*` ด้วย `has()` |
+| `project.open` `{path}` | – | ตรวจรูปแบบ / ความสมบูรณ์ / รุ่น schema แล้วเปิด (ทีละ 1 Project) · แก้ไขได้ = ถือ `project.lock` · อ่านอย่างเดียวเมื่อสิทธิ์หมดอายุ (D-03), schema ใหม่กว่า หรือโฟลเดอร์เขียนไม่ได้ |
+| `project.close` / `project.current` | – | ปิด (คืน lock) / Project ที่เปิดอยู่ (ใช้หลัง UI reload) · ปิด Engine = ปิด Project อัตโนมัติ |
+| `project.recent` / `project.forgetRecent` `{path}` | – | Project ล่าสุด ≤ 10 รายการ (ใหม่สุดก่อน) จาก `<data_dir>/recent-projects.json` พร้อม `available` / `is_open` · ลบออกจากรายการเท่านั้น ไม่แตะโฟลเดอร์ Project |
+| `project.settings` / `project.update` `{name?, task?}` | – | ข้อมูล Project ที่เปิดอยู่ (จำนวนรูป / Annotation / Class / Training / โมเดล, ขนาดบนดิสก์) · เปลี่ยนชื่อ (ไม่เปลี่ยนชื่อโฟลเดอร์) และประเภทงาน (เฉพาะก่อนมี Annotation / Training, ตรวจ `has()`) ใน transaction เดียว |
 
 ผลสถานะมี `features` / `limits` = ผลของ `status.has()` / `status.limit()` ของ SDK สำหรับทุก key ใน Lease UI ใช้ค่านี้เท่านั้น `edition` ส่งไปเพื่อแสดงผลอย่างเดียว
 
@@ -40,6 +44,12 @@ Error: JSON-RPC `-32000` + `data.code` = `BT-LIC-xxxx` (จาก server) หร
 | BT-ENG-2006 | สิทธิ์ไม่รวมงานประเภทนี้ (`feature`) |
 | BT-ENG-2007 | สิทธิ์ตอนนี้สร้าง Project ไม่ได้ (หมดอายุ = อ่านอย่างเดียว / ไม่ได้ใช้งาน / ไม่มี config) |
 | BT-ENG-2008 | เขียน Project ไม่สำเร็จ (ลบสิ่งที่สร้างค้างแล้ว) |
+| BT-ENG-2009 | โฟลเดอร์ / ไฟล์ไม่ใช่ Project ของ Vision Forge (`reason`) |
+| BT-ENG-2010 | Project เปิดแก้ไขอยู่ในโปรแกรมอื่น (`same_computer`) |
+| BT-ENG-2011 | ไฟล์ Project เสียหาย (integrity / ข้อมูลไม่สอดคล้อง) |
+| BT-ENG-2012 | เปลี่ยนประเภทงานไม่ได้ เพราะมี Annotation หรือ Training แล้ว |
+| BT-ENG-2013 | ยังไม่ได้เปิด Project |
+| BT-ENG-2014 | Project เปิดแบบอ่านอย่างเดียว (`read_only_reason`) แก้ไขไม่ได้ |
 | BT-ENG-9000 | ข้อผิดพลาดภายใน (ไม่ส่งรายละเอียดให้ UI) |
 
 ฝั่ง Desktop เพิ่ม BT-ENG-0001 (engine ไม่พร้อม), 0002 (timeout), 0003 (engine หยุด), 0400 (คำขอถูกปฏิเสธ)

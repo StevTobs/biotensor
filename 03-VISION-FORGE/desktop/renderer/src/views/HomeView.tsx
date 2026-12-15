@@ -1,19 +1,38 @@
 /**
  * Home Dashboard (BT-04.01.03).
  * Shows only real information: licence and engine state, what the licence includes, and the pipeline.
- * Create Project works from BT-04.01.04. Opening projects, recent projects and background jobs belong to later
- * steps (BT-04.01.05–06, BT-04.01.13): their places are here, marked with the step that fills them, never with
- * sample data.
+ * Create Project (BT-04.01.04), Open Project (BT-04.01.05) and Recent Projects (BT-04.01.06) work here.
+ * Background jobs belong to a later step (BT-04.01.13): its place is marked with that step, never with sample
+ * data.
  */
 import { useState } from 'react';
-import type { AppInfo, ProjectSummary } from '../../../shared/ipc';
+import type { AppInfo, ForgeError, OpenProjectInfo, ProjectSummary } from '../../../shared/ipc';
 import { CAPABILITY_GROUPS, hasLockedCapabilities, workflowNodesText } from '../license/capabilities';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
-import { LINKS, daysUntil, editionLabel, formatDate, stateMessage } from '../license/messages';
+import {
+  LINKS,
+  daysUntil,
+  editionLabel,
+  formatDate,
+  formatDateTime,
+  stateMessage,
+} from '../license/messages';
 import { CreateProjectDialog } from '../project/CreateProjectDialog';
-import { taskLabel } from '../project/project';
-import { ROUTES, hrefFor, type RouteId } from '../routes';
+import { AiEngineSetup } from './AiEngineSetup';
+import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
+import { useOptionalProject, type ProjectContextValue } from '../project/ProjectContext';
+import { ROUTES, hrefFor, routeDescription, routeLabel, type RouteId } from '../routes';
+import { useLang, useT } from '../i18n';
+import { percent, useJob, workErrorMessage } from '../work/work';
 
+/** Pages that work end to end today (image classification); the others still show their step code. */
+const READY_STEPS: ReadonlySet<RouteId> = new Set<RouteId>([
+  'dataset',
+  'annotation',
+  'training',
+  'evaluation',
+  'export',
+]);
 const PIPELINE: readonly RouteId[] = [
   'dataset',
   'annotation',
@@ -31,20 +50,32 @@ function openLink(url: string): void {
 export function HomeView({ license, info }: { license: LicenseContextValue | null; info: AppInfo | null }) {
   const status = license?.status ?? null;
   const readOnly = status?.read_only === true;
+  const project = useOptionalProject();
   const canCreate = status?.usable === true && window.forge?.project !== undefined;
+  // D-03: an expired licence can still open Projects, read-only
+  const canOpen = (status?.usable === true || readOnly) && project !== null && !project.busy;
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ProjectSummary | null>(null);
+  const current = project?.current ?? null;
+  const tr = useT();
+  const lang = useLang();
 
   return (
     <div className="home" data-testid="home-dashboard">
       <section className="home__start bt-card" aria-labelledby="home-start-title">
         <h2 id="home-start-title" className="bt-h3">
-          เริ่มงาน
+          {tr('เริ่มงาน', 'Get started')}
         </h2>
         <p className="bt-caption">
           {readOnly
-            ? 'สิทธิ์ใช้งานหมดอายุ: เปิด Project เดิมได้แบบอ่านอย่างเดียว สร้าง Project ใหม่ไม่ได้'
-            : 'สร้าง Project ใหม่เพื่อเริ่มจาก Dataset หรือเปิด Project ที่มีอยู่'}
+            ? tr(
+                'สิทธิ์ใช้งานหมดอายุ: เปิด Project เดิมได้แบบอ่านอย่างเดียว สร้าง Project ใหม่ไม่ได้',
+                'License expired: existing Projects open read-only and new Projects cannot be created',
+              )
+            : tr(
+                'สร้าง Project ใหม่เพื่อเริ่มจาก Dataset หรือเปิด Project ที่มีอยู่',
+                'Create a new Project to start from a Dataset, or open an existing Project',
+              )}
         </p>
         <div className="home__actions">
           <button
@@ -56,32 +87,43 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
               setCreating(true);
             }}
           >
-            สร้าง Project ใหม่
+            {tr('สร้าง Project ใหม่', 'New Project')}
           </button>
           <button
             type="button"
             className="bt-btn bt-btn--secondary"
-            disabled
-            aria-describedby="home-start-note"
+            disabled={!canOpen}
+            data-testid="home-open-project"
+            onClick={() => {
+              setCreated(null);
+              void project?.chooseAndOpen();
+            }}
           >
-            เปิด Project
+            {project?.busy ? tr('กำลังเปิด…', 'Opening…') : tr('เปิด Project', 'Open Project')}
           </button>
+          <ImportProjectButton disabled={!canCreate} onImported={(p) => void project?.open(p)} />
         </div>
-        <p id="home-start-note" className="bt-caption">
-          <span className="bt-badge bt-badge--neutral">เปิด Project · BT-04.01.05</span>
-        </p>
-        {created && (
-          <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-created">
-            <span aria-hidden="true">✓</span>
+
+        {project?.error && (
+          <div className="bt-alert bt-alert--danger" role="alert" data-testid="home-project-error">
+            <span aria-hidden="true">!</span>
             <div>
-              สร้าง Project <strong>{created.name}</strong> ({taskLabel(created.task)}) แล้ว
-              <div className="bt-caption bt-mono" data-testid="home-project-created-path">
-                {created.path}
-              </div>
-              <div className="bt-caption">การเปิด Project เพื่อทำงานต่อจะพร้อมใน BT-04.01.05</div>
+              {created && (
+                <div>
+                  {tr('สร้าง Project', 'Created Project')} <strong>{created.name}</strong> {tr('แล้วที่', 'at')}{' '}
+                  <span className="bt-mono">{created.path}</span>{' '}
+                  {tr('แต่เปิดไม่สำเร็จ', 'but could not open it')}
+                </div>
+              )}
+              {openErrorMessage(project.error)}
             </div>
           </div>
         )}
+
+        {current && (
+          <OpenProjectCard project={current} onClose={() => void project?.close()} busy={project?.busy} />
+        )}
+
         {creating && (
           <CreateProjectDialog
             open={creating}
@@ -89,9 +131,10 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
             onClose={() => {
               setCreating(false);
             }}
-            onCreated={(project) => {
-              setCreated(project);
+            onCreated={(summary) => {
               setCreating(false);
+              setCreated(summary);
+              void project?.open(summary.path); // a new Project opens straight away
             }}
           />
         )}
@@ -99,19 +142,16 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
 
       <section className="home__recent bt-card" aria-labelledby="home-recent-title">
         <h2 id="home-recent-title" className="bt-h3">
-          Project ล่าสุด
+          {tr('Project ล่าสุด', 'Recent Projects')}
         </h2>
-        <div className="bt-empty home__empty" data-testid="home-recent-empty">
-          <p>ยังไม่มี Project บนเครื่องนี้</p>
-          <span className="bt-badge bt-badge--neutral">รายการ Project ล่าสุด · BT-04.01.06</span>
-        </div>
+        <RecentList project={project} canOpen={canOpen} />
       </section>
 
       <section className="home__pipeline bt-card" aria-labelledby="home-pipeline-title">
         <h2 id="home-pipeline-title" className="bt-h3">
-          ขั้นตอนการทำงาน
+          {tr('ขั้นตอนการทำงาน', 'Workflow steps')}
         </h2>
-        <ol className="home__steps" aria-label="ขั้นตอนการทำงาน">
+        <ol className="home__steps" aria-label={tr('ขั้นตอนการทำงาน', 'Workflow steps')}>
           {PIPELINE.map((id, i) => {
             const route = ROUTES.find((r) => r.id === id);
             if (!route) return null;
@@ -122,10 +162,18 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
                     {i + 1}
                   </span>
                   <span className="home__step-main">
-                    <strong>{route.label}</strong>
-                    <span className="bt-caption">{route.description}</span>
+                    <strong>{routeLabel(route, lang)}</strong>
+                    <span className="bt-caption">{routeDescription(route, lang)}</span>
                   </span>
-                  <span className="bt-badge bt-badge--neutral">ยังไม่พร้อม · {route.step}</span>
+                  {READY_STEPS.has(id) ? (
+                    <span className="bt-badge bt-badge--success">
+                      {tr('พร้อมใช้', 'Ready')} · Classification
+                    </span>
+                  ) : (
+                    <span className="bt-badge bt-badge--neutral">
+                      {tr('ยังไม่พร้อม', 'Not ready')} · {route.step}
+                    </span>
+                  )}
                 </a>
               </li>
             );
@@ -139,9 +187,13 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
         data-testid="home-license"
       >
         <h2 id="home-license-title" className="bt-h3">
-          สิทธิ์ของคุณ
+          {tr('สิทธิ์ของคุณ', 'Your License')}
         </h2>
-        {status ? <LicenseSummary license={license} /> : <p className="bt-caption">ยังไม่ได้ตรวจสอบสิทธิ์ใช้งาน</p>}
+        {status ? (
+          <LicenseSummary license={license} />
+        ) : (
+          <p className="bt-caption">{tr('ยังไม่ได้ตรวจสอบสิทธิ์ใช้งาน', 'License not checked yet')}</p>
+        )}
         <div className="home__caps">
           {CAPABILITY_GROUPS.map((g) => (
             <div key={g.title} className="home__cap-group">
@@ -152,7 +204,9 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
                   return (
                     <li key={item.key} data-included={included} data-key={item.key}>
                       <span aria-hidden="true">{included ? '✓' : '–'}</span> {item.label}
-                      <span className="visually-hidden">{included ? ' (มีในสิทธิ์)' : ' (ไม่มีในสิทธิ์)'}</span>
+                      <span className="visually-hidden">
+                        {included ? tr(' (มีในสิทธิ์)', ' (included)') : tr(' (ไม่มีในสิทธิ์)', ' (not included)')}
+                      </span>
                     </li>
                   );
                 })}
@@ -172,30 +226,36 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
               openLink(LINKS.contactSales);
             }}
           >
-            ต้องการความสามารถเพิ่ม · ติดต่อฝ่ายขาย
+            {tr('ต้องการความสามารถเพิ่ม · ติดต่อฝ่ายขาย', 'Need more features · Contact Sales')}
           </button>
         )}
       </section>
 
       <section className="home__system bt-card" aria-labelledby="home-system-title">
         <h2 id="home-system-title" className="bt-h3">
-          สถานะระบบ
+          {tr('สถานะระบบ', 'System status')}
         </h2>
         <dl className="home__facts">
-          <dt>AI Engine</dt>
+          <dt>Engine Host</dt>
           <dd data-testid="home-engine">
-            {license?.engineError ? 'ไม่ตอบสนอง' : status ? 'เชื่อมต่อแล้ว' : 'ยังไม่เชื่อมต่อ'}
+            {license?.engineError
+              ? tr('ไม่ตอบสนอง', 'Not responding')
+              : status
+                ? tr('เชื่อมต่อแล้ว', 'Connected')
+                : tr('ยังไม่เชื่อมต่อ', 'Not connected')}
           </dd>
-          <dt>ความพร้อมของเครื่อง</dt>
+          <dt>AI Engine (Train / Export)</dt>
+          <dd data-testid="home-ai">{status && !license?.engineError ? <AiEngineSetup /> : '-'}</dd>
+          <dt>{tr('ความพร้อมของเครื่อง', 'Machine readiness')}</dt>
           <dd>
-            <a href={hrefFor('hardware')}>ตรวจ Hardware</a>{' '}
+            <a href={hrefFor('hardware')}>{tr('ตรวจ Hardware', 'Check Hardware')}</a>{' '}
             <span className="bt-badge bt-badge--neutral">BT-04.02</span>
           </dd>
-          <dt>งานที่กำลังทำ</dt>
+          <dt>{tr('งานที่กำลังทำ', 'Running jobs')}</dt>
           <dd data-testid="home-jobs">
-            ไม่มี <span className="bt-badge bt-badge--neutral">Background Job Manager · BT-04.01.13</span>
+            {tr('ดูที่ "งานเบื้องหลัง" ในแถบสถานะด้านล่าง', 'See "Background jobs" in the status bar below')}
           </dd>
-          <dt>รุ่นโปรแกรม</dt>
+          <dt>{tr('รุ่นโปรแกรม', 'App version')}</dt>
           <dd className="bt-num">{info ? `v${info.version}` : '-'}</dd>
         </dl>
       </section>
@@ -205,6 +265,7 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
 
 function LicenseSummary({ license }: { license: LicenseContextValue | null }) {
   const status = license?.status;
+  const tr = useT();
   if (!status) return null;
   const msg = stateMessage(status);
   const days = daysUntil(status.license_expires_at, new Date());
@@ -217,16 +278,216 @@ function LicenseSummary({ license }: { license: LicenseContextValue | null }) {
       </p>
       <p className="bt-caption" data-testid="home-license-expiry">
         {status.license_expires_at
-          ? `License หมดอายุ ${formatDate(status.license_expires_at)}${days !== null && status.usable ? ` (อีก ${String(days)} วัน)` : ''}`
-          : 'License ไม่มีวันหมดอายุ'}
-        {status.expires_at ? ` · ใช้งานออฟไลน์ได้ถึง ${formatDate(status.expires_at)}` : ''}
+          ? tr(
+              `License หมดอายุ ${formatDate(status.license_expires_at)}${days !== null && status.usable ? ` (อีก ${String(days)} วัน)` : ''}`,
+              `License expires ${formatDate(status.license_expires_at)}${days !== null && status.usable ? ` (${String(days)} days left)` : ''}`,
+            )
+          : tr('License ไม่มีวันหมดอายุ', 'License does not expire')}
+        {status.expires_at
+          ? tr(
+              ` · ใช้งานออฟไลน์ได้ถึง ${formatDate(status.expires_at)}`,
+              ` · Offline use until ${formatDate(status.expires_at)}`,
+            )
+          : ''}
       </p>
       {soon && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="home-expiry-warning">
           <span aria-hidden="true">!</span>
-          <div>สิทธิ์ใช้งานจะหมดอายุในอีก {days} วัน ต่ออายุหรือติดต่อฝ่ายขายเพื่อใช้งานต่อโดยไม่สะดุด</div>
+          <div>
+            {tr(
+              `สิทธิ์ใช้งานจะหมดอายุในอีก ${String(days)} วัน ต่ออายุหรือติดต่อฝ่ายขายเพื่อใช้งานต่อโดยไม่สะดุด`,
+              `Your License expires in ${String(days)} days. Renew or contact Sales to keep working without interruption.`,
+            )}
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+function OpenProjectCard({
+  project,
+  onClose,
+  busy,
+}: {
+  project: OpenProjectInfo;
+  onClose: () => void;
+  busy: boolean | undefined;
+}) {
+  const tr = useT();
+  return (
+    <div className="home__project" data-testid="home-project-open">
+      <p className="bt-overline">{tr('Project ที่เปิดอยู่', 'Open Project')}</p>
+      <p>
+        <strong data-testid="home-project-name">{project.name}</strong> · {taskLabel(project.task)}
+      </p>
+      <p className="bt-caption bt-mono" data-testid="home-project-path">
+        {project.path}
+      </p>
+      {project.read_only && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-read-only">
+          <span aria-hidden="true">!</span>
+          <div>{readOnlyMessage(project.read_only_reason)}</div>
+        </div>
+      )}
+      {project.recovered && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-recovered">
+          <span aria-hidden="true">!</span>
+          <div>
+            {tr(
+              'โปรแกรมปิดไม่ปกติครั้งก่อน ข้อมูลที่บันทึกแล้วอยู่ครบ',
+              'The app did not close normally last time. All saved data is intact.',
+            )}
+            {project.recovered.interrupted_runs > 0 &&
+              tr(
+                ` · การ Train ที่ค้าง ${String(project.recovered.interrupted_runs)} รอบถูกบันทึกว่าถูกขัดจังหวะ (เริ่มใหม่ได้)`,
+                ` · ${String(project.recovered.interrupted_runs)} unfinished Training run(s) marked as interrupted (can be restarted)`,
+              )}
+            {project.recovered.temp_files > 0 &&
+              tr(
+                ` · ลบไฟล์ที่เขียนไม่เสร็จ ${String(project.recovered.temp_files)} ไฟล์`,
+                ` · Removed ${String(project.recovered.temp_files)} incomplete file(s)`,
+              )}
+          </div>
+        </div>
+      )}
+      {!project.read_only && !project.task_included && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-task-locked">
+          <span aria-hidden="true">!</span>
+          <div>
+            {tr(
+              `สิทธิ์ใช้งานของคุณไม่รวมงาน ${taskLabel(project.task)}: เปิดและจัดการข้อมูลได้ แต่ Train ไม่ได้`,
+              `Your License does not include ${taskLabel(project.task)}: you can open and manage data, but not train`,
+            )}
+          </div>
+        </div>
+      )}
+      <div className="home__actions">
+        <a className="bt-btn bt-btn--secondary bt-btn--sm" href={hrefFor('dataset')}>
+          {tr('ไปที่ Dataset', 'Go to Dataset')}
+        </a>
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          disabled={busy}
+          data-testid="home-close-project"
+          onClick={onClose}
+        >
+          {tr('ปิด Project', 'Close Project')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RecentList({ project, canOpen }: { project: ProjectContextValue | null; canOpen: boolean }) {
+  const items = project?.recent ?? null;
+  const tr = useT();
+  if (!items || items.length === 0)
+    return (
+      <div className="bt-empty home__empty" data-testid="home-recent-empty">
+        <p>{tr('ยังไม่มี Project ที่เคยเปิดบนเครื่องนี้', 'No Projects opened on this computer yet')}</p>
+        <p className="bt-caption">
+          {tr('Project ที่สร้างหรือเปิดจะแสดงที่นี่', 'Projects you create or open will appear here')}
+        </p>
+      </div>
+    );
+  return (
+    <ul
+      className="home__recent-list"
+      aria-label={tr('Project ล่าสุด', 'Recent Projects')}
+      data-testid="home-recent-list"
+    >
+      {items.map((p) => (
+        <li key={p.path} className="home__recent-item" data-available={p.available} data-open={p.is_open}>
+          <div className="home__recent-main">
+            <strong>{p.name}</strong>
+            <span className="bt-caption">
+              {taskLabel(p.task)} · {tr('เปิดล่าสุด', 'Last opened')} {formatDateTime(p.opened_at)}
+            </span>
+            <span className="bt-caption bt-mono home__recent-path">{p.path}</span>
+          </div>
+          <div className="home__recent-actions">
+            {p.is_open ? (
+              <span className="bt-badge bt-badge--success">{tr('เปิดอยู่', 'Open')}</span>
+            ) : p.available ? (
+              <button
+                type="button"
+                className="bt-btn bt-btn--secondary bt-btn--sm"
+                disabled={!canOpen}
+                aria-label={tr(`เปิด ${p.name}`, `Open ${p.name}`)}
+                onClick={() => void project?.open(p.path)}
+              >
+                {tr('เปิด', 'Open')}
+              </button>
+            ) : (
+              <>
+                <span className="bt-badge bt-badge--warning">{tr('ไม่พบโฟลเดอร์', 'Folder not found')}</span>
+                <button
+                  type="button"
+                  className="bt-btn bt-btn--ghost bt-btn--sm"
+                  aria-label={tr(`ลบ ${p.name} ออกจากรายการ`, `Remove ${p.name} from the list`)}
+                  onClick={() => void project?.forgetRecent(p.path)}
+                >
+                  {tr('ลบออกจากรายการ', 'Remove from list')}
+                </button>
+              </>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** BT-04.01.09: a project file (.zip from Backup / Export) becomes a new Project, then opens. */
+function ImportProjectButton({
+  disabled,
+  onImported,
+}: {
+  disabled: boolean;
+  onImported: (path: string) => void;
+}) {
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [error, setError] = useState<ForgeError | null>(null);
+  const [starting, setStarting] = useState(false);
+  const tr = useT();
+  const job = useJob<{ path: string; name: string }>(jobId, (j) => {
+    if (j.status !== 'completed') return;
+    void window.forge?.project.importedPath(j.id).then((res) => {
+      if (res.ok) onImported(res.value);
+      else setError(res.error);
+    });
+  });
+  const running = starting || job?.status === 'running';
+  const start = async () => {
+    setStarting(true);
+    setError(null);
+    const res = await window.forge?.project.importProject();
+    setStarting(false);
+    if (!res) return;
+    if (res.ok) setJobId(res.value.job_id);
+    else setError(res.error);
+  };
+  const failure = error ?? (job?.status === 'failed' ? job.error : null);
+  return (
+    <>
+      <button
+        type="button"
+        className="bt-btn bt-btn--ghost"
+        disabled={disabled || running}
+        data-testid="home-import-project"
+        onClick={() => void start()}
+      >
+        {running
+          ? `${tr('กำลังนำเข้า…', 'Importing…')} ${job ? percent(job.progress, 0) : ''}`
+          : tr('นำเข้า Project (.zip)', 'Import Project (.zip)')}
+      </button>
+      {failure && (
+        <div className="bt-alert bt-alert--danger" role="alert" data-testid="home-import-error">
+          {workErrorMessage(failure)}
+        </div>
+      )}
+    </>
   );
 }

@@ -48,5 +48,9 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/unit/**/*.test.{ts,tsx}'],
     setupFiles: ['tests/unit/setup.ts'],
+    // Vitest 5's on-disk module cache, when filled by parallel workers on the first run after a change,
+    // sometimes gave the setup file and the tests different module instances (jest-dom matchers and
+    // cleanup() then went missing in ~100 tests). Transforming afresh each run costs a few seconds.
+    fsModuleCache: false,
   },
 });

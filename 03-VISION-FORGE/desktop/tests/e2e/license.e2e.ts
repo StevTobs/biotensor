@@ -2,11 +2,24 @@
  * BT-04.01.02 Login / Activation end to end: built Electron app + real engine host (Python, BT-03 SDK)
  * + real BT-03 License Server on loopback. Synthetic accounts only (sample*@example.com, user-*@example.com).
  */
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { SHOTS, activate, launch, mainWindow, newProfile } from './support/app';
 import { startLicenseServer, type LicenseServer } from './support/license-server';
+
+/** Lite trial length set by the License Server catalog (owner 2026-12-13: 7 days, was 90). */
+const TRIAL_DAYS = (
+  JSON.parse(
+    readFileSync(
+      path.resolve(
+        __dirname,
+        '../../../../02-LICENSE-MANAGER/server/src/bt_license_server/catalog/entitlements.v1.json',
+      ),
+      'utf8',
+    ),
+  ) as { products: Record<string, { editions: Record<string, { trial_days?: number }> }> }
+).products['vision-forge']?.editions['lite']?.trial_days;
 
 let server: LicenseServer;
 const profiles: string[] = [];
@@ -122,7 +135,7 @@ test('Lite trial: 2 AI nodes allowed, a third is refused by the licence', async 
   await page.getByLabel('รหัสผ่าน').fill(server.password);
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click();
   await expect(page.getByTestId('no-licenses')).toBeVisible();
-  await page.getByRole('button', { name: /เริ่มทดลองใช้ Vision Forge Lite 90 วัน/ }).click();
+  await page.getByRole('button', { name: /เริ่มทดลองใช้ Vision Forge Lite/ }).click();
   await expect(page.getByRole('navigation', { name: 'เมนูหลัก' })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('status-license')).toHaveText(/Lite · ใช้งานได้/);
   // Home Dashboard (BT-04.01.03) reflects the Lite lease
@@ -130,7 +143,8 @@ test('Lite trial: 2 AI nodes allowed, a third is refused by the licence', async 
   await expect(
     page.getByTestId('home-dashboard').locator('[data-key="forge.export.tensorrt"]'),
   ).toHaveAttribute('data-included', 'false');
-  await expect(page.getByTestId('home-license-expiry')).toContainText('(อีก 90 วัน)');
+  expect(TRIAL_DAYS).toBeGreaterThan(0);
+  await expect(page.getByTestId('home-license-expiry')).toContainText(`(อีก ${String(TRIAL_DAYS)} วัน)`);
   await page.screenshot({ path: path.join(SHOTS, 'bt-04.01.03-home-lite.png'), fullPage: true });
 
   // The Workflow editor is BT-04.07; the licence check it will call is already reachable through the bridge.

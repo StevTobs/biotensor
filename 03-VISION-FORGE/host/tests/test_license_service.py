@@ -5,7 +5,8 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from bt_license_server.models import License
+from bt_license_server.models import License, User
+from bt_license_server.services import licensing
 from sqlalchemy import select
 
 from bt_forge_host.config import HostConfig
@@ -36,6 +37,26 @@ def lite(accounts, computer):
     svc.sign_in({"email": accounts.register(), "password": PASSWORD})
     st = svc.start_trial({"label": "Sample PC"})
     return pc, svc, st
+
+
+def extend_trial(ctx, svc, days: int) -> None:
+    """Lengthen the Lite trial the way bt_admin does (owner 2026-12-14, F-1: over 30 days needs a reason), then
+    refresh online so the computer holds a lease for the new end date.
+
+    The Lite trial is 7 days (catalog trial_days), shorter than the 30 day refresh and the 14 day offline grace, so
+    the lease tests need a longer licence to test the lease rather than the trial end.
+    """
+    with ctx.db.session() as s:
+        actor = s.execute(select(User)).scalars().first()
+        for lic in s.execute(select(License).where(License.term == "trial")).scalars():
+            licensing.admin_update(ctx, s, actor=actor, roles={"bt_admin"}, license_id=lic.id,
+                                   changes={"trial_days": days, "reason": "test: lease behaviour over 45 days"},
+                                   ip=None)
+    svc.client.refresh()  # online now; the host's refresh would wait until one is due
+    st = svc.status({})
+    assert st["state"] == "active"
+    ends = datetime.fromisoformat(st["license_expires_at"])
+    assert ends - ctx.now() > timedelta(days=days - 1)
 
 
 # ------------------------------------------------------------------ first start, sign in, activation
@@ -82,17 +103,19 @@ def test_trial_activation_gives_lite_entitlements(lite):
     assert st["limits"]["forge.workflow.max_ai_nodes"] == 2
 
 
-def test_trial_counts_90_days_from_first_activation_not_from_request(accounts, computer, ctx):
+def test_trial_counts_from_first_activation_not_from_request(accounts, computer, ctx):
     pc = computer()
     svc = pc.service()
     email = accounts.register()
     svc.sign_in({"email": email, "password": PASSWORD})
     lic = svc.client.start_trial()  # requested today ...
-    travel(ctx, 10)  # ... activated ten days later (the 15 minute access token has expired by then)
+    travel(ctx, 10)  # ... activated ten days later, after a 7 day trial would have ended if counted from the request
     svc.sign_in({"email": email, "password": PASSWORD})
     st = svc.activate({"license_id": lic["license_id"]})
     ends = datetime.fromisoformat(st["license_expires_at"])
-    assert abs(ends - (ctx.now() + timedelta(days=90))) < timedelta(minutes=5)
+    assert ctx.catalog.trial_days() < 10  # the check below would not tell the two starting points apart otherwise
+    assert abs(ends - (ctx.now() + timedelta(days=ctx.catalog.trial_days()))) < timedelta(minutes=5)
+    assert st["state"] == "active" and st["usable"]
 
 
 def test_licences_list_shows_only_vision_forge_and_activation_of_listed_licence(accounts, computer):
@@ -173,6 +196,7 @@ def test_workflow_refused_when_not_activated(computer):
 
 def test_network_lost_keeps_working_on_current_lease(lite, ctx):
     pc, svc, _ = lite
+    extend_trial(ctx, svc, 90)
     pc.network = Offline()
     travel(ctx, 31)  # refresh is due, the computer is offline
     st = svc.refresh({})
@@ -182,9 +206,11 @@ def test_network_lost_keeps_working_on_current_lease(lite, ctx):
 
 def test_server_unavailable_is_not_a_licence_failure(lite, ctx):
     pc, svc, _ = lite
+    extend_trial(ctx, svc, 90)
     pc.network = Down()
     travel(ctx, 31)
-    assert svc.refresh({})["usable"]
+    st = svc.refresh({})
+    assert st["state"] == "grace" and st["usable"]
 
 
 def test_sign_in_while_offline_reports_network_code(accounts, computer):
@@ -206,6 +232,7 @@ def test_deactivate_while_offline_changes_nothing(lite):
 
 def test_offline_lease_end_blocks_features_then_refresh_recovers(lite, ctx):
     pc, svc, _ = lite
+    extend_trial(ctx, svc, 90)
     pc.network = Offline()
     travel(ctx, 45)  # past the 30 day refresh and the 14 day offline grace
     st = svc.refresh({})
@@ -220,7 +247,7 @@ def test_offline_lease_end_blocks_features_then_refresh_recovers(lite, ctx):
 
 def test_trial_end_is_expired_and_read_only(lite, ctx):
     _pc, svc, _ = lite
-    travel(ctx, 91)
+    travel(ctx, ctx.catalog.trial_days() + 1)
     st = svc.refresh({})
     assert st["state"] == "expired" and st["read_only"]
     with pytest.raises(RpcError) as e:

@@ -5,6 +5,7 @@
  */
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 import type { ForgeError, LicenseStatus, ProjectSummary, ProjectTask } from '../../../shared/ipc';
+import { useT } from '../i18n';
 import { LINKS } from '../license/messages';
 import {
   NAME_MAX,
@@ -26,6 +27,7 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
   const ref = useRef<HTMLDialogElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const ids = useId();
+  const tr = useT();
   const [name, setName] = useState('');
   const [touched, setTouched] = useState(false);
   const firstIncluded = TASK_OPTIONS.find((o) => isTaskIncluded(status, o))?.task ?? null;
@@ -112,15 +114,18 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
         noValidate
       >
         <h2 id={`${ids}-title`} className="bt-h3">
-          สร้าง Project ใหม่
+          {tr('สร้าง Project ใหม่', 'New Project')}
         </h2>
         <p className="bt-caption">
-          Project เก็บภาพ Annotation และโมเดลไว้ในโฟลเดอร์บนเครื่องนี้เท่านั้น ไม่ถูกส่งขึ้น Cloud
+          {tr(
+            'Project เก็บภาพ Annotation และโมเดลไว้ในโฟลเดอร์บนเครื่องนี้เท่านั้น ไม่ถูกส่งขึ้น Cloud',
+            'A Project keeps images, Annotations and models only in a folder on this computer. Nothing is uploaded to the Cloud.',
+          )}
         </p>
 
         <div className="bt-field">
           <label htmlFor={`${ids}-name`} className="bt-label">
-            ชื่อ Project
+            {tr('ชื่อ Project', 'Project name')}
           </label>
           <input
             ref={nameRef}
@@ -144,13 +149,16 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
             {showProblem && problem ? (
               <span className="project-dialog__problem">{problem}</span>
             ) : (
-              `ใช้เป็นชื่อโฟลเดอร์ด้วย ไม่เกิน ${String(NAME_MAX)} ตัวอักษร`
+              tr(
+                `ใช้เป็นชื่อโฟลเดอร์ด้วย ไม่เกิน ${String(NAME_MAX)} ตัวอักษร`,
+                `Also used as the folder name. Up to ${String(NAME_MAX)} characters`,
+              )
             )}
           </p>
         </div>
 
         <fieldset className="project-dialog__tasks">
-          <legend className="bt-label">ประเภทงาน</legend>
+          <legend className="bt-label">{tr('ประเภทงาน', 'Task type')}</legend>
           {TASK_OPTIONS.map((o) => {
             const included = isTaskIncluded(status, o);
             return (
@@ -174,7 +182,11 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
                 <span>
                   <strong>{o.label}</strong>
                   <span className="bt-caption">{o.description}</span>
-                  {!included && <span className="bt-badge bt-badge--neutral">ไม่รวมในสิทธิ์ของคุณ</span>}
+                  {!included && (
+                    <span className="bt-badge bt-badge--neutral">
+                      {tr('ไม่รวมในสิทธิ์ของคุณ', 'Not included in your License')}
+                    </span>
+                  )}
                 </span>
               </label>
             );
@@ -185,17 +197,19 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
               className="bt-btn bt-btn--ghost bt-btn--sm"
               onClick={() => void window.forge?.shell.openExternal(LINKS.contactSales)}
             >
-              ต้องการงานประเภทอื่น · ติดต่อฝ่ายขาย
+              {tr('ต้องการงานประเภทอื่น · ติดต่อฝ่ายขาย', 'Need another task type · Contact Sales')}
             </button>
           )}
           {firstIncluded === null && (
-            <p className="project-dialog__problem">สิทธิ์ใช้งานของคุณยังไม่รวมงานประเภทใด</p>
+            <p className="project-dialog__problem">
+              {tr('สิทธิ์ใช้งานของคุณยังไม่รวมงานประเภทใด', 'Your License does not include any task type yet')}
+            </p>
           )}
         </fieldset>
 
         <div className="bt-field">
           <span className="bt-label" id={`${ids}-location-label`}>
-            ตำแหน่งที่เก็บ
+            {tr('ตำแหน่งที่เก็บ', 'Location')}
           </span>
           <div className="project-dialog__location">
             <code
@@ -203,7 +217,7 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
               aria-labelledby={`${ids}-location-label`}
               data-testid="project-location"
             >
-              {location ?? (locationError ? '-' : 'กำลังเตรียม…')}
+              {location ?? (locationError ? '-' : tr('กำลังเตรียม…', 'Preparing…'))}
             </code>
             <button
               type="button"
@@ -211,13 +225,14 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
               disabled={busy}
               onClick={() => void chooseLocation()}
             >
-              เลือกโฟลเดอร์…
+              {tr('เลือกโฟลเดอร์…', 'Choose folder…')}
             </button>
           </div>
           {locationError && <p className="project-dialog__problem">{locationError}</p>}
           {location && problem === null && (
             <p className="bt-caption" data-testid="project-path-preview">
-              จะสร้างที่ <span className="bt-mono">{previewPath(location, name)}</span>
+              {tr('จะสร้างที่', 'Will be created at')}{' '}
+              <span className="bt-mono">{previewPath(location, name)}</span>
             </p>
           )}
         </div>
@@ -231,7 +246,7 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
 
         <div className="bt-modal__actions">
           <button type="button" className="bt-btn bt-btn--ghost" disabled={busy} onClick={onClose}>
-            ยกเลิก
+            {tr('ยกเลิก', 'Cancel')}
           </button>
           <button
             type="submit"
@@ -240,7 +255,7 @@ export function CreateProjectDialog({ open, status, onClose, onCreated }: Props)
             aria-busy={busy}
             data-testid="project-create-submit"
           >
-            {busy ? 'กำลังสร้าง…' : 'สร้าง Project'}
+            {busy ? tr('กำลังสร้าง…', 'Creating…') : tr('สร้าง Project', 'Create Project')}
           </button>
         </div>
       </form>

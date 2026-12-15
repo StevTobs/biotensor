@@ -1,4 +1,4 @@
-"""Vision Forge Projects (BT-04.01.04 Create Project).
+"""Vision Forge Projects (BT-04.01.04 Create, BT-04.01.05 Open, BT-04.01.06 Recent Projects).
 
 A Project is a folder on the customer's computer (00-MASTER/architecture/DATABASE_SCHEMA.md §2):
 
@@ -8,11 +8,16 @@ A Project is a folder on the customer's computer (00-MASTER/architecture/DATABAS
 
 Creation is all-or-nothing: everything is built in a hidden sibling folder, then renamed into place in one
 step, so a crash or a full disk never leaves a half-made Project under the user's chosen name.
+Opening checks the format, integrity and schema version before anything is shown. One Project is open at a
+time; editing takes a lock (project_lock.py). An expired licence (D-03) or a Project made by a newer app
+(DATABASE_SCHEMA.md) opens read-only.
 Nothing about a Project is sent anywhere: this module only touches the local disk.
 """
 from __future__ import annotations
 
+import contextlib
 import errno
+import os
 import shutil
 import sqlite3
 import unicodedata
@@ -25,6 +30,8 @@ from typing import Any, NamedTuple
 
 from bt_license_client import LicenseStatus
 
+from .project_lock import LockedByOther, ProjectLock
+from .recent_projects import RecentProjects
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
 
 SCHEMA_VERSION = 1
@@ -53,9 +60,25 @@ PATH_TOO_LONG = "BT-ENG-2005"
 TASK_NOT_LICENSED = "BT-ENG-2006"
 LICENSE_READ_ONLY = "BT-ENG-2007"
 WRITE_FAILED = "BT-ENG-2008"
+NOT_A_PROJECT = "BT-ENG-2009"
+IN_USE = "BT-ENG-2010"
+DAMAGED = "BT-ENG-2011"
+TASK_LOCKED = "BT-ENG-2012"        # the task cannot change once the project has annotations or training runs
+NO_OPEN_PROJECT = "BT-ENG-2013"
+PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
+INTERRUPTED = "BT-ENG-2207"        # a training run was cut off by a crash or power loss (crash recovery)
+
+SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
 
 _FORBIDDEN_CHARS = set('<>:"/\\|?*')
 _RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+class OpenProject(NamedTuple):
+    path: Path
+    conn: sqlite3.Connection
+    lock: ProjectLock | None
+    summary: dict[str, Any]
 
 
 class DiskUsage(NamedTuple):
@@ -96,12 +119,16 @@ def validate_name(raw: Any) -> str:
 class ProjectService:
     def __init__(self, app_version: str, license_status: Callable[[], LicenseStatus | None],
                  disk_usage: Callable[[Path], DiskUsage] = shutil.disk_usage,  # type: ignore[assignment]
-                 min_free_bytes: int = MIN_FREE_BYTES):
+                 min_free_bytes: int = MIN_FREE_BYTES, recent: RecentProjects | None = None):
         """license_status returns None when this build has no licence configuration."""
         self.app_version = app_version
         self._license_status = license_status
         self._disk_usage = disk_usage
         self.min_free_bytes = min_free_bytes
+        self._open: OpenProject | None = None
+        self.recent = recent
+        # Called with the project folder just before it closes (jobs on it must stop first).
+        self.before_close: list[Callable[[Path], None]] = []
 
     # ------------------------------------------------------------------ checks
 
@@ -219,8 +246,326 @@ class ProjectService:
         finally:
             conn.close()
 
+    # ------------------------------------------------------------------ open / close (BT-04.01.05)
+
+    def open(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw = params.get("path")
+        if not isinstance(raw, str) or not raw or len(raw) > 1024 or "\x00" in raw:
+            raise RpcError(INVALID_PARAMS, "path must be a folder path")
+        folder = Path(raw)
+        if not folder.is_absolute():
+            raise RpcError(INVALID_PARAMS, "path must be absolute")
+        if not folder.is_dir():
+            raise app_error(LOCATION_UNAVAILABLE, "the project folder does not exist", reason="missing")
+        db = folder / DB_NAME
+        if not db.is_file():
+            raise app_error(NOT_A_PROJECT, "this folder is not a Vision Forge project", reason="no_database")
+
+        st = self._license_status()
+        if st is not None and st.state.usable:
+            licence_read_only = False
+        elif st is not None and st.read_only:
+            licence_read_only = True  # D-03: an expired licence still opens projects, read-only
+        else:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow opening projects now",
+                            state=None if st is None else st.state.value)
+
+        if self._open and self._same(self._open.path, folder):
+            return self._open.summary  # already open: opening twice is harmless
+        self.close({})
+
+        info = self._inspect(db)
+        reason = None
+        if info["schema_version"] > SCHEMA_VERSION:
+            reason = "newer_schema"
+        elif licence_read_only:
+            reason = "licence"
+
+        lock: ProjectLock | None = None
+        if reason is None:
+            lock = ProjectLock(folder)
+            try:
+                lock.acquire()
+            except LockedByOther as exc:
+                raise app_error(IN_USE, "the project is open in another program",
+                                same_computer=exc.same_computer) from None
+            except PermissionError:
+                lock, reason = None, "folder_read_only"
+            except OSError as exc:
+                raise self._os_error(exc) from None
+
+        try:
+            conn = self._connect(db, read_only=reason is not None)
+        except sqlite3.Error:
+            if lock:
+                lock.release()
+            raise app_error(DAMAGED, "the project database cannot be opened") from None
+
+        recovered = self._recover(folder, conn) if reason is None else None
+        feature = TASK_FEATURES.get(info["task"])
+        summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
+                   "task_included": bool(st and feature and st.has(feature)), "recovered": recovered}
+        self._open = OpenProject(folder, conn, lock, summary)
+        if self.recent:
+            self.recent.record(summary)
+        log("project_opened", task=info["task"], read_only=reason is not None, reason=reason)
+        return summary
+
+    @staticmethod
+    def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:
+        """BT-04.01.11: clean up after a crash or power loss. Only runs with the edit lock held (no other writer).
+
+        A training run still marked running cannot be running (the lock is ours), so it is marked failed; half
+        written files (*.part) and stop signals left in the Project folders are removed. Returns what was done,
+        or None when there was nothing to recover.
+        """
+        runs = temp = 0
+        try:
+            with conn:
+                runs = conn.execute(
+                    "UPDATE training_run SET status = 'failed', error_code = ?, ended_at = ? "
+                    "WHERE status IN ('running', 'queued', 'paused')", (INTERRUPTED, _now())).rowcount
+        except sqlite3.Error:
+            runs = 0
+        for sub in SUBFOLDERS:
+            base = folder / sub
+            if not base.is_dir():
+                continue
+            for p in list(base.rglob("*.part")) + list(base.glob("*/STOP")):
+                with contextlib.suppress(OSError):
+                    if p.is_file():
+                        p.unlink()
+                        temp += 1
+        if runs or temp:
+            log("project_recovered", interrupted_runs=runs, temp_files=temp)
+            return {"interrupted_runs": runs, "temp_files": temp}
+        return None
+
+    def close(self, _params: dict[str, Any]) -> dict[str, Any]:
+        if self._open:
+            for fn in self.before_close:
+                fn(self._open.path)
+        current, self._open = self._open, None
+        if current:
+            try:
+                current.conn.close()
+            finally:
+                if current.lock:
+                    current.lock.release()
+            log("project_closed")
+        return {"open": False}
+
+    def current(self, _params: dict[str, Any]) -> dict[str, Any] | None:
+        """The open project (after a UI reload the engine still has it), or None."""
+        return self._open.summary if self._open else None
+
+    # ------------------------------------------------------------------ project settings (BT-04.01.07)
+
+    def _require_open(self) -> OpenProject:
+        if self._open is None:
+            raise app_error(NO_OPEN_PROJECT, "no project is open")
+        return self._open
+
+    def require_writable(self, feature: str | None = None) -> tuple[OpenProject, LicenseStatus]:
+        """The open project, if it can be changed now: not read-only, a usable licence, and `feature` if given."""
+        current = self._require_open()
+        if current.summary["read_only"]:
+            raise app_error(PROJECT_READ_ONLY, "this project is open read-only",
+                            read_only_reason=current.summary["read_only_reason"])
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow changing projects now",
+                            state=None if st is None else st.state.value)
+        if feature and not st.has(feature):
+            raise app_error(TASK_NOT_LICENSED, "this licence does not include this feature", feature=feature)
+        return current, st
+
+    def require_open(self) -> OpenProject:
+        return self._require_open()
+
+    def settings(self, _params: dict[str, Any]) -> dict[str, Any]:
+        """The open project's summary plus what it holds, for the settings page. Reading only."""
+        current = self._require_open()
+        try:
+            counts = {table: current.conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # noqa: S608
+                      for table in ("image", "annotation", "training_run", "model_version")}
+            classes = current.conn.execute("SELECT COUNT(*) FROM class WHERE deleted = 0").fetchone()[0]
+            last = current.conn.execute("SELECT value FROM meta WHERE key = 'last_backup_at'").fetchone()
+        except sqlite3.Error:
+            raise app_error(DAMAGED, "the project database cannot be read") from None
+        size, files, complete = _folder_size(current.path)
+        return {**current.summary, "images": counts["image"], "annotations": counts["annotation"],
+                "classes": classes, "training_runs": counts["training_run"], "models": counts["model_version"],
+                "size_bytes": size, "size_files": files, "size_complete": complete,
+                "task_locked": bool(counts["annotation"] or counts["training_run"]),
+                "last_backup_at": last[0] if last else None}
+
+    def update(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Rename the project and / or change its task. The folder keeps its name (it is open and locked)."""
+        current = self._require_open()
+        unknown = set(params) - {"name", "task"}
+        if unknown or not params:
+            raise RpcError(INVALID_PARAMS, "send name and / or task")
+        if current.summary["read_only"]:
+            raise app_error(PROJECT_READ_ONLY, "this project is open read-only",
+                            read_only_reason=current.summary["read_only_reason"])
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow changing projects now",
+                            state=None if st is None else st.state.value)
+
+        changes: dict[str, Any] = {}
+        if "name" in params:
+            name = validate_name(params["name"])
+            if name != current.summary["name"]:
+                changes["name"] = name
+        if "task" in params:
+            task = params["task"]
+            if task not in TASK_FEATURES:
+                raise RpcError(INVALID_PARAMS, "unknown project task")
+            if task != current.summary["task"]:
+                if not st.has(TASK_FEATURES[task]):
+                    raise app_error(TASK_NOT_LICENSED, "this licence does not include the project task",
+                                    feature=TASK_FEATURES[task])
+                changes["task"] = task
+        if not changes:
+            return current.summary
+
+        now = _now()
+        conn = current.conn
+        try:
+            with conn:  # one transaction: the lock check and the change cannot interleave with another writer
+                if "task" in changes:
+                    used = conn.execute("SELECT (SELECT COUNT(*) FROM annotation) + "
+                                        "(SELECT COUNT(*) FROM training_run)").fetchone()[0]
+                    if used:
+                        raise app_error(TASK_LOCKED, "the task cannot change once the project has annotations "
+                                        "or training runs")
+                sets = ", ".join(f"{k} = ?" for k in changes)  # keys are fixed column names, not user input
+                cur = conn.execute(f"UPDATE project SET {sets}, updated_at = ? WHERE id = ?",  # noqa: S608
+                                   (*changes.values(), now, current.summary["id"]))
+                if cur.rowcount != 1:
+                    raise app_error(DAMAGED, "the project database is damaged")
+        except sqlite3.Error as exc:
+            if _disk_full(exc):
+                raise app_error(DISK_FULL, "the disk is full") from None
+            raise app_error(WRITE_FAILED, "the project could not be written") from None
+
+        current.summary.update(changes, updated_at=now)
+        if "task" in changes:
+            st_now = self._license_status()
+            current.summary["task_included"] = bool(st_now and st_now.has(TASK_FEATURES[changes["task"]]))
+        if self.recent:
+            self.recent.record(current.summary)
+        log("project_updated", fields=sorted(changes))  # never the name itself
+        return current.summary
+
+    # ------------------------------------------------------------------ recent projects (BT-04.01.06)
+
+    def recent_list(self, _params: dict[str, Any]) -> dict[str, Any]:
+        entries = self.recent.list() if self.recent else []
+        open_path = self._open.path if self._open else None
+        for e in entries:
+            e["is_open"] = open_path is not None and self._same(Path(e["path"]), open_path)
+        return {"projects": entries}
+
+    def forget_recent(self, params: dict[str, Any]) -> dict[str, Any]:
+        raw = params.get("path")
+        if not isinstance(raw, str) or not raw or len(raw) > 1024 or "\x00" in raw:
+            raise RpcError(INVALID_PARAMS, "path must be a folder path")
+        removed = self.recent.forget(raw) if self.recent else False
+        return {"removed": removed}
+
+    def shutdown(self) -> None:
+        self.close({})
+
+    @staticmethod
+    def _same(a: Path, b: Path) -> bool:
+        try:
+            return a.resolve() == b.resolve() or os.path.samefile(a, b)
+        except OSError:
+            return False
+
+    def _inspect(self, db: Path) -> dict[str, Any]:
+        """Reads the project without changing it; raises BT-ENG-2009 / 2011."""
+        try:
+            conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
+        except sqlite3.Error:
+            raise app_error(DAMAGED, "the project database cannot be opened") from None
+        try:
+            try:
+                conn.execute("PRAGMA query_only = ON")
+                tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            except sqlite3.DatabaseError:
+                raise app_error(NOT_A_PROJECT, "this file is not a Vision Forge project",
+                                reason="not_sqlite") from None
+            if not {"meta", "project"} <= tables:
+                raise app_error(NOT_A_PROJECT, "this folder is not a Vision Forge project", reason="format")
+            try:
+                meta = dict(conn.execute("SELECT key, value FROM meta"))
+                if meta.get("format") != PROJECT_FORMAT:
+                    raise app_error(NOT_A_PROJECT, "this folder is not a Vision Forge project", reason="format")
+                version = int(meta.get("schema_version", ""))
+                if version < 1:
+                    raise ValueError
+                if version <= SCHEMA_VERSION:
+                    check = conn.execute("PRAGMA quick_check").fetchone()[0]
+                    if check != "ok":
+                        raise ValueError
+                rows = conn.execute("SELECT id, name, task, created_at, updated_at FROM project").fetchall()
+            except (sqlite3.DatabaseError, ValueError, TypeError):
+                raise app_error(DAMAGED, "the project database is damaged") from None
+            if len(rows) != 1 or rows[0][0] != meta.get("project_id"):
+                raise app_error(DAMAGED, "the project database is damaged")
+            pid, name, task, created_at, updated_at = rows[0]
+            if version <= SCHEMA_VERSION and task not in TASK_FEATURES:
+                raise app_error(DAMAGED, "the project database is damaged")
+            return {"id": pid, "name": name, "task": task, "created_at": created_at, "updated_at": updated_at,
+                    "schema_version": version, "created_with_app_version": meta.get("created_with_app_version")}
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _connect(db: Path, *, read_only: bool) -> sqlite3.Connection:
+        if read_only:
+            uri = f"{db.resolve().as_uri()}?mode=ro"
+            try:
+                conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
+                conn.execute("SELECT 1 FROM meta LIMIT 1")
+            except sqlite3.OperationalError:
+                # A read-only folder cannot hold the WAL index: read the file as it is.
+                conn = sqlite3.connect(f"{uri}&immutable=1", uri=True, check_same_thread=False)
+            conn.execute("PRAGMA query_only = ON")
+            return conn
+        conn = sqlite3.connect(db, check_same_thread=False)
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA busy_timeout = 5000")
+        return conn
+
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
-        return {"project.create": self.create}
+        return {"project.create": self.create, "project.open": self.open, "project.close": self.close,
+                "project.current": self.current, "project.recent": self.recent_list,
+                "project.forgetRecent": self.forget_recent, "project.settings": self.settings,
+                "project.update": self.update}
+
+
+def _disk_full(exc: sqlite3.Error) -> bool:
+    return isinstance(exc, sqlite3.OperationalError) and "full" in str(exc).lower()
+
+
+def _folder_size(folder: Path) -> tuple[int, int, bool]:
+    """Total size of the files in the project folder; stops after SIZE_SCAN_MAX_FILES (complete = False)."""
+    total = files = 0
+    for root, _dirs, names in os.walk(folder):
+        for n in names:
+            if files >= SIZE_SCAN_MAX_FILES:
+                return total, files, False
+            try:
+                total += os.stat(os.path.join(root, n)).st_size
+            except OSError:
+                continue
+            files += 1
+    return total, files, True
 
 
 def _statements(script: str) -> list[str]:

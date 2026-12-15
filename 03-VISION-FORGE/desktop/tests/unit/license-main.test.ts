@@ -124,9 +124,28 @@ describe('engine launch plan', () => {
   it('installed build: ignores development overrides and needs the bundled engine', () => {
     const env = { BT_FORGE_CONFIG: '/evil.json', BT_FORGE_ENGINE_PYTHON: '/evil/python.exe' };
     expect(resolveEngineLaunch(input({ isPackaged: true, env }), 'D:/data', '1.0.0')).toBeNull();
-    const exe = path.join(path.resolve('/app/resources'), 'engine', 'bt-forge-host.exe');
-    const plan = resolveEngineLaunch(input({ isPackaged: true, env }, [exe]), 'D:/data', '1.0.0');
+    const res = path.resolve('/app/resources');
+    const exe = path.join(res, 'python', 'python.exe');
+    const plan = resolveEngineLaunch(
+      input({ isPackaged: true, env: { ...env, LOCALAPPDATA: path.resolve('/local') } }, [exe]),
+      'D:/data',
+      '1.0.0',
+    );
     expect(plan?.command).toBe(exe);
+    expect(plan?.args.slice(0, 3)).toEqual(['-I', '-m', 'bt_forge_host']);
+    const at = (flag: string) => plan?.args[plan.args.indexOf(flag) + 1];
+    expect(at('--ai-home')).toBe(path.join(path.resolve('/local'), 'BIOTENSOR Vision Forge', 'ai-engine'));
+    expect(at('--uv')).toBe(path.join(res, 'uv', 'uv.exe'));
+    expect(at('--engine-wheels')).toBe(path.join(res, 'ai'));
+    expect(at('--weights-manifest')).toBe(path.join(res, 'ai', 'weights.json'));
+    expect(plan?.args).not.toContain('/evil/python.exe');
+    // A relative LOCALAPPDATA is not trusted: the AI engine goes under the app's data folder instead.
+    const rel = resolveEngineLaunch(
+      input({ isPackaged: true, env: { LOCALAPPDATA: 'x' } }, [exe]),
+      'D:/data',
+      '1.0.0',
+    );
+    expect(rel?.args[rel.args.indexOf('--ai-home') + 1]).toBe(path.join('D:/data', 'ai-engine'));
     expect(plan?.configPath).toBe(path.join(path.resolve('/app/resources'), 'forge.config.json'));
     expect(plan?.args).not.toContain('/evil.json');
   });

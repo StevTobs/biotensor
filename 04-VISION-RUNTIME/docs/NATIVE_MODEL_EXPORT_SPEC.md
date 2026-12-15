@@ -1,6 +1,6 @@
 # Native Model Export — Specification
 
-**รหัสงาน:** BT-05.01.01 · **ฉบับ:** 0.1 (2026-12-13) · **สถานะ:** รอตรวจรับ (INTEGRATION PENDING)
+**รหัสงาน:** BT-05.01.01 · **ฉบับ:** 0.1 (2026-12-13) · **สถานะ:** READY FOR REVIEW (ปรับปรุง 2026-12-15)
 **โค้ด:** [`03-VISION-FORGE/engine/biotensor_engine/export/`](../../03-VISION-FORGE/engine/biotensor_engine/export/)
 
 ## 1. ขอบเขตความรับผิดชอบ (Architecture Impact)
@@ -70,7 +70,7 @@
 | Bounding box (normalized) | `atol=1e-5` |
 | Mask (sigmoid > 0.5) | IoU ต่ำสุด ≥ 0.999 และ mask probability `allclose` |
 
-**เหตุผล:** weights ตรงกันทุกบิต ความต่างที่เหลือมาจากลำดับการคำนวณของ kernel (จำนวน thread / อุปกรณ์) เท่านั้น ซึ่งสำหรับ float32 อยู่ในระดับไม่กี่ ULP (eps ≈ 1.2e-7) เกณฑ์ที่ตั้งกว้างกว่านั้นราว 100 เท่า แต่ยังแคบเกินกว่าจะเปลี่ยนการตัดสินใจของโมเดล (box 1e-5 = 0.0064 px ที่ 640 px) ผลวัดจริงบน CPU: ต่างกัน **0.0** ทุกค่า Mask IoU **1.0** · การเทียบข้ามอุปกรณ์ (GPU → CPU) ใช้เกณฑ์หลวมกว่า (`rtol=1e-4, atol=1e-5`) แต่ยังไม่ได้ทดสอบ
+**เหตุผล:** weights ตรงกันทุกบิต ความต่างที่เหลือมาจากลำดับการคำนวณของ kernel (จำนวน thread / อุปกรณ์) เท่านั้น ซึ่งสำหรับ float32 อยู่ในระดับไม่กี่ ULP (eps ≈ 1.2e-7) เกณฑ์ที่ตั้งกว้างกว่านั้นราว 100 เท่า แต่ยังแคบเกินกว่าจะเปลี่ยนการตัดสินใจของโมเดล (box 1e-5 = 0.0064 px ที่ 640 px) ผลวัดจริงบน CPU: ต่างกัน **0.0** ทุกค่า Mask IoU **1.0** · การเทียบข้ามอุปกรณ์ (GPU → CPU) ใช้เกณฑ์เดียวกันในโหมด FP32 วัดได้ต่างสูงสุด 5.9e-7 ถ้าเปิด TF32 (ค่าเริ่มต้นของ cuDNN) ค่าดิบจะต่างได้ถึง 3.8e-4 จึงไม่ใช้ TF32 ในการเทียบ (ดู Test Report §3.1)
 
 การทดสอบนี้ยืนยันว่า Native Model ทำงานเหมือนต้นฉบับ ไม่ได้รับรองความแม่นยำของโมเดลกับข้อมูลจริง
 
@@ -78,7 +78,7 @@
 
 - ระบุ device ชัดเจน: `cpu`, `cuda`, `cuda:<n>` · ขอ GPU แต่ไม่มี = error `BT-ENG-4018` ไม่ fallback เงียบ
 - Artifact เก็บ tensor บน CPU เสมอ จึงไม่ผูกกับ GPU ที่ใช้ Training
-- ทดสอบแล้ว: CPU (Intel, Windows 11) · GPU: **NOT RUN** (torch ที่ติดตั้งไม่มี CUDA)
+- ทดสอบแล้ว: CPU (Intel, Windows 11) · GPU: NVIDIA RTX 5050 Laptop, CUDA 13.0 (export / reload บน GPU และ GPU → CPU) · ยังไม่ได้ทดสอบ: Linux, GPU รุ่นอื่น
 
 ## 7. License และ Data Ownership
 

@@ -1,11 +1,12 @@
 /**
  * BIOTENSOR Vision Forge: Electron main process (BT-04.01.01 Application Shell, BT-04.01.02 licensing,
- * BT-04.01.04 projects).
+ * BT-04.01.04–05 projects).
  * Security model: sandboxed renderer without Node.js, content served from the app:// scheme with a strict
  * CSP, every navigation / new window / permission refused unless explicitly allowed, IPC sender checked.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, promises as fs } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import * as path from 'node:path';
 import {
   app,
@@ -13,20 +14,26 @@ import {
   dialog,
   ipcMain,
   Menu,
+  net,
   protocol,
   session,
   shell,
   type WebContents,
 } from 'electron';
-import { IPC, type AppInfo, type ForgeResult } from '../../shared/ipc';
+import { IPC, type AppInfo, type ForgeResult, type SettingsView } from '../../shared/ipc';
 import { EngineClient } from './engine';
 import { resolveEngineLaunch } from './engine-launch';
 import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
 import {
   DEFAULT_PROJECTS_FOLDER,
   PROJECT_CREATE_TIMEOUT_MS,
+  PROJECT_OPEN_TIMEOUT_MS,
   ProjectLocations,
+  projectPathOf,
+  recentPathsOf,
   sanitizeCreateProject,
+  sanitizeOpenProject,
+  sanitizeProjectUpdate,
 } from './project-params';
 import {
   APP_HOST,
@@ -42,9 +49,29 @@ import {
   resolveAppRequest,
 } from './policy';
 import { loadWindowState, saveWindowState, trackWindowState } from './window-state';
+import { SettingsStore, sanitizeSettingsPatch } from './app-settings';
+import { LogFile, redact } from './log-file';
+import { decodeFrame, reportHtml, type ReportDetail, type ReportRun } from './report';
+import { randomUUID } from 'node:crypto';
+import {
+  IMAGE_FILE_FILTERS,
+  WORK_TIMEOUT_MS,
+  imageMimeFor,
+  isExportName,
+  isWorkMethod,
+  parseImageUrl,
+  sanitizeWorkParams,
+} from './work-params';
 
 const DEV_SERVER_URL = app.isPackaged ? undefined : process.env['VITE_DEV_SERVER_URL'];
 const RENDERER_ROOT = path.join(app.getAppPath(), 'dist', 'renderer');
+/** BIOTENSOR app icon (same mark as the website favicon), copied from 07-SHARED/brand-assets. */
+const APP_ICON = path.join(
+  app.getAppPath(),
+  'assets',
+  'icon',
+  process.platform === 'win32' ? 'biotensor-app-icon.ico' : 'biotensor-app-icon-256.png',
+);
 const PRELOAD = path.join(__dirname, '..', 'preload', 'preload.js');
 const READY_TIMEOUT_MS = 15_000;
 const BACKGROUND = '#070E19'; // --bt-color-ink-950: no white flash before the UI paints
@@ -54,8 +81,11 @@ const userDataOverride = app.isPackaged ? undefined : process.env['BT_FORGE_USER
 if (userDataOverride) app.setPath('userData', path.resolve(userDataOverride));
 const projectsDirOverride = app.isPackaged ? undefined : process.env['BT_FORGE_PROJECTS_DIR'];
 
+// BT-04.01.16: every log line also goes to <userData>/logs (masked, 14 days).
+const logFile = new LogFile(path.join(app.getPath('userData'), 'logs'));
 function log(level: 'info' | 'warn' | 'error', event: string, extra: Record<string, unknown> = {}): void {
-  console.error(JSON.stringify({ ts: new Date().toISOString(), level, event, ...extra }));
+  console.error(JSON.stringify(redact({ ts: new Date().toISOString(), level, event, ...extra })));
+  logFile.write({ level, event, ...extra });
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -63,6 +93,8 @@ protocol.registerSchemesAsPrivileged([
     scheme: APP_SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true },
   },
+  // Pictures of the open project for <img>; served from the project folder by main (BT-04.03).
+  { scheme: 'bt-image', privileges: { standard: true, secure: true } },
 ]);
 
 if (!app.requestSingleInstanceLock()) {
@@ -74,12 +106,19 @@ if (!app.requestSingleInstanceLock()) {
   let splashShownAt = 0;
   let revealed = false;
   let engine: EngineClient | null = null;
-  const projectLocations = new ProjectLocations();
+  const projectLocations = new ProjectLocations(); // where new Projects may be created
+  const openableProjects = new ProjectLocations(); // Projects the user picked, created or opened
 
+  const settings = new SettingsStore(path.join(app.getPath('userData'), 'settings.json'));
+  const settingsLoaded = settings.load();
   const defaultProjectsDir = (): string =>
     projectsDirOverride
       ? path.resolve(projectsDirOverride)
-      : path.join(app.getPath('documents'), DEFAULT_PROJECTS_FOLDER);
+      : (settings.get().projectsFolder ?? path.join(app.getPath('documents'), DEFAULT_PROJECTS_FOLDER));
+  const settingsView = (): SettingsView => ({
+    settings: settings.get(),
+    projectsFolder: defaultProjectsDir(),
+  });
 
   const pageUrl = (page: 'index.html' | 'splash.html', query = ''): string =>
     DEV_SERVER_URL ? new URL(page + query, DEV_SERVER_URL).toString() : `${APP_ORIGIN}/${page}${query}`;
@@ -110,13 +149,57 @@ if (!app.requestSingleInstanceLock()) {
     });
   }
 
+  /** bt-image://thumb|full/<id>: the engine host resolves the id to a file inside the open project. */
+  function serveImageProtocol(): void {
+    protocol.handle('bt-image', async (request) => {
+      const parsed = parseImageUrl(request.url);
+      if (!parsed || !engine) return new Response('Not found', { status: 404 });
+      const res = await engine.call('dataset.imageFile', { id: parsed.id, kind: parsed.kind }, 10_000);
+      const file =
+        res.ok && typeof (res.value as { path?: unknown }).path === 'string'
+          ? (res.value as { path: string }).path
+          : null;
+      const mime = file ? imageMimeFor(file) : null;
+      if (!file || !mime) return new Response('Not found', { status: 404 });
+      try {
+        const body = await net.fetch(pathToFileURL(file).toString());
+        return new Response(body.body, {
+          status: 200,
+          headers: {
+            'Content-Type': mime,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=3600',
+          },
+        });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    });
+  }
+
   function hardenSession(): void {
     const ses = session.defaultSession;
-    ses.setPermissionRequestHandler((_wc, permission, callback) => {
+    // BT-04.06.12: the camera (video only, never the microphone) for the app's own page; everything else is denied.
+    ses.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const media = details as { mediaTypes?: string[] };
+      const cameraOnly =
+        permission === 'media' &&
+        Array.isArray(media.mediaTypes) &&
+        media.mediaTypes.length > 0 &&
+        media.mediaTypes.every((t) => t === 'video');
+      if (cameraOnly && isTrustedSender(wc, wc.getURL())) {
+        callback(true);
+        return;
+      }
       log('warn', 'permission_denied', { permission });
       callback(false);
     });
-    ses.setPermissionCheckHandler(() => false);
+    ses.setPermissionCheckHandler((wc, permission, _origin, details) => {
+      const media = details as { mediaType?: string };
+      return (
+        permission === 'media' && media.mediaType === 'video' && !!wc && isTrustedSender(wc, wc.getURL())
+      );
+    });
     ses.setDevicePermissionHandler(() => false);
   }
 
@@ -152,6 +235,7 @@ if (!app.requestSingleInstanceLock()) {
       skipTaskbar: false,
       backgroundColor: BACKGROUND,
       title: 'BIOTENSOR Vision Forge',
+      icon: APP_ICON,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false },
     });
     splash.once('ready-to-show', () => {
@@ -174,6 +258,7 @@ if (!app.requestSingleInstanceLock()) {
       show: false,
       backgroundColor: BACKGROUND,
       title: 'BIOTENSOR Vision Forge',
+      icon: APP_ICON,
       autoHideMenuBar: true,
       webPreferences: {
         preload: PRELOAD,
@@ -263,6 +348,95 @@ if (!app.requestSingleInstanceLock()) {
         return engine.call(method, clean, LICENSE_TIMEOUT_MS[method]);
       },
     );
+    ipcMain.handle(IPC.settingsGet, async (event): Promise<SettingsView | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return null;
+      await settingsLoaded;
+      return settingsView();
+    });
+    ipcMain.handle(IPC.settingsSet, async (event, raw: unknown): Promise<SettingsView | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return null;
+      const patch = sanitizeSettingsPatch(raw);
+      if (!patch) return null;
+      await settingsLoaded;
+      try {
+        await settings.update(patch);
+      } catch {
+        log('warn', 'settings_save_failed');
+        return null;
+      }
+      return settingsView();
+    });
+    ipcMain.handle(IPC.settingsChooseProjectsFolder, async (event): Promise<SettingsView | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return null;
+      await settingsLoaded;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์เริ่มต้นสำหรับ Project ใหม่',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      try {
+        await settings.update({ projectsFolder: folder });
+      } catch {
+        log('warn', 'settings_save_failed');
+        return null;
+      }
+      return settingsView();
+    });
+    ipcMain.handle(IPC.logsRecent, async (event): Promise<string[]> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return [];
+      try {
+        return await logFile.recent(200);
+      } catch {
+        return [];
+      }
+    });
+    ipcMain.handle(IPC.logsOpenFolder, async (event): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return false;
+      await fs.mkdir(logFile.dir, { recursive: true }).catch(() => undefined);
+      return (await shell.openPath(logFile.dir)) === '';
+    });
+    ipcMain.handle(IPC.logsExport, async (event): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return false;
+      const stamp = new Date().toISOString().slice(0, 10);
+      const picked = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export Log สำหรับฝ่ายสนับสนุน',
+        defaultPath: path.join(app.getPath('documents'), `vision-forge-log-${stamp}.txt`),
+        filters: [{ name: 'Text', extensions: ['txt'] }],
+        properties: ['dontAddToRecent'],
+      });
+      if (picked.canceled || !picked.filePath) return false;
+      try {
+        await logFile.exportTo(
+          picked.filePath,
+          `BIOTENSOR Vision Forge ${app.getVersion()} · ${process.platform} ${process.arch} · ${new Date().toISOString()}`,
+        );
+        return true;
+      } catch {
+        log('warn', 'log_export_failed');
+        return false;
+      }
+    });
+    ipcMain.handle(IPC.hardwareSaveReport, async (event, text: unknown): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return false;
+      if (typeof text !== 'string' || text.length === 0 || text.length > 256 * 1024) return false;
+      const stamp = new Date().toISOString().slice(0, 10);
+      const picked = await dialog.showSaveDialog(mainWindow, {
+        title: 'บันทึก Hardware Compatibility Report',
+        defaultPath: path.join(app.getPath('documents'), `vision-forge-hardware-${stamp}.txt`),
+        filters: [{ name: 'Text', extensions: ['txt'] }],
+        properties: ['dontAddToRecent'],
+      });
+      if (picked.canceled || !picked.filePath) return false;
+      try {
+        await fs.writeFile(picked.filePath, text, { encoding: 'utf8' });
+        return true;
+      } catch {
+        log('warn', 'hardware_report_failed');
+        return false;
+      }
+    });
     ipcMain.handle(IPC.projectDefaultLocation, async (event): Promise<ForgeResult<string>> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url))
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
@@ -294,7 +468,357 @@ if (!app.requestSingleInstanceLock()) {
         log('warn', 'project_create_refused');
         return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
       }
-      return engine.call('project.create', { ...clean }, PROJECT_CREATE_TIMEOUT_MS);
+      const res = await engine.call('project.create', { ...clean }, PROJECT_CREATE_TIMEOUT_MS);
+      const created = res.ok ? projectPathOf(res.value) : null;
+      if (created) openableProjects.allow(created);
+      return res;
+    });
+    ipcMain.handle(IPC.projectChooseProject, async (event): Promise<string | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์ Project ที่จะเปิด',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return openableProjects.allow(folder);
+    });
+    ipcMain.handle(IPC.projectOpen, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
+      const folder = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeOpenProject(raw, openableProjects)
+        : null;
+      if (!folder || !engine) {
+        log('warn', 'project_open_refused');
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      }
+      return engine.call('project.open', { path: folder }, PROJECT_OPEN_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectClose, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.close', {}, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectCurrent, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      const res = await engine.call('project.current', {}, PROJECT_CREATE_TIMEOUT_MS);
+      const open = res.ok ? projectPathOf(res.value) : null;
+      if (open) openableProjects.allow(open);
+      return res;
+    });
+    ipcMain.handle(IPC.projectRecent, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      const res = await engine.call('project.recent', {}, PROJECT_CREATE_TIMEOUT_MS);
+      if (res.ok) for (const p of recentPathsOf(res.value)) openableProjects.allow(p);
+      return res;
+    });
+    ipcMain.handle(IPC.projectForgetRecent, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
+      const folder = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeOpenProject(raw, openableProjects)
+        : null;
+      if (!folder || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.forgetRecent', { path: folder }, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectSettings, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      // Counting files in a large Project can take a while
+      return engine.call('project.settings', {}, PROJECT_OPEN_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectUpdate, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
+      const changes = isTrustedSender(event.sender, event.senderFrame?.url)
+        ? sanitizeProjectUpdate(raw)
+        : null;
+      if (!changes || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.update', { ...changes }, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    // BT-04.01.09: the project file and the target folder come from system dialogs
+    ipcMain.handle(IPC.projectImport, async (event): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      const file = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกไฟล์ Project (.zip) ที่จะนำเข้า',
+        defaultPath: app.getPath('documents'),
+        properties: ['openFile', 'dontAddToRecent'],
+        filters: [{ name: 'Vision Forge Project', extensions: ['zip'] }],
+      });
+      const archive = file.filePaths[0];
+      if (file.canceled || !archive) return null;
+      const where = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์ที่จะวาง Project ที่นำเข้า',
+        defaultPath: defaultProjectsDir(),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const location = where.filePaths[0];
+      if (where.canceled || !location) return null;
+      return engine.call('project.import', { archive, location }, PROJECT_OPEN_TIMEOUT_MS);
+    });
+    ipcMain.handle(IPC.projectImported, async (event, jobId: unknown): Promise<ForgeResult<unknown>> => {
+      const refused = { ok: false as const, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine) return refused;
+      const clean = sanitizeWorkParams('job.get', { id: jobId });
+      if (!clean) return refused;
+      const res = await engine.call('job.get', clean, 10_000);
+      if (!res.ok) return res;
+      const job = res.value as { kind?: unknown; status?: unknown; result?: unknown };
+      const folder =
+        job.kind === 'project_import' && job.status === 'completed' ? projectPathOf(job.result) : null;
+      if (!folder) return refused;
+      openableProjects.allow(folder);
+      return { ok: true, value: folder };
+    });
+    // BT-04.01.08: the backup folder comes from the system dialog, never from the page
+    ipcMain.handle(IPC.projectBackup, async (event): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์สำหรับเก็บไฟล์สำรอง Project',
+        defaultPath: app.getPath('documents'),
+        properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return engine.call('project.backup', { destination: folder }, PROJECT_CREATE_TIMEOUT_MS);
+    });
+    ipcMain.handle(
+      IPC.workCall,
+      async (event, method: unknown, params: unknown): Promise<ForgeResult<unknown>> => {
+        const refused: ForgeResult<unknown> = {
+          ok: false,
+          error: { code: 'BT-ENG-0400', message: 'request refused' },
+        };
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !isWorkMethod(method)) return refused;
+        const clean = sanitizeWorkParams(method, params);
+        if (!clean || !engine) return refused;
+        return engine.call(method, clean, WORK_TIMEOUT_MS[method]);
+      },
+    );
+    ipcMain.handle(IPC.workImport, async (event, kind: unknown): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      if (kind !== 'files' && kind !== 'folder') return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: kind === 'files' ? 'เลือกรูปภาพที่จะนำเข้า' : 'เลือกโฟลเดอร์รูปภาพที่จะนำเข้า',
+        properties:
+          kind === 'files'
+            ? ['openFile', 'multiSelections', 'dontAddToRecent']
+            : ['openDirectory', 'dontAddToRecent'],
+        ...(kind === 'files' ? { filters: IMAGE_FILE_FILTERS } : {}),
+      });
+      if (picked.canceled || picked.filePaths.length === 0) return null;
+      return engine.call('dataset.import', { paths: picked.filePaths.slice(0, 10_000) }, 30_000);
+    });
+    ipcMain.handle(IPC.workPredict, async (event, name: unknown): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      if (!isExportName(name)) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกรูปภาพสำหรับทดสอบโมเดล',
+        properties: ['openFile', 'dontAddToRecent'],
+        filters: IMAGE_FILE_FILTERS,
+      });
+      const file = picked.filePaths[0];
+      if (picked.canceled || !file) return null;
+      return engine.call('export.predict', { name, image: file }, 30_000);
+    });
+    ipcMain.handle(
+      IPC.workImportVideo,
+      async (event, opts: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        const o = (opts ?? {}) as { every_seconds?: unknown; max_frames?: unknown };
+        const every = o.every_seconds;
+        const max = o.max_frames;
+        if (typeof every !== 'number' || !Number.isFinite(every) || every < 0.04 || every > 3600) return null;
+        if (typeof max !== 'number' || !Number.isInteger(max) || max < 1 || max > 5000) return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกวิดีโอที่จะดึงเฟรม',
+          properties: ['openFile', 'multiSelections', 'dontAddToRecent'],
+          filters: [{ name: 'Video', extensions: ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'm4v', 'webm'] }],
+        });
+        if (picked.canceled || picked.filePaths.length === 0) return null;
+        return engine.call(
+          'dataset.importVideo',
+          { paths: picked.filePaths.slice(0, 100), every_seconds: every, max_frames: max },
+          30_000,
+        );
+      },
+    );
+    ipcMain.handle(
+      IPC.workImportAnnotations,
+      async (event, format: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        if (format !== 'imagefolder' && format !== 'yolo' && format !== 'coco' && format !== 'voc')
+          return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title:
+            format === 'coco'
+              ? 'เลือกไฟล์ COCO (.json) ที่อยู่ในโฟลเดอร์เดียวกับรูป'
+              : 'เลือกโฟลเดอร์ Dataset ที่มีรูปและ Annotation',
+          properties:
+            format === 'coco' ? ['openFile', 'dontAddToRecent'] : ['openDirectory', 'dontAddToRecent'],
+          ...(format === 'coco' ? { filters: [{ name: 'COCO JSON', extensions: ['json'] }] } : {}),
+        });
+        const target = picked.filePaths[0];
+        if (picked.canceled || !target) return null;
+        return engine.call('dataset.importAnnotations', { format, path: target }, 30_000);
+      },
+    );
+    ipcMain.handle(
+      IPC.workExportDataset,
+      async (event, versionId: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        if (
+          versionId !== null &&
+          (typeof versionId !== 'number' || !Number.isInteger(versionId) || versionId < 1)
+        )
+          return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกโฟลเดอร์ปลายทางสำหรับ Export Dataset',
+          properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+        });
+        const dest = picked.filePaths[0];
+        if (picked.canceled || !dest) return null;
+        return engine.call(
+          'dataset.export',
+          versionId === null ? { dest } : { dest, version_id: versionId },
+          30_000,
+        );
+      },
+    );
+    ipcMain.handle(
+      IPC.workPredictVideo,
+      async (event, name: unknown, opts: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        const o = (opts ?? {}) as { frames?: unknown; threshold?: unknown };
+        const frames = o.frames;
+        const threshold = o.threshold;
+        if (!isExportName(name)) return null;
+        if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 1 || frames > 300)
+          return null;
+        if (
+          typeof threshold !== 'number' ||
+          !Number.isFinite(threshold) ||
+          threshold < 0.05 ||
+          threshold > 0.99
+        )
+          return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกวิดีโอสำหรับทดสอบโมเดล',
+          properties: ['openFile', 'dontAddToRecent'],
+          filters: [{ name: 'Video', extensions: ['mp4', 'avi', 'mov', 'mkv', 'wmv', 'm4v', 'webm'] }],
+        });
+        const file = picked.filePaths[0];
+        if (picked.canceled || !file) return null;
+        return engine.call('export.predictVideo', { name, video: file, frames, threshold }, 30_000);
+      },
+    );
+    // Camera frames are written to the app's temp folder only for the engine to read, then removed.
+    const frameDir = path.join(app.getPath('temp'), 'biotensor-forge-camera');
+    const cleanFrames = async (maxAgeMs: number) => {
+      const now = Date.now();
+      for (const f of await fs.readdir(frameDir).catch(() => [] as string[])) {
+        const p = path.join(frameDir, f);
+        const st = await fs.stat(p).catch(() => null);
+        if (st && now - st.mtimeMs > maxAgeMs) await fs.rm(p, { force: true }).catch(() => undefined);
+      }
+    };
+    app.on('will-quit', () => {
+      void fs.rm(frameDir, { recursive: true, force: true }).catch(() => undefined);
+    });
+    ipcMain.handle(
+      IPC.workPredictFrame,
+      async (event, name: unknown, dataUrl: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine) return null;
+        if (!isExportName(name)) return null;
+        const frame = decodeFrame(dataUrl);
+        if (!frame) return { ok: false, error: { code: 'BT-ENG-0400', message: 'not a camera frame' } };
+        await fs.mkdir(frameDir, { recursive: true });
+        await cleanFrames(60_000);
+        const file = path.join(frameDir, `${randomUUID()}.${frame.ext}`);
+        await fs.writeFile(file, frame.bytes);
+        return engine.call('export.predict', { name, image: file }, 30_000);
+      },
+    );
+    ipcMain.handle(IPC.workReportPdf, async (event, runId: unknown): Promise<ForgeResult<unknown> | null> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      if (typeof runId !== 'number' || !Number.isInteger(runId) || runId < 1) return null;
+      const [runs, detail, current] = await Promise.all([
+        engine.call('train.runs', {}, 30_000),
+        engine.call('train.run', { run_id: runId }, 30_000),
+        engine.call('project.current', {}, 30_000),
+      ]);
+      if (!runs.ok) return runs;
+      if (!detail.ok) return detail;
+      const run = ((runs.value as { runs?: ReportRun[] }).runs ?? []).find((r) => r.id === runId);
+      if (!run) return { ok: false, error: { code: 'BT-ENG-2204', message: 'no such training run' } };
+      const projectName =
+        current.ok && current.value && typeof (current.value as { name?: unknown }).name === 'string'
+          ? (current.value as { name: string }).name
+          : 'Vision Forge project';
+      const stamp = new Date().toISOString().slice(0, 10);
+      const picked = await dialog.showSaveDialog(mainWindow, {
+        title: 'บันทึกรายงานผลการประเมินโมเดล (PDF)',
+        defaultPath: path.join(app.getPath('documents'), `evaluation-run-${String(runId)}-${stamp}.pdf`),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        properties: ['dontAddToRecent'],
+      });
+      if (picked.canceled || !picked.filePath) return null;
+      const html = reportHtml(run, detail.value as ReportDetail, projectName, new Date());
+      const win = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          javascript: false,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+          partition: 'bt-report', // in-memory session of its own: the request filter below touches nothing else
+        },
+      });
+      try {
+        win.webContents.session.webRequest.onBeforeRequest((d, cb) => {
+          cb({ cancel: !d.url.startsWith('data:') });
+        });
+        await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+        const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
+        await fs.writeFile(picked.filePath, pdf);
+        return { ok: true, value: { file: path.basename(picked.filePath) } };
+      } catch {
+        log('warn', 'report_pdf_failed');
+        return { ok: false, error: { code: 'BT-ENG-2113', message: 'the report could not be saved' } };
+      } finally {
+        win.destroy();
+      }
+    });
+    ipcMain.handle(
+      IPC.workWorkflowRunFolder,
+      async (event, raw: unknown): Promise<ForgeResult<unknown> | null> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+        const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+        const params = sanitizeWorkParams('workflow.run', {
+          graph: r['graph'],
+          ...(r['name'] !== undefined ? { name: r['name'] } : {}),
+          ...(r['debug'] !== undefined ? { debug: r['debug'] } : {}),
+        });
+        if (!params) return null;
+        const picked = await dialog.showOpenDialog(mainWindow, {
+          title: 'เลือกโฟลเดอร์รูปภาพที่จะประมวลผลด้วย Workflow',
+          properties: ['openDirectory', 'dontAddToRecent'],
+        });
+        const folder = picked.filePaths[0];
+        if (picked.canceled || !folder) return null;
+        return engine.call('workflow.run', { ...params, folder }, 30_000);
+      },
+    );
+    ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
+        return false;
+      const res = await engine.call('export.path', { name }, 10_000);
+      const folder =
+        res.ok && typeof (res.value as { path?: unknown }).path === 'string'
+          ? (res.value as { path: string }).path
+          : null;
+      if (!folder) return false;
+      return (await shell.openPath(folder)) === '';
     });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
@@ -335,9 +859,12 @@ if (!app.requestSingleInstanceLock()) {
   }
 
   void app.whenReady().then(async () => {
+    logFile.prune();
+    log('info', 'app_started', { version: app.getVersion(), packaged: app.isPackaged });
     if (app.isPackaged || !DEV_SERVER_URL) Menu.setApplicationMenu(null);
     hardenSession();
     serveAppProtocol();
+    serveImageProtocol();
     engine = createEngine();
     registerIpc();
     createSplash();

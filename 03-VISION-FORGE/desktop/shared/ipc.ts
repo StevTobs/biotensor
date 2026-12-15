@@ -1,18 +1,47 @@
 /**
  * IPC contract between the Electron main process and the renderer (BT-04.01.01, licensing BT-04.01.02,
- * projects BT-04.01.04).
+ * projects BT-04.01.04–06).
  * The renderer never gets Node.js access: it can only call the functions listed in `ForgeBridge`,
  * exposed by the preload script through contextBridge. Main validates every message.
  */
 
 export const IPC = {
   getAppInfo: 'forge:app:get-info',
+  settingsGet: 'forge:settings:get',
+  settingsSet: 'forge:settings:set',
+  settingsChooseProjectsFolder: 'forge:settings:choose-projects-folder',
+  logsRecent: 'forge:logs:recent',
+  logsOpenFolder: 'forge:logs:open-folder',
+  logsExport: 'forge:logs:export',
+  hardwareSaveReport: 'forge:hardware:save-report',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
   licenseCall: 'forge:license:call',
   projectDefaultLocation: 'forge:project:default-location',
   projectChooseLocation: 'forge:project:choose-location',
   projectCreate: 'forge:project:create',
+  projectChooseProject: 'forge:project:choose-project',
+  projectOpen: 'forge:project:open',
+  projectClose: 'forge:project:close',
+  projectCurrent: 'forge:project:current',
+  projectRecent: 'forge:project:recent',
+  projectForgetRecent: 'forge:project:forget-recent',
+  projectSettings: 'forge:project:settings',
+  projectUpdate: 'forge:project:update',
+  projectBackup: 'forge:project:backup',
+  projectImport: 'forge:project:import',
+  projectImported: 'forge:project:imported',
+  workCall: 'forge:work:call',
+  workImport: 'forge:work:import',
+  workPredict: 'forge:work:predict',
+  workReveal: 'forge:work:reveal',
+  workImportVideo: 'forge:work:import-video',
+  workImportAnnotations: 'forge:work:import-annotations',
+  workExportDataset: 'forge:work:export-dataset',
+  workPredictVideo: 'forge:work:predict-video',
+  workPredictFrame: 'forge:work:predict-frame',
+  workReportPdf: 'forge:work:report-pdf',
+  workWorkflowRunFolder: 'forge:work:workflow-run-folder',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -28,9 +57,44 @@ export interface AppInfo {
   development: boolean;
 }
 
+/** BT-04.01.15 Application Settings (stored by the main process). */
+export interface AppSettings {
+  theme: 'dark' | 'light' | 'system';
+  language: 'th' | 'en';
+  /** System notifications when the window is in the background (BT-04.01.14). */
+  desktopNotifications: boolean;
+  /** Where new Projects go; null = Documents\BIOTENSOR Projects. Set only through the folder dialog. */
+  projectsFolder: string | null;
+}
+
+export interface AppSettingsPatch {
+  theme?: AppSettings['theme'];
+  language?: AppSettings['language'];
+  desktopNotifications?: boolean;
+  resetProjectsFolder?: true;
+}
+
+export interface SettingsView {
+  settings: AppSettings;
+  /** The folder new Projects actually go to (the default when projectsFolder is null). */
+  projectsFolder: string;
+}
+
 export interface ForgeBridge {
   readonly app: {
     getInfo(): Promise<AppInfo>;
+    getSettings(): Promise<SettingsView>;
+    /** Resolves null when the change is refused. */
+    setSettings(patch: AppSettingsPatch): Promise<SettingsView | null>;
+    /** System folder dialog; null when cancelled. */
+    chooseProjectsFolder(): Promise<SettingsView | null>;
+    /** BT-04.01.16: newest log lines (already masked). */
+    recentLogs(): Promise<string[]>;
+    openLogsFolder(): Promise<boolean>;
+    /** Save dialog, then one text file with all kept logs; false when cancelled or failed. */
+    exportLogs(): Promise<boolean>;
+    /** BT-04.02.17: save dialog, then the hardware report as one text file; false when cancelled or failed. */
+    saveHardwareReport(text: string): Promise<boolean>;
   };
   readonly shell: {
     /** Opens an allow-listed https URL in the system browser. Resolves false when refused. */
@@ -40,6 +104,7 @@ export interface ForgeBridge {
   };
   readonly license: LicenseBridge;
   readonly project: ProjectBridge;
+  readonly work: WorkBridge;
 }
 
 // ---------------------------------------------------------------- licensing (BT-04.01.02)
@@ -108,6 +173,15 @@ export interface ForgeError {
   reason?: string;
   /** Licence feature key a refusal is about, e.g. `forge.task.segmentation`. */
   feature?: string;
+  /** BT-ENG-2010: the other program is on this computer (false: another computer, shared folder). */
+  same_computer?: boolean;
+  /** BT-ENG-2014: why the open Project is read-only. */
+  read_only_reason?: ReadOnlyReason;
+  /** BT-ENG-2202: classes that have too few labelled images. */
+  classes?: string[];
+  min_per_class?: number;
+  /** Code reported by the AI engine (BT-ENG-3xxx / 4xxx) when a job failed there. */
+  engine_code?: string;
 }
 
 export type ForgeResult<T> = { ok: true; value: T } | { ok: false; error: ForgeError };
@@ -165,4 +239,825 @@ export interface ProjectBridge {
   /** Opens the system folder dialog. Resolves null when cancelled. */
   chooseLocation(): Promise<string | null>;
   create(request: CreateProjectRequest): Promise<ForgeResult<ProjectSummary>>;
+  /** Opens the system folder dialog to pick a Project folder. Resolves null when cancelled. */
+  chooseProject(): Promise<string | null>;
+  /** Opens a Project picked in the dialog or created in this session (BT-04.01.05). */
+  open(path: string): Promise<ForgeResult<OpenProjectInfo>>;
+  close(): Promise<ForgeResult<{ open: false }>>;
+  /** The Project the engine has open (still open after a UI reload), or null. */
+  current(): Promise<ForgeResult<OpenProjectInfo | null>>;
+  /** Projects opened on this computer, newest first (BT-04.01.06). */
+  recent(): Promise<ForgeResult<{ projects: RecentProject[] }>>;
+  /** Removes an entry from the list (the Project itself is not touched). */
+  forgetRecent(path: string): Promise<ForgeResult<{ removed: boolean }>>;
+  /** Details of the open Project for the settings page (BT-04.01.07). */
+  settings(): Promise<ForgeResult<ProjectSettings>>;
+  /** Renames the open Project and / or changes its task; the folder keeps its name. */
+  update(changes: ProjectUpdate): Promise<ForgeResult<OpenProjectInfo>>;
+  /**
+   * Backs up the open Project into one zip file in a folder picked in the system dialog (BT-04.01.08).
+   * Resolves null when the dialog is cancelled; otherwise a job to follow with `work.call('job.get')`.
+   */
+  backup(): Promise<ForgeResult<{ job_id: string; file: string }> | null>;
+  /**
+   * Imports a project file (.zip from Backup / Export) as a new Project (BT-04.01.09): the file and the target
+   * folder are picked in system dialogs. Resolves null when a dialog is cancelled.
+   */
+  importProject(): Promise<ForgeResult<{ job_id: string; name: string }> | null>;
+  /** After the import job completed: the new Project's folder, allowed for `open`. */
+  importedPath(jobId: string): Promise<ForgeResult<string>>;
+}
+
+export interface RecentProject {
+  path: string;
+  name: string;
+  task: ProjectTask;
+  opened_at: string;
+  /** The folder still holds a project.db (false: moved, deleted or on a removed drive). */
+  available: boolean;
+  is_open: boolean;
+}
+
+/** Why an open Project cannot be changed. */
+export type ReadOnlyReason = 'licence' | 'newer_schema' | 'folder_read_only';
+
+export interface ProjectUpdate {
+  name?: string;
+  task?: ProjectTask;
+}
+
+export interface ProjectSettings extends OpenProjectInfo {
+  images: number;
+  annotations: number;
+  classes: number;
+  training_runs: number;
+  models: number;
+  size_bytes: number;
+  size_files: number;
+  /** false when counting stopped early on a very large Project. */
+  size_complete: boolean;
+  /** The task cannot change once there are annotations or training runs. */
+  task_locked: boolean;
+  /** When the last backup of this Project was made (BT-04.01.08), or null. */
+  last_backup_at: string | null;
+}
+
+/** Result of a finished backup job (BT-04.01.08). */
+export interface BackupResult {
+  file: string;
+  folder: string;
+  bytes: number;
+  files: number;
+  created_at: string;
+}
+
+export interface OpenProjectInfo extends ProjectSummary {
+  updated_at: string;
+  created_with_app_version: string | null;
+  read_only: boolean;
+  read_only_reason: ReadOnlyReason | null;
+  /** Result of `has()` for the Project's task feature key. */
+  task_included: boolean;
+  /** BT-04.01.11: what was cleaned up after the app last ended abnormally, or null. */
+  recovered?: { interrupted_runs: number; temp_files: number } | null;
+}
+
+// ---------------------------------------------------------------- dataset, labels, training, export
+// (BT-04.03 Dataset Manager, BT-04.04 Annotation, BT-04.05 Training, BT-04.06 Evaluation, BT-05.01.01 Export)
+
+export interface ImageItem {
+  id: number;
+  width: number;
+  height: number;
+  /** Class of the image's label, null when not labelled yet. */
+  class_id: number | null;
+  /** BT-04.04: number of boxes / polygons / masks (Detection and Segmentation Projects). */
+  shapes?: number;
+}
+
+export type ImageFilter = 'all' | 'unlabeled' | 'labeled' | 'review' | number;
+
+export interface ProjectClass {
+  id: number;
+  name: string;
+  color: string;
+}
+
+export interface DatasetStats {
+  images: number;
+  labeled: number;
+  unlabeled: number;
+  per_class: { class_id: number; count: number }[];
+}
+
+export type JobStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface JobInfo<R = unknown> {
+  id: string;
+  kind:
+    | 'import'
+    | 'train'
+    | 'export'
+    | 'predict'
+    | 'backup'
+    | 'project_import'
+    | 'ai_install'
+    | 'benchmark'
+    | 'quality'
+    | 'dataset_export'
+    | 'autolabel'
+    | 'speed'
+    | 'predict_video'
+    | 'workflow'
+    | 'workflow_preview';
+  status: JobStatus;
+  progress: number;
+  detail: Record<string, unknown>;
+  result: R | null;
+  error: ForgeError | null;
+  /** Seconds since the epoch (host clock). Absent from very old hosts. */
+  started_at?: number;
+  finished_at?: number | null;
+}
+
+/** BT-06.03.03: can this build install the AI engine, and is it installed. */
+export interface AiStatus {
+  can_install: boolean;
+  installed: boolean;
+  installing: boolean;
+  /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
+  gpu: boolean;
+}
+
+/** BT-04.04: mask as row-major run lengths (first run is background); size is [height, width]. */
+export interface Rle {
+  size: [number, number];
+  counts: number[];
+}
+
+/** BT-04.04: one box / polygon / mask on an image, in image pixels. */
+export interface Shape {
+  id?: number;
+  class_id: number;
+  kind: 'box' | 'polygon' | 'mask';
+  box?: [number, number, number, number];
+  points?: [number, number][];
+  mask?: Rle;
+  origin?: 'manual' | 'model' | 'imported';
+  confidence?: number | null;
+  review?: 'none' | 'accepted' | 'rejected';
+}
+
+export interface AnnotationIssue {
+  code: 'unlabeled' | 'tiny' | 'outside' | 'duplicate' | 'no_shapes';
+  count?: number;
+  annotation_id?: number;
+  image_id?: number;
+}
+
+/** BT-04.03.13 quality check summary. */
+export interface QualityReport {
+  assessed_at: string | null;
+  images?: number;
+  issues?: Partial<Record<QualityIssue, number>>;
+  flagged?: { id: number; issues: QualityIssue[]; score: number | null }[];
+  near_duplicate_groups?: number;
+  near_duplicate_images?: number;
+}
+export type QualityIssue = 'blurry' | 'dark' | 'bright' | 'low_contrast' | 'small' | 'unreadable';
+
+/** BT-04.03.14 / 16: balance and leakage. */
+export interface DatasetAnalysis {
+  per_class: { class_id: number; name: string; count: number }[];
+  labeled: number;
+  imbalance_ratio: number | null;
+  warnings: {
+    code: 'imbalanced' | 'minority' | 'empty';
+    class_id?: number;
+    ratio?: number;
+    share?: number;
+  }[];
+  groups: number;
+  leakage: { by_image: number; by_session: number };
+  quality_checked: boolean;
+}
+
+/** BT-04.03.18 frozen dataset version. */
+export interface DatasetVersion {
+  id: number;
+  name: string;
+  split_by: 'image' | 'session';
+  seed: number;
+  created_at: string;
+  sha256: string;
+  images: number;
+  runs: number;
+  split: Partial<Record<'train' | 'val' | 'test', number>>;
+}
+
+/** BT-04.02: what the hardware check found (all detected locally; nothing leaves the computer). */
+export interface GpuInfo {
+  vendor: string;
+  name: string;
+  vram_bytes: number | null;
+  vram_free_bytes: number | null;
+  driver: string;
+  compute_capability: number | null;
+  driver_cuda: string | null;
+}
+
+export type CudaState = 'ok' | 'no_gpu' | 'gpu_too_old' | 'engine_missing' | 'cpu_build' | 'driver_too_old';
+
+export interface HardwareWarning {
+  code: 'low_ram' | 'low_vram' | 'low_disk' | 'ram_busy' | 'gpu_unused';
+  have?: number;
+  need?: number;
+  reason?: string;
+}
+
+export interface BenchmarkResult {
+  device: 'cuda' | 'cpu';
+  gpu?: string;
+  architecture: string;
+  image_size: number;
+  batch_requested: number;
+  batch_ok: number;
+  train_images_per_second: number;
+  inference_fps: number;
+  inference_fps_by_size: Record<string, number>;
+  peak_vram_bytes: number | null;
+  synthetic: true;
+}
+
+export interface HardwareInfo {
+  cpu: { name: string; logical_cores: number; architecture?: string };
+  ram: { total_bytes: number; available_bytes: number };
+  disk: { path: string; total_bytes: number; free_bytes: number };
+  gpus: GpuInfo[];
+  video: { name: string; driver: string }[];
+  accelerators: { name: string }[];
+  os: string;
+  engine: {
+    available: boolean;
+    device?: string | null;
+    torch?: string | null;
+    cuda?: string | null;
+    reason?: string | null;
+  };
+  cuda: {
+    state: CudaState;
+    torch_cuda?: string | null;
+    driver_cuda?: string | null;
+    compute_capability?: number;
+    required?: number;
+  };
+  recommended: {
+    device: 'cuda' | 'cpu';
+    cpu_fallback: boolean;
+    fallback_reason: CudaState | null;
+    batch_size: number;
+    image_size: number;
+    architecture: string;
+    warnings: HardwareWarning[];
+  };
+  benchmark: BenchmarkResult | null;
+}
+
+export interface TrainEstimate {
+  train_seconds: number | null;
+  images: number;
+  epochs: number;
+  inference_fps: number | null;
+  approximate: true;
+}
+
+/** BT-04.01.13: what `job.list` returns per job (no result payload). */
+export type JobSummary = Omit<JobInfo, 'result'>;
+
+/** Result of an Auto Label job (BT-04.04.12). */
+export interface AutoLabelResult {
+  images: number;
+  labelled: number;
+  suggestions: number;
+  unreadable: number;
+  unknown_classes: string[];
+}
+
+export interface ImportCounts {
+  total: number;
+  done: number;
+  imported: number;
+  duplicates: number;
+  corrupted: number;
+  unsupported: number;
+}
+
+export interface Architecture {
+  name: string;
+  task: ProjectTask;
+  label: string;
+  description: string;
+}
+
+export interface TrainConfig {
+  architecture: string;
+  epochs: number;
+  batch_size: number;
+  learning_rate: number;
+  image_size: number;
+  device: 'auto' | 'cpu' | 'cuda';
+  pretrained: boolean;
+  /** BT-04.05.13 */
+  optimizer?: 'adamw' | 'sgd';
+  /** BT-04.05.14 (defaults: flip, scale and color on) */
+  augment?: Partial<Record<AugmentKey, boolean>>;
+  patience?: number;
+}
+
+export type AugmentKey = 'flip' | 'vflip' | 'rotate' | 'scale' | 'color';
+
+/** BT-04.05.33-35 resource use sampled while training. */
+export interface ResourceUse {
+  cpu_percent?: number;
+  ram_used_bytes?: number;
+  ram_total_bytes?: number;
+  gpu_percent?: number;
+  vram_used_bytes?: number;
+  vram_total_bytes?: number;
+}
+
+export interface TrainOptions {
+  available: boolean;
+  reason?: 'not_installed' | 'probe_failed';
+  device?: 'cpu' | 'cuda';
+  gpu?: string;
+  vram_bytes?: number;
+  cuda?: string;
+  torch?: string;
+  cpu_threads?: number;
+  cuda_available?: boolean;
+  architectures?: Architecture[];
+  default_architecture?: string;
+  default_by_task?: Partial<Record<ProjectTask, string>>;
+  pretrained?: Record<string, boolean>;
+  defaults?: TrainConfig & { patience: number; seed: number };
+}
+
+export interface EpochMetrics {
+  epoch: number;
+  train_loss: number;
+  /** Classification */
+  train_accuracy?: number;
+  val_loss?: number;
+  val_accuracy?: number;
+  /** BT-04.05.29-32: macro P / R / F1 (classification) or at score 0.5, IoU 0.5 (detection). */
+  val_precision?: number;
+  val_recall?: number;
+  val_f1?: number;
+  /** Detection / segmentation */
+  val_map50?: number;
+  val_map?: number;
+  best?: boolean;
+}
+
+export interface EvaluationCurves {
+  /** [recall, precision] */
+  pr: [number, number][];
+  /** [confidence, f1] */
+  f1_confidence: [number, number][];
+}
+
+export interface ClassificationEvaluation {
+  task?: 'classification';
+  images: number;
+  accuracy: number;
+  macro_precision: number;
+  macro_recall: number;
+  macro_f1: number;
+  per_class: { precision: number; recall: number; f1: number; support: number }[];
+  /** Rows: true class, columns: predicted class (model class order). */
+  confusion: number[][];
+  curves?: EvaluationCurves;
+  /** BT-04.06.07-08: wrongly classified test pictures. */
+  errors?: { index: number; image_id?: number; true: number; pred: number; score: number }[];
+}
+
+export interface DetectionEvaluation {
+  task: 'detection' | 'instance-segmentation';
+  images: number;
+  objects: number;
+  map50: number;
+  map: number;
+  precision: number;
+  recall: number;
+  f1: number;
+  mean_iou: number;
+  iou_kind: 'box' | 'mask';
+  score_threshold: number;
+  per_class: {
+    ap50: number;
+    ap: number;
+    precision: number;
+    recall: number;
+    f1: number;
+    support: number;
+    tp: number;
+    fp: number;
+    fn: number;
+  }[];
+  curves: EvaluationCurves;
+  /** BT-04.06.07-08: test pictures with false positives / false negatives, worst first. */
+  errors: { index: number; image_id?: number; fp: number; fn: number }[];
+}
+
+export type Evaluation = ClassificationEvaluation | DetectionEvaluation;
+
+export function isDetectionEvaluation(e: Evaluation): e is DetectionEvaluation {
+  return e.task === 'detection' || e.task === 'instance-segmentation';
+}
+
+export interface TrainingRun {
+  id: number;
+  architecture: string;
+  config: TrainConfig;
+  status: 'queued' | 'running' | 'paused' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+  /** BT-04.05.18 / .23: has a resume point (last.pt) */
+  resumable?: boolean;
+  test_map50?: number | null;
+  error_code: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  hardware: { device: string; gpu?: string | null } | null;
+  /** BT-04.06.15 model versions: v1, v2 … in creation order, with a short weights hash. */
+  model: {
+    id: number;
+    name: string;
+    version?: number | null;
+    sha256?: string;
+    created_at?: string | null;
+  } | null;
+  dataset_version?: { id: number; name: string } | null;
+  /** All Test-set numbers of the run (BT-04.06.14 compare). */
+  test_metrics?: Record<string, number>;
+  test_accuracy: number | null;
+}
+
+export interface RunDetail {
+  run_id: number;
+  epochs: EpochMetrics[];
+  evaluation: Evaluation | null;
+  classes: { id: number; name: string }[] | null;
+  split: Partial<Record<'train' | 'val' | 'test', number>>;
+}
+
+export interface ExportInfo {
+  name: string;
+  task: ProjectTask;
+  architecture: string;
+  classes: string[];
+  created_at: string | null;
+  speed?: SpeedResult | null;
+}
+
+// ---------------------------------------------------------------- BT-04.07 Workflow Designer
+
+export type FlowKind = 'input' | 'model' | 'output';
+
+export interface FlowNode {
+  id: string;
+  kind: FlowKind;
+  x: number;
+  y: number;
+  config: {
+    source?: 'project' | 'folder';
+    export?: string;
+    threshold?: number;
+    classes?: string[];
+    crop?: boolean;
+    label?: string;
+    format?: 'csv' | 'json';
+  };
+}
+
+export interface FlowGraph {
+  nodes: FlowNode[];
+  edges: { from: string; to: string }[];
+}
+
+export interface FlowProblem {
+  code: string;
+  node?: string | null;
+}
+
+export interface FlowCheck {
+  problems: FlowProblem[];
+  ai_nodes: { used: number | null; allowed: number | null; ok: boolean; code?: string };
+  valid: boolean;
+}
+
+export interface FlowSummary {
+  id: number;
+  name: string;
+  version: number;
+  versions: number;
+  updated_at: string;
+  nodes: number;
+  ai_nodes: number;
+}
+
+export interface FlowRecord {
+  image: string;
+  image_id?: number;
+  /** box = [x, y, width, height] in pixels of the original picture. */
+  results: { node: string; class: string | null; score: number; box?: [number, number, number, number] }[];
+}
+
+export interface FlowTrace {
+  node: string;
+  kind: FlowKind;
+  in: number;
+  out: number;
+  ms: number;
+  errors?: number;
+  samples?: FlowRecord[];
+}
+
+/** BT-04.06.18 numbers from one Output: per picture, and per class over all pictures. */
+export interface FlowMeasure {
+  images: number;
+  images_with_results: number;
+  classes: {
+    class: string;
+    count: number;
+    images: number;
+    area_min: number | null;
+    area_mean: number | null;
+    area_max: number | null;
+    mean_score: number | null;
+  }[];
+  rows: {
+    image: string;
+    objects: number;
+    counts: Record<string, number>;
+    area_px: number | null;
+    area_percent: number | null;
+    mean_score: number | null;
+  }[];
+}
+
+export interface FlowRunResult {
+  images: number;
+  folder: string;
+  files: string[];
+  outputs: Record<string, number>;
+  counts: Record<string, number>;
+  /** Per Output node; rows are capped at 200 here (the summary CSV has every picture). */
+  measures?: Record<string, FlowMeasure>;
+  trace: FlowTrace[];
+}
+
+export interface FlowPreviewResult {
+  image: string;
+  image_id: number | null;
+  outputs: Record<string, FlowRecord[]>;
+  trace: FlowTrace[];
+  debug: boolean;
+  measures?: Record<string, FlowMeasure>;
+}
+
+export interface SpeedResult {
+  device: 'cpu' | 'cuda';
+  device_name: string;
+  input: [number, number];
+  runs: number;
+  mean_ms: number;
+  p50_ms: number;
+  p95_ms: number;
+  fps: number | null;
+  measured_at?: string;
+}
+
+/** BT-04.06.11 model test on a video (evenly spaced frames). */
+export interface VideoTestResult {
+  video: string;
+  fps: number;
+  total_frames: number;
+  threshold: number;
+  counts: Record<string, number>;
+  frames: {
+    frame: number;
+    time_s: number;
+    label?: { class: string | null; score: number };
+    objects?: { class: string | null; score: number; box: [number, number, number, number] }[];
+    error?: string;
+  }[];
+}
+
+export interface Prediction {
+  class_id: number;
+  name: string;
+  score: number;
+}
+
+export interface Detection extends Prediction {
+  /** [x, y, width, height] in pixels of the tested picture */
+  box: [number, number, number, number];
+}
+
+export interface WorkMethods {
+  'dataset.list': {
+    params: { offset: number; limit: number; filter: ImageFilter };
+    result: { total: number; items: ImageItem[] };
+  };
+  'dataset.stats': { params: Record<string, never>; result: DatasetStats };
+  'dataset.remove': { params: { image_ids: number[] }; result: { removed: number } };
+  'class.list': { params: Record<string, never>; result: { classes: ProjectClass[] } };
+  'class.create': { params: { name: string; color?: string }; result: ProjectClass };
+  'class.update': { params: { id: number; name?: string; color?: string }; result: ProjectClass };
+  'class.delete': { params: { id: number }; result: { deleted: true; labels_removed: number } };
+  'annotation.setLabel': {
+    params: { image_ids: number[]; class_id: number | null };
+    result: { updated: number };
+  };
+  'job.get': { params: { id: string }; result: JobInfo };
+  'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
+  'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
+  'ai.status': { params: Record<string, never>; result: AiStatus };
+  'annotation.shapes': {
+    params: { image_id: number };
+    result: { image: { id: number; width: number; height: number }; shapes: Shape[] };
+  };
+  'annotation.saveShapes': {
+    params: { image_id: number; shapes: Shape[] };
+    result: { saved: number; shapes: Shape[] };
+  };
+  'annotation.review': {
+    params: { annotation_ids: number[]; review: 'none' | 'accepted' | 'rejected' };
+    result: { updated: number };
+  };
+  'annotation.pending': {
+    params: { limit?: number };
+    result: {
+      total: number;
+      items: {
+        id: number;
+        image_id: number;
+        class_id: number;
+        kind: string;
+        confidence: number | null;
+        origin: string;
+      }[];
+    };
+  };
+  /** BT-04.04.12 / .14 / .15 suggestions from an exported model of this project (stored for review) */
+  'annotation.autoLabel': {
+    params: { name: string; threshold?: number; scope?: 'unlabeled' | 'selected'; image_ids?: number[] };
+    result: { job_id: string; images: number };
+  };
+  /** BT-04.04.13 Interactive Segmentation: cut one object out of a box (hints refine it). */
+  'annotation.segmentAssist': {
+    params: {
+      image_id: number;
+      box: [number, number, number, number];
+      include?: [number, number][];
+      exclude?: [number, number][];
+    };
+    result: { mask: Rle; area: number; box: [number, number, number, number] };
+  };
+  'annotation.clearSuggestions': { params: Record<string, never>; result: { removed: number } };
+  'annotation.quality': {
+    params: Record<string, never>;
+    result: { counts: Partial<Record<AnnotationIssue['code'], number>>; issues: AnnotationIssue[] };
+  };
+  'dataset.quality': { params: Record<string, never>; result: { job_id: string } };
+  'dataset.qualityReport': { params: Record<string, never>; result: QualityReport };
+  'dataset.analysis': { params: { seed?: number }; result: DatasetAnalysis };
+  'dataset.versions': { params: Record<string, never>; result: { versions: DatasetVersion[] } };
+  'dataset.freeze': {
+    params: { name: string; split_by?: 'image' | 'session'; seed?: number };
+    result: { id: number; split: Record<'train' | 'val' | 'test', number> };
+  };
+  'hardware.info': { params: { refresh?: boolean }; result: HardwareInfo };
+  'hardware.benchmark': {
+    params: {
+      device?: 'auto' | 'cuda' | 'cpu';
+      architecture?: string;
+      image_size?: number;
+      batch_size?: number;
+    };
+    result: { job_id: string };
+  };
+  'hardware.estimate': {
+    params: { images: number; epochs: number };
+    result: { estimate: TrainEstimate | null };
+  };
+  'ai.install': {
+    params: { variant?: 'auto' | 'cuda' | 'cpu' };
+    result: { job_id: string; variant: 'cuda' | 'cpu' };
+  };
+  'train.options': { params: Record<string, never>; result: TrainOptions };
+  'train.start': {
+    params: Partial<TrainConfig> & { split_by?: 'image' | 'session'; version_id?: number; queue?: boolean };
+    result:
+      | { job_id: string; run_id: number; split: Record<'train' | 'val' | 'test', number> }
+      | { queued: true; queue_id: number; position: number };
+  };
+  'train.resume': {
+    params: { run_id: number };
+    result: { job_id: string; run_id: number; split: Record<'train' | 'val' | 'test', number> };
+  };
+  'train.queue': {
+    params: Record<string, never>;
+    result: {
+      queue: { id: number; position: number; queued_at: string; architecture?: string; epochs?: number }[];
+    };
+  };
+  'train.unqueue': { params: { id: number }; result: { removed: number } };
+  'train.stop': { params: Record<string, never>; result: { stopping: boolean } };
+  'train.runs': {
+    params: Record<string, never>;
+    result: { runs: TrainingRun[]; running_job: string | null };
+  };
+  'train.run': { params: { run_id: number }; result: RunDetail };
+  'export.run': { params: { model_id: number }; result: { job_id: string; name: string } };
+  'export.list': { params: Record<string, never>; result: { exports: ExportInfo[] } };
+  // BT-04.07 Workflow Designer
+  'workflow.validate': { params: { graph: FlowGraph }; result: FlowCheck };
+  'workflow.save': {
+    params: { name: string; graph: FlowGraph; new_version?: boolean };
+    result: { id: number; name: string; version: number; updated_at: string };
+  };
+  'workflow.list': { params: Record<string, never>; result: { workflows: FlowSummary[] } };
+  'workflow.get': {
+    params: { id: number };
+    result: { id: number; name: string; version: number; graph: FlowGraph; updated_at: string };
+  };
+  'workflow.versions': {
+    params: { name: string };
+    result: { versions: { id: number; version: number; updated_at: string }[] };
+  };
+  'workflow.delete': { params: { name: string }; result: { removed: number } };
+  /** Runs on this project's pictures (a folder goes through the main process dialog instead). */
+  'workflow.run': {
+    params: { graph: FlowGraph; name?: string; debug?: boolean; limit?: number };
+    result: { job_id: string; images: number };
+  };
+  'workflow.preview': { params: { graph: FlowGraph; image_id: number }; result: { job_id: string } };
+  /** BT-04.06.13 inference speed (batch 1) on this computer; the result is kept with the export. */
+  'export.speed': { params: { name: string; device?: 'auto' | 'cpu' | 'cuda' }; result: { job_id: string } };
+  // BT-04.01.12 Undo / Redo (labels of the next step, null when there is none)
+  'history.state': { params: Record<string, never>; result: HistoryState };
+  'history.undo': { params: Record<string, never>; result: HistoryState & { done: string } };
+  'history.redo': { params: Record<string, never>; result: HistoryState & { done: string } };
+}
+
+export interface HistoryState {
+  undo: string | null;
+  redo: string | null;
+}
+
+export type WorkMethod = keyof WorkMethods;
+
+export interface WorkBridge {
+  call<M extends WorkMethod>(
+    method: M,
+    params: WorkMethods[M]['params'],
+  ): Promise<ForgeResult<WorkMethods[M]['result']>>;
+  /** Opens the system dialog (pictures or a folder) and imports what the user picked. null = cancelled. */
+  importImages(kind: 'files' | 'folder'): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** Opens a picture dialog and runs an exported model on it. null = cancelled. */
+  predict(exportName: string): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** Shows an exported model's folder in the system file manager. */
+  reveal(exportName: string): Promise<boolean>;
+  /** BT-04.03.03-04: video dialog, then frames every `every_seconds` (at most `max_frames` per video). */
+  importVideo(opts: {
+    every_seconds: number;
+    max_frames: number;
+  }): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.03.05-08: folder (or COCO .json) dialog, then pictures with their existing annotations. */
+  importAnnotations(format: AnnotationFormat): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.03.20: folder dialog, then the dataset (or a frozen version) as <split>/<class>/<image> + labels.csv. */
+  exportDataset(versionId: number | null): Promise<ForgeResult<{ job_id: string; folder: string }> | null>;
+  /** BT-04.06.11: video dialog, then the model on `frames` evenly spaced frames. null = cancelled. */
+  predictVideo(
+    exportName: string,
+    opts: { frames: number; threshold: number },
+  ): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.06.12: one camera frame (PNG / JPEG data URL, at most 8 MB) through the model. */
+  predictFrame(exportName: string, dataUrl: string): Promise<ForgeResult<{ job_id: string }> | null>;
+  /** BT-04.06.16: save dialog, then the run's evaluation report as PDF. null = cancelled. */
+  reportPdf(runId: number): Promise<ForgeResult<{ file: string }> | null>;
+  /** BT-04.07.06: folder dialog, then the workflow on the pictures in it. null = cancelled. */
+  runWorkflowOnFolder(params: {
+    graph: FlowGraph;
+    name?: string;
+    debug?: boolean;
+  }): Promise<ForgeResult<{ job_id: string; images: number }> | null>;
+}
+
+export type AnnotationFormat = 'imagefolder' | 'yolo' | 'coco' | 'voc';
+
+/** URL of an image of the open project for <img src> (served by the main process, never a file path). */
+export function imageUrl(projectId: string, imageId: number, kind: 'thumb' | 'full' = 'thumb'): string {
+  return `bt-image://${kind}/${String(imageId)}?p=${encodeURIComponent(projectId)}`;
 }

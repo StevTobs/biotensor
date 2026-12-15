@@ -179,7 +179,7 @@ class LicenseService:
         return self.dto(self._call(lambda: client.activate(license_id, label=label)))
 
     def start_trial(self, params: dict[str, Any]) -> dict[str, Any]:
-        """Lite trial: the server creates it once per organisation; 90 days start at this first activation."""
+        """Lite trial: the server creates it once per organisation; it starts at this first activation."""
         label = self._label(params)
         client = self.client
         lic = self._call(client.start_trial)

@@ -69,3 +69,64 @@
 .home__start .bt-mono {
   overflow-wrap: anywhere;
 }
+
+/* Open Project (BT-04.01.05) */
+.home__project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-2);
+  margin-top: var(--bt-space-4);
+  padding: var(--bt-space-4);
+  border: 1px solid var(--bt-accent);
+  border-radius: var(--bt-radius-md);
+}
+.home__project p {
+  margin: 0;
+}
+.shell__project .bt-badge {
+  margin-left: var(--bt-space-2);
+}
+
+/* Project Settings (BT-04.01.07) */
+.project-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--bt-space-4);
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .project-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.project-settings > [role='alert'],
+.project-settings > p {
+  grid-column: 1 / -1;
+}
+.project-settings__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-4);
+}
+.project-settings__card .bt-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-1);
+}
+.project-settings__actions {
+  display: flex;
+  gap: var(--bt-space-2);
+}
+.project-settings__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bt-space-2);
+  margin: 0;
+}
+.project-settings__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.project-settings__empty {
+  padding: var(--bt-space-6);
+}

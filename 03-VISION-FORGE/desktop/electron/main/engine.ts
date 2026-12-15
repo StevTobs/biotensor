@@ -45,6 +45,11 @@ interface RpcErrorBody {
     allowed?: unknown;
     reason?: unknown;
     feature?: unknown;
+    same_computer?: unknown;
+    read_only_reason?: unknown;
+    classes?: unknown;
+    min_per_class?: unknown;
+    engine_code?: unknown;
   };
 }
 
@@ -58,6 +63,17 @@ function toForgeError(body: RpcErrorBody): ForgeError {
   if (typeof data.allowed === 'number') err.allowed = data.allowed;
   if (typeof data.reason === 'string') err.reason = data.reason.slice(0, 64);
   if (typeof data.feature === 'string') err.feature = data.feature.slice(0, 64);
+  if (typeof data.same_computer === 'boolean') err.same_computer = data.same_computer;
+  if (Array.isArray(data.classes))
+    err.classes = data.classes.filter((c): c is string => typeof c === 'string').slice(0, 10);
+  if (typeof data.min_per_class === 'number') err.min_per_class = data.min_per_class;
+  if (typeof data.engine_code === 'string') err.engine_code = data.engine_code.slice(0, 16);
+  if (
+    data.read_only_reason === 'licence' ||
+    data.read_only_reason === 'newer_schema' ||
+    data.read_only_reason === 'folder_read_only'
+  )
+    err.read_only_reason = data.read_only_reason;
   return err;
 }
 
@@ -213,7 +229,7 @@ export class EngineClient {
     while ((nl = this.stderrBuf.indexOf('\n')) >= 0) {
       const line = this.stderrBuf.slice(0, nl).trim();
       this.stderrBuf = this.stderrBuf.slice(nl + 1);
-      if (line) console.error(JSON.stringify({ source: 'engine', line: line.slice(0, 2000) }));
+      if (line) this.log('info', 'engine', { line: line.slice(0, 2000) });
     }
     if (this.stderrBuf.length > MAX_LINE) this.stderrBuf = '';
   }

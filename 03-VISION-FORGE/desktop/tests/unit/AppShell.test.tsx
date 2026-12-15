@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AppInfo } from '../../shared/ipc';
 import { appInfo, installBridge, licenseBridge, removeBridge } from '../helpers/bridge';
-import { ROUTES } from '../../renderer/src/routes';
+import { ROUTES, findRoute } from '../../renderer/src/routes';
+import { PlaceholderView } from '../../renderer/src/views/PlaceholderView';
 import { AppShell } from '../../renderer/src/shell/AppShell';
 
 const info: AppInfo = appInfo;
@@ -37,9 +38,18 @@ describe('AppShell', () => {
   });
 
   it('says honestly that an area is not ready and names its step', () => {
-    window.location.hash = '#/training';
-    render(<AppShell />);
-    expect(screen.getByText(/ยังไม่พร้อมใช้งาน · BT-04\.05/)).toBeInTheDocument();
+    // Every page of the menu is built now (BT-04.07 was the last); the placeholder still names its step.
+    render(<PlaceholderView route={findRoute('workflow')} />);
+    expect(screen.getByText(/ยังไม่พร้อมใช้งาน · BT-04\.07/)).toBeInTheDocument();
+  });
+
+  it('asks to open a project before the dataset and training pages', () => {
+    for (const page of ['dataset', 'annotation', 'training', 'evaluation', 'workflow', 'export']) {
+      window.location.hash = `#/${page}`;
+      const { unmount } = render(<AppShell />);
+      expect(screen.getByTestId('work-no-project')).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it('reports engine and licence as not connected (no invented state)', () => {

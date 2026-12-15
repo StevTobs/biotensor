@@ -7,19 +7,25 @@
  */
 import { useState, type ReactNode } from 'react';
 import { ActivationScreen } from './ActivationScreen';
+import { useT } from '../i18n';
 import { useLicense } from './LicenseContext';
 import { LINKS, errorMessage, stateMessage } from './messages';
 
 export function LicenseGate({ children }: { children: ReactNode }) {
   const { status, engineError, loading } = useLicense();
+  const tr = useT();
 
   if (loading && !status) {
     return (
       <div className="activation" data-testid="license-checking">
-        <span className="bt-spinner-wrap" role="status" aria-label="กำลังตรวจสอบสิทธิ์ใช้งาน">
+        <span
+          className="bt-spinner-wrap"
+          role="status"
+          aria-label={tr('กำลังตรวจสอบสิทธิ์ใช้งาน', 'Checking License')}
+        >
           <span className="bt-spinner" />
         </span>
-        <p className="bt-caption">กำลังตรวจสอบสิทธิ์ใช้งาน…</p>
+        <p className="bt-caption">{tr('กำลังตรวจสอบสิทธิ์ใช้งาน…', 'Checking License…')}</p>
       </div>
     );
   }
@@ -30,15 +36,20 @@ export function LicenseGate({ children }: { children: ReactNode }) {
 
 function EngineProblem({ message }: { message: string | null }) {
   const { refresh } = useLicense();
+  const tr = useT();
   const [busy, setBusy] = useState(false);
   return (
     <div className="activation" data-testid="engine-problem">
       <section className="activation__card bt-card bt-card--raised" aria-labelledby="engine-title">
         <h1 id="engine-title" className="bt-h2">
-          ตรวจสอบสิทธิ์ใช้งานไม่ได้
+          {tr('ตรวจสอบสิทธิ์ใช้งานไม่ได้', 'Cannot check License')}
         </h1>
         <p className="activation__body">
-          {message ?? 'AI Engine ไม่ตอบสนอง'} สิทธิ์ใช้งานบนเครื่องไม่ได้หายไป ลองอีกครั้ง หรือปิดแล้วเปิดโปรแกรมใหม่
+          {message ?? tr('AI Engine ไม่ตอบสนอง', 'The AI Engine is not responding.')}{' '}
+          {tr(
+            'สิทธิ์ใช้งานบนเครื่องไม่ได้หายไป ลองอีกครั้ง หรือปิดแล้วเปิดโปรแกรมใหม่',
+            'The License on this computer is not lost. Try again, or close and reopen the app.',
+          )}
         </p>
         <button
           type="button"
@@ -51,7 +62,7 @@ function EngineProblem({ message }: { message: string | null }) {
             });
           }}
         >
-          {busy ? 'กำลังลองใหม่…' : 'ลองอีกครั้ง'}
+          {busy ? tr('กำลังลองใหม่…', 'Retrying…') : tr('ลองอีกครั้ง', 'Try again')}
         </button>
       </section>
     </div>
@@ -61,6 +72,7 @@ function EngineProblem({ message }: { message: string | null }) {
 /** Banner above the content when the licence needs attention but the app stays open. */
 export function LicenseBanner() {
   const { status, refresh } = useLicense();
+  const tr = useT();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   if (!status || (status.state !== 'grace' && status.state !== 'expired')) return null;
@@ -91,7 +103,7 @@ export function LicenseBanner() {
               });
           }}
         >
-          {busy ? 'กำลังตรวจสอบ…' : 'ตรวจสอบอีกครั้ง'}
+          {busy ? tr('กำลังตรวจสอบ…', 'Checking…') : tr('ตรวจสอบอีกครั้ง', 'Check again')}
         </button>
         {status.state === 'expired' && (
           <button
@@ -99,7 +111,7 @@ export function LicenseBanner() {
             className="bt-btn bt-btn--ghost bt-btn--sm"
             onClick={() => void window.forge?.shell.openExternal(LINKS.contactSales)}
           >
-            ต่ออายุ / ติดต่อฝ่ายขาย
+            {tr('ต่ออายุ / ติดต่อฝ่ายขาย', 'Renew / Contact Sales')}
           </button>
         )}
       </div>

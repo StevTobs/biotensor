@@ -7,3 +7,6 @@ evidence/
 
 # local licence server config (BT-04.01.02)
 config/forge.config.local.json
+
+# installer build output (BT-06.03)
+release/

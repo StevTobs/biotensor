@@ -1,0 +1,297 @@
+"""Open a .btpkg and pick the model file that runs best on this computer (RUNTIME_ARCHITECTURE §2).
+
+Order: TensorRT (only when its target matches this GPU) > OpenVINO > ONNX (CUDA → DirectML → CPU) > TFLite.
+Hailo HEF needs a Hailo device and its runtime; it is skipped when they are not present.
+Every package is checked by biotensor_package.open_package before any file is used (hashes, zip safety,
+schema, signature). No model is ever downloaded or sent anywhere.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import shutil
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from biotensor_package import OpenedPackage, PackageError, open_package
+from PIL import Image
+
+from biotensor_runtime import __version__
+from biotensor_runtime.errors import RuntimeErrorCode, RuntimeFailure
+from biotensor_runtime.pipeline import decode, preprocess
+
+FORMAT_ORDER = {"tensorrt": 0, "openvino": 1, "onnx": 2, "tflite": 3, "hailo-hef": 4}
+PRECISION_ORDER = {"fp16": 0, "fp32": 1, "int8": 2}  # on GPU fp16 first; CPU order below
+
+
+def _has(module: str) -> bool:
+    return importlib.util.find_spec(module) is not None
+
+
+class _Runner:
+    name = ""
+
+    def run(self, x: np.ndarray) -> dict[str, np.ndarray]:  # pragma: no cover - interface
+        raise NotImplementedError
+
+    def close(self) -> None:
+        return None
+
+
+class _OnnxRunner(_Runner):
+    def __init__(self, path: Path, entry: dict[str, Any], device: str) -> None:
+        import onnxruntime as ort
+
+        available = ort.get_available_providers()
+        gpus = ["CUDAExecutionProvider", "DmlExecutionProvider"]
+        wanted = {"auto": gpus, "gpu": gpus, "cuda": gpus[:1], "dml": gpus[1:], "cpu": []}
+        if device not in wanted:
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"ONNX Runtime cannot use device '{device}'.")
+        providers = [p for p in wanted[device] if p in available] + ["CPUExecutionProvider"]
+        if device not in ("auto", "cpu") and providers == ["CPUExecutionProvider"]:
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"Device '{device}' is not available on this computer.")
+        so = ort.SessionOptions()
+        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        so.log_severity_level = 3
+        self.session = ort.InferenceSession(str(path), sess_options=so, providers=providers)
+        self.input_name = entry.get("input_name") or self.session.get_inputs()[0].name
+        self.outputs = [o.name for o in self.session.get_outputs()]
+        self.name = f"onnx/{self.session.get_providers()[0].replace('ExecutionProvider', '').lower()}"
+
+    def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
+        return dict(zip(self.outputs, self.session.run(None, {self.input_name: x}), strict=True))
+
+
+class _OpenVinoRunner(_Runner):
+    def __init__(self, path: Path, entry: dict[str, Any], device: str) -> None:
+        os.environ.setdefault("OPENVINO_TELEMETRY", "0")
+        import openvino as ov
+
+        core = ov.Core()
+        target = {"auto": "CPU", "cpu": "CPU", "gpu": "GPU", "npu": "NPU"}.get(device)
+        if target is None or target not in core.available_devices:
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"OpenVINO device '{device}' is not available.")
+        self.compiled = core.compile_model(core.read_model(str(path)), target)
+        self.outputs = [o.get_any_name() for o in self.compiled.outputs]
+        self.name = f"openvino/{target.lower()}"
+
+    def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
+        res = self.compiled([x])
+        return {name: np.asarray(res[out]) for name, out in zip(self.outputs, self.compiled.outputs, strict=True)}
+
+
+class _TfliteRunner(_Runner):
+    def __init__(self, path: Path, entry: dict[str, Any], device: str) -> None:
+        if device not in ("auto", "cpu"):
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "TFLite runs on the CPU here.")
+        try:
+            from ai_edge_litert.interpreter import Interpreter
+        except ImportError:  # pragma: no cover - depends on what is installed
+            from tensorflow.lite import Interpreter  # type: ignore[no-redef]
+        self.interp = Interpreter(model_path=str(path))
+        self.interp.allocate_tensors()
+        self.inp = self.interp.get_input_details()[0]
+        details = self.interp.get_output_details()
+        names = entry.get("outputs") or [d["name"] for d in details]
+        # TFLite renames outputs; the converter keeps their order, the manifest keeps the names.
+        self.out = list(zip(names, sorted(details, key=lambda d: d["index"]), strict=False))
+        self.name = "tflite/cpu"
+
+    def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
+        if tuple(self.inp["shape"]) != x.shape:
+            self.interp.resize_tensor_input(self.inp["index"], x.shape)
+            self.interp.allocate_tensors()
+        self.interp.set_tensor(self.inp["index"], x.astype(self.inp["dtype"]))
+        self.interp.invoke()
+        return {name: self.interp.get_tensor(d["index"]).astype(np.float32) for name, d in self.out}
+
+
+class _TensorRtRunner(_Runner):
+    def __init__(self, path: Path, entry: dict[str, Any], device: str) -> None:
+        if device not in ("auto", "cuda"):
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "TensorRT needs an NVIDIA GPU.")
+        import tensorrt as trt
+        import torch
+
+        if not torch.cuda.is_available():
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "No NVIDIA GPU is available.")
+        self.torch, self.trt = torch, trt
+        logger = trt.Logger(trt.Logger.ERROR)
+        self.engine = trt.Runtime(logger).deserialize_cuda_engine(path.read_bytes())
+        if self.engine is None:
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "The TensorRT engine does not load on this GPU or TensorRT version.")
+        self.ctx = self.engine.create_execution_context()
+        names = [self.engine.get_tensor_name(i) for i in range(self.engine.num_io_tensors)]
+        self.input_name = next(n for n in names if self.engine.get_tensor_mode(n) == trt.TensorIOMode.INPUT)
+        self.outputs = [n for n in names if n != self.input_name]
+        self.name = "tensorrt/cuda"
+
+    def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
+        torch = self.torch
+        inp = torch.from_numpy(np.ascontiguousarray(x)).cuda()
+        self.ctx.set_input_shape(self.input_name, tuple(x.shape))
+        self.ctx.set_tensor_address(self.input_name, inp.data_ptr())
+        bufs = {}
+        for n in self.outputs:
+            shape = tuple(self.ctx.get_tensor_shape(n))
+            dtype = torch.float16 if self.engine.get_tensor_dtype(n) == self.trt.DataType.HALF else torch.float32
+            bufs[n] = torch.empty(shape, dtype=dtype, device="cuda")
+            self.ctx.set_tensor_address(n, bufs[n].data_ptr())
+        stream = torch.cuda.current_stream()
+        if not self.ctx.execute_async_v3(stream.cuda_stream):
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "TensorRT inference failed.")
+        stream.synchronize()
+        return {n: b.float().cpu().numpy() for n, b in bufs.items()}
+
+
+RUNNERS = {
+    "onnx": ("onnxruntime", _OnnxRunner),
+    "openvino": ("openvino", _OpenVinoRunner),
+    "tflite": (None, _TfliteRunner),
+    "tensorrt": ("tensorrt", _TensorRtRunner),
+}
+
+
+def _gpu_target() -> str | None:
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            major, minor = torch.cuda.get_device_capability(0)
+            return f"sm{major}{minor}"
+    except Exception:  # noqa: BLE001,S110 - torch is optional for the runtime
+        pass
+    return None
+
+
+def candidates(manifest: dict[str, Any], device: str = "auto", prefer: str | None = None) -> list[dict[str, Any]]:
+    """Model entries worth trying on this computer, best first."""
+    gpu = device in ("auto", "cuda") and _gpu_target()
+    out = []
+    for m in manifest["models"]:
+        fmt = m["format"]
+        if prefer and fmt != prefer:
+            continue
+        module = RUNNERS.get(fmt, (None, None))[0]
+        if fmt not in RUNNERS:
+            continue
+        if fmt == "tflite" and not (_has("ai_edge_litert") or _has("tensorflow")):
+            continue
+        if module and not _has(module):
+            continue
+        if fmt == "tensorrt" and (not gpu or m.get("target", "").replace("_", "") != gpu):
+            continue
+        out.append(m)
+    on_gpu = bool(gpu) or device in ("dml", "gpu")
+    prec = PRECISION_ORDER if on_gpu else {"fp32": 0, "int8": 1, "fp16": 2}
+    return sorted(out, key=lambda m: (FORMAT_ORDER[m["format"]], prec[m["precision"]]))
+
+
+@dataclass
+class LoadedModel:
+    model_id: str
+    manifest: dict[str, Any]
+    entry: dict[str, Any]
+    runner: _Runner
+    signature: str
+    folder: Path
+    stats: dict[str, Any] = field(default_factory=lambda: {"requests": 0, "total_ms": 0.0})
+
+    @property
+    def name(self) -> str:
+        return self.manifest["name"]
+
+    @property
+    def version(self) -> str:
+        return self.manifest["version"]
+
+    def info(self) -> dict[str, Any]:
+        m = self.manifest
+        return {
+            "model_id": self.model_id,
+            "name": m["name"],
+            "version": m["version"],
+            "task": m["task"],
+            "classes": [c["name"] for c in m["classes"]],
+            "file": self.entry["path"],
+            "format": self.entry["format"],
+            "precision": self.entry["precision"],
+            "backend": self.runner.name,
+            "signature": self.signature,
+            "requires": m["runtime"].get("requires", []),
+            "requests": self.stats["requests"],
+        }
+
+    def infer(self, im: Image.Image, *, threshold: float | None = None, masks: bool = True) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        layout = self.entry.get("layout", self.manifest["input"]["layout"])
+        x = preprocess(im, self.manifest["input"], layout)
+        t1 = time.perf_counter()
+        out = self.runner.run(x)
+        t2 = time.perf_counter()
+        results = decode(self.manifest, out, im.width, im.height, threshold=threshold, masks=masks)
+        t3 = time.perf_counter()
+        total = (t3 - t0) * 1000
+        self.stats["requests"] += 1
+        self.stats["total_ms"] += total
+        return {
+            "model_id": self.model_id,
+            "model_version": self.version,
+            "image": {"w": im.width, "h": im.height},
+            "results": results,
+            "timing_ms": {
+                "preprocess": round((t1 - t0) * 1000, 2),
+                "inference": round((t2 - t1) * 1000, 2),
+                "postprocess": round((t3 - t2) * 1000, 2),
+                "total": round(total, 2),
+            },
+        }
+
+    def close(self) -> None:
+        self.runner.close()
+        shutil.rmtree(self.folder, ignore_errors=True)
+
+
+def load_package(
+    path: Path,
+    *,
+    device: str = "auto",
+    prefer: str | None = None,
+    trusted_keys: dict[str, str] | None = None,
+    require_trusted: bool = False,
+    model_id: str | None = None,
+    work_dir: Path | None = None,
+) -> LoadedModel:
+    """Check the package, extract it to a private folder and load the best model file that works here."""
+    path = Path(path)
+    if not path.is_file():
+        raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"Package '{path.name}' was not found.", 404)
+    folder = Path(tempfile.mkdtemp(prefix="btrt-", dir=work_dir))
+    try:
+        opened: OpenedPackage = open_package(
+            path, extract_to=folder, trusted_keys=trusted_keys, require_trusted_signature=require_trusted, runtime_version=__version__
+        )
+    except PackageError as e:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise RuntimeFailure(e.code, e.message if hasattr(e, "message") else str(e), 422) from None
+    manifest = opened.manifest
+    tried: list[str] = []
+    for entry in candidates(manifest, device, prefer):
+        try:
+            runner = RUNNERS[entry["format"]][1](opened.files[entry["path"]], entry, device)
+        except RuntimeFailure as e:
+            tried.append(f"{entry['path']}: {e.message}")
+            continue
+        except Exception as e:  # noqa: BLE001 - a backend that cannot load this file: try the next one
+            tried.append(f"{entry['path']}: {type(e).__name__}")
+            continue
+        return LoadedModel(model_id or uuid.uuid4().hex[:12], manifest, entry, runner, opened.signature, folder)
+    shutil.rmtree(folder, ignore_errors=True)
+    detail = "; ".join(tried) if tried else "no model file in it can run with the software installed here"
+    raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"The package cannot run on this computer ({detail}).", 422)

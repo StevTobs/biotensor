@@ -10,9 +10,11 @@ export const statusLabel: Record<Status, { en: string; th: string }> = {
   'coming-soon': { en: 'Coming Soon', th: 'เร็ว ๆ นี้' },
 };
 
-// Real status as of the latest update. No installer has been released yet.
+// Real status as of the latest update. Vision Forge 0.1.0 (Windows 64-bit) has been downloadable since
+// 2026-12-15 (License Server /v1/releases); Lite is the free trial, so it is Early Access. Professional and
+// Enterprise licenses still go through sales.
 export const productStatus = {
-  forgeLite: 'coming-soon',
+  forgeLite: 'early-access',
   forgePro: 'coming-soon',
   forgeEnterprise: 'coming-soon',
   runtimeFree: 'coming-soon',

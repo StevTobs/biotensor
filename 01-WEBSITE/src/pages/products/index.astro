@@ -41,7 +41,7 @@ import '../../styles/pages.css';
                 <p>
                   <Text text={product} />
                 </p>
-                <ProductAvailability status="Coming Soon" />
+                <ProductAvailability status={product.availability} />
                 <a class="card-link" href={product.href ?? '/contact/'}>
                   <Text
                     text={

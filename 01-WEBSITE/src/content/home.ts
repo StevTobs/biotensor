@@ -112,20 +112,23 @@ export const technologies = [
     th: 'การเชื่อมต่อระบบเดิมตามขอบเขตแต่ละโครงการ',
   },
 ];
+type Availability = 'Available' | 'Early Access' | 'Coming Soon';
 export const products = [
   {
     name: 'BIOTENSOR Vision Forge',
     role: 'BUILD',
     mark: '01',
     href: '/products/vision-forge/',
-    en: 'A planned no-code workspace for datasets, annotation, training, evaluation, workflow design, and model export.',
-    th: 'แพลตฟอร์ม No-Code ตามแผน สำหรับ Dataset, Annotation, Training, Evaluation, Workflow Design และ Model Export',
+    availability: 'Early Access' as Availability,
+    en: 'A no-code workspace for datasets, annotation, training, evaluation, workflow design, and model export. Early Access for Windows.',
+    th: 'แพลตฟอร์ม No-Code สำหรับ Dataset, Annotation, Training, Evaluation, Workflow Design และ Model Export เปิดให้ทดลองใช้บน Windows',
   },
   {
     name: 'BIOTENSOR Vision Runtime',
     role: 'OPERATE',
     mark: '02',
     href: null,
+    availability: 'Coming Soon' as Availability,
     en: 'The planned platform for running AI models and workflows in your deployment environment.',
     th: 'แพลตฟอร์มตามแผนสำหรับนำ AI Model และ Workflow ไปประมวลผลในสภาพแวดล้อมใช้งานจริง',
   },
@@ -134,6 +137,7 @@ export const products = [
     role: 'APPLY',
     mark: '03',
     href: '/products/tgts/',
+    availability: 'Coming Soon' as Availability,
     en: 'Tilapia Growth Tracking System. Computer vision for tracking red tilapia growth.',
     th: 'Tilapia Growth Tracking System ใช้ Computer Vision เพื่อติดตามการเติบโตของปลาทับทิม',
   },
@@ -142,6 +146,7 @@ export const products = [
     role: 'INTEGRATE',
     mark: '04',
     href: null,
+    availability: 'Coming Soon' as Availability,
     en: 'AI system design, development, and integration for enterprise projects.',
     th: 'บริการออกแบบ พัฒนา และบูรณาการระบบ AI สำหรับองค์กร',
   },

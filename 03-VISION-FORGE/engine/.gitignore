@@ -9,3 +9,7 @@ __pycache__/
 *.pth
 *.ckpt
 exports/
+build/
+*.btpkg
+*.onnx
+converted/

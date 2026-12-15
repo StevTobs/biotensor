@@ -41,6 +41,20 @@ class TrainErrorCode(StrEnum):
     INTERNAL = "BT-ENG-3010"
 
 
+class ConvertErrorCode(StrEnum):
+    """BT-05.01.02-17: converting a native export to deployment formats and packaging it."""
+
+    UNSUPPORTED_TARGET = "BT-ENG-4101"  # format / precision combination not offered
+    TOOLCHAIN_MISSING = "BT-ENG-4102"  # the converter or its runtime is not installed on this computer
+    CONVERSION_FAILED = "BT-ENG-4103"  # the converter refused the model
+    INCOMPATIBLE_MODEL = "BT-ENG-4104"  # compatibility check: operator / shape / size not supported by the target
+    CALIBRATION_INVALID = "BT-ENG-4105"  # INT8 calibration pictures missing, unreadable or too few
+    CONSISTENCY_FAILED = "BT-ENG-4106"  # converted model does not reproduce the native model
+    ACCURACY_DROP = "BT-ENG-4107"  # measured accuracy dropped more than allowed
+    PACKAGE_INVALID = "BT-ENG-4108"  # deployment package failed its checks (manifest, hash, size, path)
+    SIGNATURE_INVALID = "BT-ENG-4109"  # integrity: signature missing / wrong / unknown key
+
+
 class EngineError(Exception):
     """An expected failure with a stable code.
 
@@ -48,7 +62,9 @@ class EngineError(Exception):
     stack traces or file contents: only file names and what to do next.
     """
 
-    def __init__(self, code: ExportErrorCode | TrainErrorCode, message: str, *, report: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self, code: ExportErrorCode | TrainErrorCode | ConvertErrorCode, message: str, *, report: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(f"{code.value}: {message}")
         self.code = code
         self.message = message

@@ -13,6 +13,7 @@ DETR-like): ``pred_logits`` [B, Q, C + 1] (last column = no object), ``pred_boxe
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -78,6 +79,15 @@ class Detector(nn.Module):
         self.num_classes = num_classes
         self.masks = masks
 
+    # Conversion hints (BT-05.01.02): pred_masks holds probabilities, and the traceable graph takes one image.
+    mask_is_probability = True
+    export_batch_size = 1
+    int8_node_scope = "/backbone/"
+
+    def export_module(self, precision: str = "fp32") -> nn.Module:
+        """Traceable one-image graph; ``fp16`` runs backbone and heads in half precision (BT-05.01.07)."""
+        return ExportableDetector(self, half=precision == "fp16")
+
     def detect(self, x: torch.Tensor) -> list[dict[str, torch.Tensor]]:
         """Raw torchvision detections (labels 1..C, boxes xyxy in input pixels, masks [N, 1, H, W])."""
         out: list[dict[str, torch.Tensor]] = self.net(list(x))
@@ -117,6 +127,77 @@ class Detector(nn.Module):
         out["pred_boxes"] = boxes
         if masks is not None:
             out["pred_masks"] = masks
+        return out
+
+
+class _Half(nn.Module):
+    """Runs a sub-module in float16 and returns float32 (inputs / outputs: tensor, list, tuple or dict)."""
+
+    def __init__(self, inner: nn.Module) -> None:
+        super().__init__()
+        self.inner = inner.half()
+        self.out_channels = getattr(inner, "out_channels", None)
+
+    @staticmethod
+    def _cast(v: Any, dtype: torch.dtype) -> Any:
+        if isinstance(v, torch.Tensor):
+            return v.to(dtype) if v.is_floating_point() else v
+        if isinstance(v, dict):
+            return type(v)((k, _Half._cast(x, dtype)) for k, x in v.items())
+        if isinstance(v, list | tuple):
+            return type(v)(_Half._cast(x, dtype) for x in v)
+        return v
+
+    def forward(self, *args: Any) -> Any:
+        return self._cast(self.inner(*self._cast(args, torch.float16)), torch.float32)
+
+
+class ExportableDetector(nn.Module):
+    """One-image graph of a Detector for ONNX tracing (BT-05.01.02).
+
+    ``Detector.pack`` uses Python loops and ``int()`` on the number of detections, which a tracer freezes
+    into constants. This module computes the same outputs with tensor operations only, so the count stays
+    dynamic in the graph. Input [1, 3, H, W]; outputs are identical to ``Detector.forward`` for one image.
+    """
+
+    def __init__(self, detector: Detector, half: bool = False) -> None:
+        super().__init__()
+        self.net = copy.deepcopy(detector.net) if half else detector.net
+        self.num_classes = detector.num_classes
+        self.masks = detector.masks
+        if half:
+            # compute-heavy parts in FP16; anchors, box decoding, NMS, ROI sampling and mask pasting stay FP32
+            n = self.net
+            n.backbone = _Half(n.backbone)
+            n.rpn.head = _Half(n.rpn.head)
+            n.roi_heads.box_head = _Half(n.roi_heads.box_head)
+            n.roi_heads.box_predictor = _Half(n.roi_heads.box_predictor)
+            if getattr(n.roi_heads, "mask_head", None) is not None:
+                n.roi_heads.mask_head = _Half(n.roi_heads.mask_head)
+                n.roi_heads.mask_predictor = _Half(n.roi_heads.mask_predictor)
+
+    def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+        h, w = x.shape[-2], x.shape[-1]
+        d = self.net([x[0]])[0]
+        q, c = MAX_DETECTIONS, self.num_classes
+        s = d["scores"][:q].clamp(1e-6, 1 - 1e-6)
+        n = s.shape[0]
+        labels = (d["labels"][:q] - 1).clamp(0, c - 1)
+        hit = labels.unsqueeze(1) == torch.arange(c, device=x.device).unsqueeze(0)  # [n, c]
+        cls = torch.where(hit, torch.log(s).unsqueeze(1), torch.full_like(hit, NO_OBJECT_LOGIT, dtype=s.dtype))
+        rows = torch.cat([cls, torch.log1p(-s).unsqueeze(1)], dim=1)
+        empty_row = torch.cat([torch.full((q, c), NO_OBJECT_LOGIT, device=x.device), torch.zeros((q, 1), device=x.device)], 1)
+        logits = torch.cat([rows, empty_row[n:]], dim=0)
+        xyxy = d["boxes"][:q]
+        cxcywh = torch.stack(
+            [(xyxy[:, 0] + xyxy[:, 2]) / 2 / w, (xyxy[:, 1] + xyxy[:, 3]) / 2 / h,
+             (xyxy[:, 2] - xyxy[:, 0]) / w, (xyxy[:, 3] - xyxy[:, 1]) / h], dim=1)
+        boxes = torch.cat([cxcywh, torch.zeros((q, 4), device=x.device)[n:]], dim=0)
+        out = {"pred_logits": logits.unsqueeze(0), "pred_boxes": boxes.unsqueeze(0)}
+        if self.masks:
+            mh, mw = max(1, int(h) // MASK_STRIDE), max(1, int(w) // MASK_STRIDE)
+            m = F.interpolate(d["masks"][:q], size=(mh, mw), mode="bilinear", align_corners=False)[:, 0]
+            out["pred_masks"] = torch.cat([m, torch.zeros((q, mh, mw), device=x.device)[n:]], dim=0).unsqueeze(0)
         return out
 
 

@@ -68,6 +68,8 @@ cpSync(uvExe, path.join(stage, 'uv', 'uv.exe'));
 step('AI engine wheel + weights list');
 mkdirSync(path.join(stage, 'ai'));
 run('uv', ['build', '--wheel', '--no-config', '--out-dir', path.join(stage, 'ai'), engineDir]);
+// the engine's model-package library (07-SHARED, not on PyPI) is installed from the same folder
+run('uv', ['build', '--wheel', '--no-config', '--out-dir', path.join(stage, 'ai'), path.join(forge, '..', '07-SHARED', 'shared-sdk', 'btpkg')]);
 cpSync(
   path.join(engineDir, 'biotensor_engine', 'models', 'weights.json'),
   path.join(stage, 'ai', 'weights.json'),

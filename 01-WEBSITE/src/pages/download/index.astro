@@ -49,8 +49,8 @@ import '../../styles/account.css';
           <h2><T en="Available downloads" th="ดาวน์โหลดได้" /></h2>
           <p class="muted">
             <T
-              en="Each download link works once and expires after 10 minutes."
-              th="ลิงก์ดาวน์โหลดใช้ได้ครั้งเดียว และหมดอายุใน 10 นาที"
+              en="Each download link works once and expires after 10 minutes. If a download stops, select Download again for a new link."
+              th="ลิงก์ดาวน์โหลดใช้ได้ครั้งเดียว และหมดอายุใน 10 นาที หากดาวน์โหลดสะดุด ให้กดดาวน์โหลดอีกครั้งเพื่อรับลิงก์ใหม่"
             />
           </p>
           <ul class="release-list" id="release-list"></ul>
@@ -160,6 +160,15 @@ import '../../styles/account.css';
     }
   }
 
+  const platformName: Record<string, string> = {
+    'windows-x64': 'Windows 64-bit',
+    'linux-x64': 'Linux 64-bit',
+  };
+  function sizeText(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    return `${Math.round(bytes / 1_048_576)} MB`;
+  }
+
   function renderReleases(releases: Release[]) {
     $('#downloads-closed').hidden = releases.length > 0;
     $('#downloads-open').hidden = releases.length === 0;
@@ -174,11 +183,31 @@ import '../../styles/account.css';
           date.textContent = release.released_at;
           meta.append(date);
         }
-        if (release.platforms?.length) {
+        const files = release.files ?? [];
+        if (files.length) {
+          for (const file of files) {
+            const span = el('span');
+            span.textContent = `${platformName[file.platform] ?? file.platform} · ${sizeText(file.size)}`;
+            meta.append(span);
+          }
+        } else if (release.platforms?.length) {
           const platforms = el('span');
-          platforms.textContent = release.platforms.join(', ');
+          platforms.textContent = release.platforms
+            .map((p) => platformName[p] ?? p)
+            .join(', ');
           meta.append(platforms);
         }
+        const checks = files
+          .filter((f) => /^[0-9a-f]{64}$/i.test(f.sha256))
+          .map((f) => {
+            const p = el('p', undefined, 'release-hash');
+            const label = el('span', { en: 'SHA-256', th: 'SHA-256' });
+            const code = el('code');
+            code.textContent = f.sha256.toLowerCase();
+            code.title = f.name;
+            p.append(label, ' ', code);
+            return p;
+          });
         const button = el(
           'button',
           { en: 'Download', th: 'ดาวน์โหลด' },
@@ -206,7 +235,7 @@ import '../../styles/account.css';
         );
         const row = el('div', undefined, 'account-actions');
         row.append(button);
-        item.append(title, meta, row);
+        item.append(title, meta, ...checks, row);
         return item;
       }),
     );

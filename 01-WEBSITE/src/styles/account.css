@@ -1,3 +1,4 @@
+@import './tokens.css';
 /* Account pages and Download Center client area (BT-02.01.11–13, BT-02.01.21). */
 
 .account-panel {
@@ -282,4 +283,15 @@ main .section .account-panel h2 {
 .contact-edit > .form,
 .contact-edit > .hint {
   margin-top: var(--bt-space-3);
+}
+
+/* Installer checksum on the Download Center (API 0.6.0 files[].sha256). */
+.release-hash {
+  margin: var(--bt-space-2) 0 0;
+  font-size: 0.82rem;
+  color: var(--bt-color-steel-600);
+  overflow-wrap: anywhere;
+}
+.release-hash code {
+  font-family: ui-monospace, Consolas, monospace;
 }

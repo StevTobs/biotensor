@@ -181,6 +181,18 @@ export function projectBridge() {
       Object.assign(saved, changes);
       return ok<OpenProjectInfo>(openProject({ ...saved }));
     }),
+    rollbackUpgrade: vi.fn(async () =>
+      ok<OpenProjectInfo>(
+        openProject({
+          rollback: null,
+          rolled_back: {
+            from_version: 2,
+            to_version: 1,
+            kept: 'upgrade-backups/project-v2-before-rollback-sample.db',
+          },
+        }),
+      ),
+    ),
     importProject: vi.fn(async (): Promise<ForgeResult<{ job_id: string; name: string }> | null> =>
       ok({ job_id: '7a3c2f4e-0000-4000-8000-0000000000c1', name: 'Sample' }),
     ),

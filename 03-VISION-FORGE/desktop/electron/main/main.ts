@@ -571,6 +571,11 @@ if (!app.requestSingleInstanceLock()) {
       // Counting files in a large Project can take a while
       return engine.call('project.settings', {}, PROJECT_OPEN_TIMEOUT_MS);
     });
+    ipcMain.handle(IPC.projectRollbackUpgrade, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.rollbackUpgrade', {}, PROJECT_OPEN_TIMEOUT_MS);
+    });
     ipcMain.handle(IPC.projectUpdate, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
       const changes = isTrustedSender(event.sender, event.senderFrame?.url)
         ? sanitizeProjectUpdate(raw)

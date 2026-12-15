@@ -68,6 +68,7 @@ NO_OPEN_PROJECT = "BT-ENG-2013"
 PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
 UPGRADE_FAILED = "BT-ENG-2015"     # an older project could not be upgraded; it is unchanged and a copy is kept
 UPGRADE_BACKUP_DIR = "upgrade-backups"
+ROLLBACK_UNAVAILABLE = "BT-ENG-2016"  # no usable pre-upgrade copy to go back to (BT-06.03.12)
 INTERRUPTED = "BT-ENG-2207"        # a training run was cut off by a crash or power loss (crash recovery)
 
 SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
@@ -324,9 +325,12 @@ class ProjectService:
 
         recovered = self._recover(folder, conn) if reason is None else None
         feature = TASK_FEATURES.get(info["task"])
+        rollback = self._rollback_candidate(folder) if reason == "newer_schema" else None
         summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
                    "task_included": bool(st and feature and st.has(feature)), "recovered": recovered,
-                   "upgraded": upgraded}
+                   "upgraded": upgraded,
+                   "rollback": {"file": f"{UPGRADE_BACKUP_DIR}/{rollback[0].name}", "schema_version": rollback[1]}
+                   if rollback else None}
         self._open = OpenProject(folder, conn, lock, summary)
         if self.recent:
             self.recent.record(summary)
@@ -384,6 +388,100 @@ class ProjectService:
         log("project_upgraded", from_version=from_version, to_version=SCHEMA_VERSION)
         return {"from_version": from_version, "to_version": SCHEMA_VERSION,
                 "backup": f"{UPGRADE_BACKUP_DIR}/{backup.name}"}
+
+    @staticmethod
+    def _rollback_candidate(folder: Path) -> tuple[Path, int] | None:
+        """BT-06.03.12: the newest pre-upgrade copy this version can open (schema_version <= SCHEMA_VERSION)."""
+        backup_dir = folder / UPGRADE_BACKUP_DIR
+        if not backup_dir.is_dir():
+            return None
+        for path in sorted(backup_dir.glob("project-v*.db"), reverse=True):
+            if "-before-rollback-" in path.name or not path.is_file() or path.is_symlink():
+                continue
+            try:
+                conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+                try:
+                    meta = dict(conn.execute("SELECT key, value FROM meta"))
+                finally:
+                    conn.close()
+                version = int(meta.get("schema_version", ""))
+            except (sqlite3.Error, ValueError, OSError):
+                continue
+            # reverse name order: the highest schema this build can open first, then the newest (UTC stamp)
+            if meta.get("format") == PROJECT_FORMAT and 1 <= version <= SCHEMA_VERSION:
+                return path, version
+        return None
+
+    def rollback_upgrade(self, params: dict[str, Any]) -> dict[str, Any]:
+        """BT-06.03.12 Rollback: after going back to an older Vision Forge, a Project upgraded by the newer one
+        opens read-only. This puts back the copy made right before that upgrade. The current database is kept
+        as upgrade-backups/project-v<N>-before-rollback-<time>.db, so nothing is lost for good; work done in the
+        newer version after the upgrade is not in the restored copy (the screen says so before asking)."""
+        if params:
+            raise RpcError(INVALID_PARAMS, "no parameters")
+        current = self._open
+        if not current or current.summary.get("read_only_reason") != "newer_schema":
+            raise app_error(ROLLBACK_UNAVAILABLE, "only a project made by a newer version can be rolled back")
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow changing projects now")
+        folder = current.path
+        db = folder / DB_NAME
+        candidate = self._rollback_candidate(folder)
+        if not candidate:
+            raise app_error(ROLLBACK_UNAVAILABLE, "there is no pre-upgrade copy this version can open")
+        backup, version = candidate
+        self.close({})
+        lock = ProjectLock(folder)
+        try:
+            lock.acquire()
+        except LockedByOther as exc:
+            raise app_error(IN_USE, "the project is open in another program",
+                            same_computer=exc.same_computer) from None
+        except OSError as exc:
+            raise self._os_error(exc) from None
+        try:
+            if self._disk_usage(folder).free < db.stat().st_size + backup.stat().st_size + MIN_FREE_BYTES // 4:
+                raise app_error(DISK_FULL, "not enough free space to roll back the project safely")
+            src = sqlite3.connect(f"{backup.resolve().as_uri()}?mode=ro", uri=True)
+            try:
+                if src.execute("PRAGMA integrity_check").fetchone() != ("ok",):
+                    raise app_error(ROLLBACK_UNAVAILABLE, "the pre-upgrade copy is damaged", file=backup.name)
+                old_version = self._inspect_version(db)
+                stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+                keep = folder / UPGRADE_BACKUP_DIR / f"project-v{old_version}-before-rollback-{stamp}.db"
+                live = sqlite3.connect(db)
+                try:
+                    out = sqlite3.connect(keep)
+                    try:
+                        live.backup(out)
+                    finally:
+                        out.close()
+                    # One SQLite backup step writes all pages in one transaction on the live database (WAL aware):
+                    # a crash or power cut leaves the project as it was.
+                    src.backup(live)
+                finally:
+                    live.close()
+            finally:
+                src.close()
+        except (sqlite3.Error, OSError) as exc:
+            log("project_rollback_failed", error=type(exc).__name__)
+            raise app_error(UPGRADE_FAILED, "the project could not be rolled back; it was not changed") from None
+        finally:
+            lock.release()
+        log("project_rolled_back", from_version=old_version, to_version=version)
+        summary = self.open({"path": str(folder)})
+        return {**summary, "rolled_back": {"from_version": old_version, "to_version": version,
+                                           "kept": f"{UPGRADE_BACKUP_DIR}/{keep.name}"}}
+
+    @staticmethod
+    def _inspect_version(db: Path) -> int:
+        conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        finally:
+            conn.close()
+        return int(row[0]) if row else 0
 
     @staticmethod
     def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:
@@ -620,7 +718,7 @@ class ProjectService:
         return {"project.create": self.create, "project.open": self.open, "project.close": self.close,
                 "project.current": self.current, "project.recent": self.recent_list,
                 "project.forgetRecent": self.forget_recent, "project.settings": self.settings,
-                "project.update": self.update}
+                "project.update": self.update, "project.rollbackUpgrade": self.rollback_upgrade}
 
 
 def _disk_full(exc: sqlite3.Error) -> bool:

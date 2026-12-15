@@ -65,6 +65,7 @@ const IPC = {
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
   updateInstallDownloaded: 'forge:update:install-downloaded',
   aiInstallOffline: 'forge:ai:install-offline',
+  projectRollbackUpgrade: 'forge:project:rollback-upgrade',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -133,6 +134,8 @@ const bridge: ForgeBridge = {
     settings: () => ipcRenderer.invoke(IPC.projectSettings) as Promise<ForgeResult<ProjectSettings>>,
     update: (changes: ProjectUpdate) =>
       ipcRenderer.invoke(IPC.projectUpdate, { ...changes }) as Promise<ForgeResult<OpenProjectInfo>>,
+    rollbackUpgrade: () =>
+      ipcRenderer.invoke(IPC.projectRollbackUpgrade) as Promise<ForgeResult<OpenProjectInfo>>,
     importProject: () =>
       ipcRenderer.invoke(IPC.projectImport) as Promise<ForgeResult<{ job_id: string; name: string }> | null>,
     importedPath: (jobId: string) =>

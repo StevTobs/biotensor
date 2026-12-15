@@ -44,6 +44,7 @@ export const IPC = {
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
   updateInstallDownloaded: 'forge:update:install-downloaded',
   aiInstallOffline: 'forge:ai:install-offline',
+  projectRollbackUpgrade: 'forge:project:rollback-upgrade',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -282,6 +283,8 @@ export interface ProjectBridge {
   settings(): Promise<ForgeResult<ProjectSettings>>;
   /** Renames the open Project and / or changes its task; the folder keeps its name. */
   update(changes: ProjectUpdate): Promise<ForgeResult<OpenProjectInfo>>;
+  /** BT-06.03.12: puts a Project upgraded by a newer version back to its pre-upgrade copy (keeps the newer one). */
+  rollbackUpgrade(): Promise<ForgeResult<OpenProjectInfo>>;
   /**
    * Backs up the open Project into one zip file in a folder picked in the system dialog (BT-04.01.08).
    * Resolves null when the dialog is cancelled; otherwise a job to follow with `work.call('job.get')`.
@@ -350,6 +353,10 @@ export interface OpenProjectInfo extends ProjectSummary {
   recovered?: { interrupted_runs: number; temp_files: number } | null;
   /** BT-06.03.13: set once, when a project made by an older Vision Forge was upgraded on open. */
   upgraded?: { from_version: number; to_version: number; backup: string } | null;
+  /** BT-06.03.12: a Project from a newer version that can go back to its pre-upgrade copy. */
+  rollback?: { file: string; schema_version: number } | null;
+  /** Set on the result of rollbackUpgrade(): the newer database was kept as `kept`. */
+  rolled_back?: { from_version: number; to_version: number; kept: string } | null;
 }
 
 // ---------------------------------------------------------------- dataset, labels, training, export

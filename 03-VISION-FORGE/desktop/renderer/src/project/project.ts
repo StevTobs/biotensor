@@ -152,6 +152,10 @@ const OPEN_ERRORS = (): Record<string, string> => ({
     'อัปเกรด Project จาก Vision Forge รุ่นเก่าไม่สำเร็จ Project ไม่ถูกแก้ไข ลองอีกครั้ง หรือติดต่อฝ่ายสนับสนุน',
     'This Project from an older Vision Forge could not be upgraded. It was not changed. Try again, or contact support.',
   ),
+  'BT-ENG-2016': t(
+    'ไม่มีสำเนาก่อนอัปเกรดที่รุ่นนี้เปิดได้ (หรือสำเนาเสียหาย) จึงย้อนกลับไม่ได้ อัปเดตโปรแกรมเป็นรุ่นใหม่เพื่อแก้ไข Project นี้',
+    'There is no usable copy from before the upgrade, so the Project cannot go back. Update the app to edit this Project.',
+  ),
   'BT-ENG-2004': t(
     'พื้นที่ดิสก์ไม่พอสำหรับอัปเกรด Project อย่างปลอดภัย ลบไฟล์ที่ไม่ใช้แล้วลองอีกครั้ง',
     'Not enough disk space to upgrade the Project safely. Free some space and try again.',

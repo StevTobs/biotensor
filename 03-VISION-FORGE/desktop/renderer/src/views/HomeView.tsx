@@ -310,6 +310,65 @@ function LicenseSummary({ license }: { license: LicenseContextValue | null }) {
   );
 }
 
+/** BT-06.03.12: after going back to an older version, put the Project back to its pre-upgrade copy. */
+function RollbackOffer({
+  path,
+  copy,
+  onDone,
+}: {
+  path: string;
+  copy: string;
+  onDone: (kept: string) => void;
+}) {
+  const tr = useT();
+  const project = useOptionalProject();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ForgeError | null>(null);
+  const run = async () => {
+    if (
+      !window.confirm(
+        tr(
+          `ย้อน Project กลับเป็นสำเนาก่อนอัปเกรด (${copy})?\n\nงานที่ทำในรุ่นใหม่หลังอัปเกรดจะไม่อยู่ใน Project ที่ย้อนกลับ แต่ฐานข้อมูลปัจจุบันจะถูกเก็บไว้ในโฟลเดอร์ upgrade-backups`,
+          `Put the Project back to the copy from before the upgrade (${copy})?\n\nWork done in the newer version after the upgrade will not be in the restored Project, but the current database is kept in the upgrade-backups folder.`,
+        ),
+      )
+    )
+      return;
+    setBusy(true);
+    setError(null);
+    const bridge = window.forge?.project;
+    const res = bridge ? await bridge.rollbackUpgrade() : null;
+    setBusy(false);
+    if (!res) return;
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    onDone(res.value.rolled_back?.kept ?? 'upgrade-backups');
+    await project?.open(path);
+  };
+  return (
+    <div>
+      <button
+        type="button"
+        className="bt-btn bt-btn--secondary bt-btn--sm"
+        data-testid="home-project-rollback"
+        disabled={busy}
+        onClick={() => void run()}
+      >
+        {busy
+          ? tr('กำลังย้อนกลับ…', 'Rolling back…')
+          : tr('ย้อนกลับเป็นสำเนาก่อนอัปเกรด', 'Go back to the pre-upgrade copy')}
+      </button>
+      {error && (
+        <p className="bt-alert bt-alert--danger" role="alert" data-testid="home-project-rollback-error">
+          {openErrorMessage(error)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function OpenProjectCard({
   project,
   onClose,
@@ -320,6 +379,7 @@ function OpenProjectCard({
   busy: boolean | undefined;
 }) {
   const tr = useT();
+  const [kept, setKept] = useState<string | null>(null);
   return (
     <div className="home__project" data-testid="home-project-open">
       <p className="bt-overline">{tr('Project ที่เปิดอยู่', 'Open Project')}</p>
@@ -332,8 +392,18 @@ function OpenProjectCard({
       {project.read_only && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-read-only">
           <span aria-hidden="true">!</span>
-          <div>{readOnlyMessage(project.read_only_reason)}</div>
+          <div>
+            {readOnlyMessage(project.read_only_reason)}
+            {project.read_only_reason === 'newer_schema' && project.rollback && (
+              <RollbackOffer path={project.path} copy={project.rollback.file} onDone={setKept} />
+            )}
+          </div>
         </div>
+      )}
+      {kept && (
+        <p className="bt-caption" data-testid="home-project-rolled-back">
+          {tr(`ย้อนกลับแล้ว เก็บฐานข้อมูลเดิมไว้ที่ ${kept}`, `Rolled back. The previous database is kept in ${kept}`)}
+        </p>
       )}
       {project.upgraded && (
         <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-upgraded">

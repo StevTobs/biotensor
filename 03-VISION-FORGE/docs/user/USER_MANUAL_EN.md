@@ -659,7 +659,7 @@ To update:
 3. The app checks its size and checksum against the information BIOTENSOR signed. If they match, the app closes and the installer starts; if not, nothing is installed.
 4. Projects and settings are kept after updating.
 
-This version does not download updates automatically and has no rollback button.
+This version does not download updates automatically. To go back to an older version, install the older installer over the current one, then press **Go back to the pre-upgrade copy** on Home for any Project the newer version upgraded.
 
 ---
 

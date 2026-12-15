@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,8 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.9.0 (BT-06.01.04 RBAC): GET /admin/me adds `permissions`; GET /admin/staff and
+    PUT /admin/staff/{user_id}/roles (bt_admin). Matrix: 02-LICENSE-MANAGER/docs/RBAC.md. Additive.
     CHANGELOG 0.8.0 (BT-06.01.03 user management): /admin/users list / detail (all staff) and lock, unlock,
     sessions/revoke, verification-email, password-reset (bt_admin, bt_support). Customer accounts only; staff
     accounts answer 404. Closed / deleted accounts: no personal data, changes 409. Additive.
@@ -527,7 +529,18 @@ paths:
       security:
         - adminSession: []
       responses:
-        '200': { description: Current staff user and roles }
+        '200':
+          description: Current staff user, roles and permissions (docs/RBAC.md)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, roles, permissions]
+                properties:
+                  email: { type: string }
+                  name: { type: string }
+                  roles: { type: array, items: { enum: [bt_admin, bt_sales, bt_support] } }
+                  permissions: { type: array, items: { type: string } }
         '401': { $ref: '#/components/responses/Problem' }
   /admin/stats:
     get:
@@ -916,6 +929,45 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/staff:
+    get:
+      tags: [admin]
+      summary: Staff accounts, roles and the permission matrix (bt_admin)
+      security:
+        - adminSession: []
+      responses:
+        '200': { description: '{roles, permissions, items}' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/staff/{user_id}/roles:
+    put:
+      tags: [admin]
+      summary: Set a staff account's roles (bt_admin); expected = roles seen before (stale = 409); audited
+      description: Customer accounts cannot get staff roles (404). bt_admin cannot remove its own bt_admin role and the
+        last bt_admin cannot be removed (409). The person's admin sessions end.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roles, expected]
+              additionalProperties: false
+              properties:
+                roles: { type: array, maxItems: 3, items: { enum: [bt_admin, bt_sales, bt_support] } }
+                expected: { type: array, maxItems: 3, items: { enum: [bt_admin, bt_sales, bt_support] } }
+      responses:
+        '200': { description: Staff account with its new roles }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
   /admin/products:
     get:

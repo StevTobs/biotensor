@@ -45,6 +45,7 @@
         <button class="bt-tab" data-view="devices">อุปกรณ์</button>
         <button class="bt-tab" data-view="audit" data-roles="bt_admin bt_support">Audit Log</button>
         <button class="bt-tab" data-view="products">ผลิตภัณฑ์</button>
+        <button class="bt-tab" data-view="staff" data-roles="bt_admin">เจ้าหน้าที่</button>
       </nav>
       <div class="topbar__user"><span id="who" class="bt-caption"></span>
         <button id="logout" class="bt-btn bt-btn--ghost bt-btn--sm" type="button">ออกจากระบบ</button></div>
@@ -142,6 +143,14 @@
         <p class="bt-caption">อ่านอย่างเดียว: Edition และ Entitlement มาจาก catalog ที่ผ่าน code review
           (เปลี่ยนได้ผ่าน Feature Matrix เท่านั้น) ไม่แสดงราคา</p>
         <div id="products-view"></div>
+      </section>
+      <section data-section="staff" hidden>
+        <h1 class="bt-h2">เจ้าหน้าที่และสิทธิ์ (RBAC)</h1>
+        <p class="bt-caption">สร้างบัญชีเจ้าหน้าที่ด้วยคำสั่ง <span class="bt-mono">bt-license-admin create-staff</span> เท่านั้น ·
+          เปลี่ยนบทบาทแล้วผู้นั้นต้องเข้าสู่ระบบใหม่</p>
+        <div id="staff-table"></div>
+        <h2 class="bt-h3">ตารางสิทธิ์</h2>
+        <div id="staff-matrix"></div>
       </section>
     </main>
   </div>

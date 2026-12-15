@@ -300,3 +300,26 @@ def test_user_management_in_browser(server, tmp_path):
         page.wait_for_selector("#user-detail .bt-badge:has-text('active')")
         assert httpx.post(f"{server.url}/v1/auth/token", json=signin).status_code == 200
         browser.close()
+
+
+def test_staff_roles_in_browser(server, tmp_path):
+    """BT-06.01.04: bt_admin changes another staff member's roles; the matrix is shown."""
+    out = server.admin("create-staff", "--email", "helper@example.com", "--name", "Sample Helper", "--role", "bt_support",
+                       extra_env={"BT_LICENSE_NEW_STAFF_PASSWORD": PASSWORD}).stdout
+    assert "otpauth://" in out
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+        page.click("[data-view=staff]")
+        page.wait_for_selector("#staff-matrix table")
+        assert "staff.manage" in page.inner_text("#staff-matrix")
+        page.locator("#staff-table tr", has_text="helper@example.com").locator("button").click()
+        page.select_option("#dlg-bt_sales", "ให้")
+        page.select_option("#dlg-bt_support", "ไม่ให้")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('บันทึกบทบาทแล้ว')")
+        page.wait_for_selector("#staff-table tr:has-text('helper@example.com'):has-text('bt_sales')")
+        assert "bt_support" not in page.locator("#staff-table tr", has_text="helper@example.com").inner_text()
+        browser.close()

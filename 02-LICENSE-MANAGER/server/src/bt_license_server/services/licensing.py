@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import errors, policy
+from .. import errors, policy, rbac
 from ..catalog import CatalogError
 from ..context import AppContext, iso, trunc
 from ..errors import ProblemError
@@ -380,8 +380,7 @@ def _set_trial_length(lic: License, changes: dict[str, Any], roles: set[str]) ->
     the first activation. Started: expires_at = starts_at + trial_days. expires_at may be sent instead for a started
     trial. Either way the end must be after starts_at and within TRIAL_MAX_DAYS of it.
     """
-    if "bt_admin" not in roles:
-        raise ProblemError(errors.FORBIDDEN, "Only bt_admin can change a trial's length")
+    rbac.require(roles, "licenses.trial_length", "Only bt_admin can change a trial's length")
     if "trial_days" in changes and "expires_at" in changes:
         raise ProblemError(errors.VALIDATION, "Send trial_days or expires_at, not both")
     if "trial_days" in changes:
@@ -420,8 +419,7 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
     actions: list[str] = []
     status = changes.get("status")
     if status is not None and status != lic.status:
-        if "bt_admin" not in roles:
-            raise ProblemError(errors.FORBIDDEN, "Only bt_admin can change licence status")
+        rbac.require(roles, "licenses.change_status", "Only bt_admin can change licence status")
         if lic.status == "revoked":
             raise ProblemError(errors.CONFLICT, "A revoked licence cannot be changed; issue a new one")
         if status in ("suspended", "revoked") and not reason:
@@ -455,8 +453,7 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
         lic.seats = changes["seats"]
         actions.append("seats")
     if changes.get("custom_entitlements") is not None:
-        if "bt_admin" not in roles:
-            raise ProblemError(errors.FORBIDDEN, "Only bt_admin can change entitlements")
+        rbac.require(roles, "licenses.entitlements", "Only bt_admin can change entitlements")
         lic.custom_entitlements = _check_custom(ctx, lic.edition, changes["custom_entitlements"])
         actions.append("entitlements")
     if not actions:

@@ -38,7 +38,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | POST | `/v1/downloads` | Bearer หรือ Cookie | 20/ชม./บัญชี | – | ต้องยืนยันอีเมล + รุ่นต้องอยู่ใน `/v1/releases` (ไม่มี → 404 BT-LIC-4404) → token 10 นาที |
 | GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
 | POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
-| GET | `/v1/admin/me` · `/stats` · `/products` | Admin (ทุก role) | – | – | |
+| GET | `/v1/admin/me` · `/stats` · `/products` | Admin (ทุก role) | – | – | `/me` คืน `permissions` |
 | GET | `/v1/admin/customers` | Admin (ทุก role) | – | – | ค้นหา (ชื่อ / อีเมล / เบอร์) + กรอง `has_license`, `verified`, `created_from`, `created_to` (UTC) + `sort` · แบ่งหน้า (BT-06.01.01) |
 | GET · PATCH | `/v1/admin/customers/{organization_id}` | Admin; PATCH = bt_admin, bt_sales | – | ✓ (PATCH, ไม่บังคับ) | รายละเอียด + สรุป License / Activation / ดาวน์โหลด · แก้ชื่อองค์กรและบันทึกภายใน ต้องส่ง `version` (เก่า → 409) · [CUSTOMER_MANAGEMENT.md](CUSTOMER_MANAGEMENT.md) |
 | GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง / แบ่งหน้า |
@@ -53,6 +53,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/admin/users` · `/v1/admin/users/{id}` | Admin (ทุก role) | – | – | บัญชีลูกค้า (ไม่รวม staff) ค้นหา / กรองสถานะ / ยืนยันอีเมล (BT-06.01.03) |
 | POST | `/v1/admin/users/{id}/lock` · `/unlock` · `/sessions/revoke` | bt_admin, bt_support | – | – | ล็อก (ต้องมีเหตุผล) + ออกจากระบบทุกเครื่อง / ปลดล็อก (รวมล็อกชั่วคราว) |
 | POST | `/v1/admin/users/{id}/verification-email` · `/password-reset` | bt_admin, bt_support | 5/ชม./คน | – | ส่งอีเมลใหม่ เจ้าหน้าที่ไม่เห็นรหัสผ่าน |
+| GET · PUT | `/v1/admin/staff` · `/v1/admin/staff/{id}/roles` | bt_admin | – | – | บัญชีเจ้าหน้าที่ + ตารางสิทธิ์ / เปลี่ยนบทบาท (`expected` เก่า → 409) — [RBAC.md](RBAC.md) (BT-06.01.04) |
 | GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
 
 ## Error code

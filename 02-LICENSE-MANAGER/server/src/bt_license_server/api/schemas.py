@@ -208,3 +208,12 @@ class LockUserRequest(Strict):
 
 class UnlockUserRequest(Strict):
     reason: str | None = Field(default=None, max_length=500)
+
+
+StaffRoleName = Literal["bt_admin", "bt_sales", "bt_support"]
+
+
+class SetStaffRolesRequest(Strict):
+    """PUT /admin/staff/{id}/roles (BT-06.01.04). `expected` = the roles the admin saw (stale = 409); [] = no access."""
+    roles: list[StaffRoleName] = Field(max_length=3)
+    expected: list[StaffRoleName] = Field(max_length=3)

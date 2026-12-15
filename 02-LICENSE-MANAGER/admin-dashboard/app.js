@@ -705,6 +705,42 @@ loaders.audit = async () => {
   ], data.items), pager("audit", data.total, loaders.audit));
 };
 
+// ------------------------------------------------------------------ staff (BT-06.01.04)
+
+loaders.staff = async () => {
+  const box = $("#staff-table");
+  loading(box);
+  let data;
+  try {
+    data = await api("GET", "/staff");
+  } catch (e) {
+    loadFailed(box, e, loaders.staff);
+    return;
+  }
+  const roles = Object.keys(data.roles);
+  box.replaceChildren(table([
+    { label: "อีเมล", key: "email" }, { label: "ชื่อ", key: "name" },
+    { label: "บทบาท", render: (u) => u.roles.join(", ") || "ไม่มีสิทธิ์" },
+    { label: "Authenticator", render: (u) => (u.mfa_enrolled ? "ตั้งแล้ว" : "ยังไม่ตั้ง") },
+    { label: "ใช้งานล่าสุด", render: (u) => fmtDate(u.last_seen_at) },
+    { label: "", render: (u) => btn("เปลี่ยนบทบาท", () => editStaffRoles(u, roles), "secondary") },
+  ], data.items, null, "ยังไม่มีบัญชีเจ้าหน้าที่"));
+  $("#staff-matrix").replaceChildren(table(
+    [{ label: "Permission", render: (r) => el("span", { class: "bt-mono" }, r.p) },
+      ...roles.map((role) => ({ label: role, render: (r) => (r.roles.includes(role) ? "✓" : "–") }))],
+    Object.entries(data.permissions).map(([p, rs]) => ({ p, roles: rs }))));
+};
+
+async function editStaffRoles(u, roles) {
+  const v = await ask(`บทบาทของ ${u.email}`, roles.map((role) => ({ name: role, label: role,
+    options: ["ไม่ให้", "ให้"], value: u.roles.includes(role) ? "ให้" : "ไม่ให้" })), "บันทึกบทบาท", true);
+  if (!v) return;
+  const next = roles.filter((role) => v[role] === "ให้");
+  await run(() => api("PUT", `/staff/${encodeURIComponent(u.user_id)}/roles`, { roles: next, expected: u.roles }),
+    "บันทึกบทบาทแล้ว");
+  loaders.staff();  // success or 409: show what is stored now
+}
+
 // ------------------------------------------------------------------ products
 
 loaders.products = async () => {

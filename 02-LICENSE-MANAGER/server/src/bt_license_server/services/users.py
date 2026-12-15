@@ -25,7 +25,8 @@ from .customers import OPEN_ACCOUNT
 SORTS = {"-created_at": (User.created_at.desc(), User.id.desc()), "created_at": (User.created_at.asc(), User.id.asc()),
          "email": (User.email.asc(), User.id.asc())}
 STATUSES = ("active", "locked", "closed", "deleted")
-_customer = ~exists().where(StaffRole.user_id == User.id)  # staff accounts are listed in RBAC, not here
+# staff accounts (with a role, or created as staff and since stripped of roles) are listed in RBAC, not here
+_customer = ~exists().where(StaffRole.user_id == User.id) & (User.accepted_terms_version != "staff")
 
 
 def _view(ctx: AppContext, session: Session, u: User, *, detail: bool = False) -> dict[str, Any]:
@@ -87,7 +88,8 @@ def _customer_user(session: Session, user_id: uuid.UUID, *, lock: bool = False) 
     if lock:
         stmt = stmt.with_for_update()
     user = session.execute(stmt).scalar_one_or_none()
-    if user is None or session.execute(select(StaffRole).where(StaffRole.user_id == user_id)).first():
+    if (user is None or user.accepted_terms_version == "staff"
+            or session.execute(select(StaffRole).where(StaffRole.user_id == user_id)).first()):
         raise ProblemError(errors.NOT_FOUND, "user not found")  # staff accounts: RBAC page
     return user
 

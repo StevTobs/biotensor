@@ -8,19 +8,16 @@ from typing import Any
 from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 
-from .. import errors, policy
+from .. import errors, policy, rbac
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
-from ..services import accounts, admin, customers, licensing, organizations, users
+from ..rbac import need
+from ..services import accounts, admin, customers, licensing, organizations, staff, users
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 
 router = APIRouter(prefix="/v1/admin")
 
-ALL_STAFF: set[str] = {"bt_admin", "bt_sales", "bt_support"}
-SALES = {"bt_admin", "bt_sales"}
-SUPPORT = {"bt_admin", "bt_support"}
-ADMIN_ONLY = {"bt_admin"}
 
 
 @router.post("/session")
@@ -42,7 +39,7 @@ def login(body: schemas.AdminLogin, request: Request) -> JSONResponse:
 def logout(request: Request) -> Response:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, ALL_STAFF)
+        user, _ = current_staff(ctx, s, request, need("dashboard.read"))
         accounts.logout(ctx, s, request.cookies[ADMIN_COOKIE])
         audit(s, "admin.logout", "user", user.id, actor=user.id, ip=client_ip(request))
     resp = Response(status_code=204)
@@ -54,15 +51,16 @@ def logout(request: Request) -> Response:
 def me(request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        user, roles = current_staff(ctx, s, request, ALL_STAFF)
-        return {"email": user.email, "name": user.name, "roles": sorted(roles)}
+        user, roles = current_staff(ctx, s, request, need("dashboard.read"))
+        return {"email": user.email, "name": user.name, "roles": sorted(roles),
+                "permissions": rbac.permissions_of(roles)}
 
 
 @router.get("/stats")
 def stats(request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("dashboard.read"))
         return admin.stats(ctx, s)
 
 
@@ -73,7 +71,7 @@ def list_customers(request: Request, q: str | None = None, has_license: bool | N
     """BT-03 search (q, limit, offset) plus BT-06.01.01 filters and sort; all staff roles may read."""
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("customers.read"))
         return customers.customers(ctx, s, q=_q(q), has_license=has_license, verified=verified,
                                    created_from=created_from, created_to=created_to, sort=_q(sort),
                                    limit=limit, offset=offset)
@@ -84,7 +82,7 @@ def customer_detail(organization_id: str, request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     oid = parse_uuid(organization_id, "customer")
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("customers.read"))
         return customers.customer_detail(ctx, s, oid)
 
 
@@ -103,7 +101,7 @@ def patch_customer(organization_id: str, body: schemas.PatchCustomerRequest, req
         raise ProblemError(errors.VALIDATION, "Idempotency-Key header must be a UUID") from exc
     payload = {"organization_id": str(oid), **body.model_dump(mode="json", exclude_unset=True)}
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("customers.edit"))
         scope = f"admin-customer:{user.id}"
         if key is not None:
             cached = idempotency_lookup(s, scope, key, payload)
@@ -126,7 +124,7 @@ def create_organization(body: schemas.CreateOrganizationRequest, request: Reques
     key = _required_idempotency_key(request)
     payload = body.model_dump(mode="json")
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("organizations.manage"))
         scope = f"admin-org-create:{user.id}"
         cached = idempotency_lookup(s, scope, key, payload)
         if cached:
@@ -142,7 +140,7 @@ def add_member(organization_id: str, body: schemas.AddMemberRequest, request: Re
     ctx = ctx_of(request)
     oid = parse_uuid(organization_id, "customer")
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("organizations.manage"))
         result = organizations.add_member(ctx, s, actor=user, organization_id=oid, version=body.version,
                                           email=body.email, role=body.role, ip=client_ip(request))
     return JSONResponse(result, status_code=201)
@@ -154,7 +152,7 @@ def change_member_role(organization_id: str, user_id: str, body: schemas.ChangeM
     ctx = ctx_of(request)
     oid, uid = parse_uuid(organization_id, "customer"), parse_uuid(user_id, "member")
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("organizations.manage"))
         return organizations.change_role(ctx, s, actor=user, organization_id=oid, version=body.version,
                                          user_id=uid, role=body.role, ip=client_ip(request))
 
@@ -166,7 +164,7 @@ def remove_member(organization_id: str, user_id: str, request: Request, version:
     if not 1 <= version <= 2_000_000_000:
         raise ProblemError(errors.VALIDATION, "version must be 1 or more")
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("organizations.manage"))
         return organizations.remove_member(ctx, s, actor=user, organization_id=oid, version=version,
                                            user_id=uid, ip=client_ip(request))
 
@@ -177,7 +175,7 @@ def transfer_ownership(organization_id: str, body: schemas.TransferOwnershipRequ
     ctx = ctx_of(request)
     oid = parse_uuid(organization_id, "customer")
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, ADMIN_ONLY)
+        user, _ = current_staff(ctx, s, request, need("organizations.transfer_owner"))
         return organizations.transfer_ownership(ctx, s, actor=user, organization_id=oid, version=body.version,
                                                 user_id=body.user_id, ip=client_ip(request))
 
@@ -197,7 +195,7 @@ def list_users(request: Request, q: str | None = None, status: str | None = None
                sort: str | None = None, limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("users.read"))
         return users.list_users(ctx, s, q=_q(q), status=_q(status), verified=verified, sort=_q(sort),
                                 limit=limit, offset=offset)
 
@@ -207,7 +205,7 @@ def user_detail(user_id: str, request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     uid = parse_uuid(user_id, "user")
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("users.read"))
         return users.user_detail(ctx, s, uid)
 
 
@@ -216,7 +214,7 @@ def lock_user(user_id: str, body: schemas.LockUserRequest, request: Request) -> 
     ctx = ctx_of(request)
     uid = parse_uuid(user_id, "user")
     with ctx.db.session() as s:
-        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        actor, _ = current_staff(ctx, s, request, need("users.manage"))
         return users.lock(ctx, s, actor=actor, user_id=uid, reason=body.reason.strip(), ip=client_ip(request))
 
 
@@ -225,7 +223,7 @@ def unlock_user(user_id: str, body: schemas.UnlockUserRequest, request: Request)
     ctx = ctx_of(request)
     uid = parse_uuid(user_id, "user")
     with ctx.db.session() as s:
-        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        actor, _ = current_staff(ctx, s, request, need("users.manage"))
         return users.unlock(ctx, s, actor=actor, user_id=uid, reason=body.reason, ip=client_ip(request))
 
 
@@ -234,7 +232,7 @@ def revoke_user_sessions(user_id: str, request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     uid = parse_uuid(user_id, "user")
     with ctx.db.session() as s:
-        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        actor, _ = current_staff(ctx, s, request, need("users.manage"))
         return users.revoke_sessions(ctx, s, actor=actor, user_id=uid, ip=client_ip(request))
 
 
@@ -243,10 +241,10 @@ def resend_verification(user_id: str, request: Request) -> Response:
     ctx = ctx_of(request)
     uid = parse_uuid(user_id, "user")
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, SUPPORT)
+        current_staff(ctx, s, request, need("users.manage"))
     rate_limit(ctx, "admin_user_email", str(uid))
     with ctx.db.session() as s:
-        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        actor, _ = current_staff(ctx, s, request, need("users.manage"))
         users.resend_verification(ctx, s, actor=actor, user_id=uid, ip=client_ip(request))
     return Response(status_code=202)
 
@@ -256,12 +254,33 @@ def send_password_reset(user_id: str, request: Request) -> Response:
     ctx = ctx_of(request)
     uid = parse_uuid(user_id, "user")
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, SUPPORT)
+        current_staff(ctx, s, request, need("users.manage"))
     rate_limit(ctx, "admin_user_email", str(uid))
     with ctx.db.session() as s:
-        actor, _ = current_staff(ctx, s, request, SUPPORT)
+        actor, _ = current_staff(ctx, s, request, need("users.manage"))
         users.send_password_reset(ctx, s, actor=actor, user_id=uid, ip=client_ip(request))
     return Response(status_code=202)
+
+
+# ------------------------------------------------------------------ staff roles (BT-06.01.04)
+
+
+@router.get("/staff")
+def list_staff(request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    with ctx.db.session() as s:
+        current_staff(ctx, s, request, need("staff.read"))
+        return staff.list_staff(ctx, s)
+
+
+@router.put("/staff/{user_id}/roles")
+def set_staff_roles(user_id: str, body: schemas.SetStaffRolesRequest, request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    uid = parse_uuid(user_id, "staff account")
+    with ctx.db.session() as s:
+        actor, _ = current_staff(ctx, s, request, need("staff.manage"))
+        return staff.set_roles(ctx, s, actor=actor, user_id=uid, roles=list(body.roles), expected=list(body.expected),
+                               ip=client_ip(request))
 
 
 @router.get("/products")
@@ -269,7 +288,7 @@ def products(request: Request) -> dict[str, Any]:
     """Products and editions come from the reviewed catalog file; read-only here by design."""
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("products.read"))
     cat = ctx.catalog
     return {"catalog_version": cat.version,
             "products": {p: {e: {"terms": v["terms"], "entitlements": cat.entitlements_for(e)}
@@ -285,7 +304,7 @@ def list_licenses(request: Request, q: str | None = None, product: str | None = 
     ctx = ctx_of(request)
     org = parse_uuid(organization_id, "organization") if organization_id else None
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("licenses.read"))
         return admin.licenses(ctx, s, q=_q(q), product=product, edition=edition, status=status,
                               organization_id=org, limit=limit, offset=offset)
 
@@ -299,9 +318,9 @@ def issue_license(body: schemas.IssueLicenseRequest, request: Request) -> JSONRe
         raise ProblemError(errors.VALIDATION, "Idempotency-Key header must be a UUID") from exc
     payload = body.model_dump(mode="json")
     with ctx.db.session() as s:
-        user, roles = current_staff(ctx, s, request, SALES)
-        if body.custom_entitlements and "bt_admin" not in roles:
-            raise ProblemError(errors.FORBIDDEN, "Only bt_admin can set custom entitlements")
+        user, roles = current_staff(ctx, s, request, need("licenses.issue"))
+        if body.custom_entitlements:
+            rbac.require(roles, "licenses.entitlements", "Only bt_admin can set custom entitlements")
         scope = f"admin-issue:{user.id}"
         cached = idempotency_lookup(s, scope, key, payload)
         if cached:
@@ -320,7 +339,7 @@ def license_detail(license_id: str, request: Request) -> dict[str, Any]:
     ctx = ctx_of(request)
     lid = parse_uuid(license_id, "licence")
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("licenses.read"))
         return admin.license_detail(ctx, s, lid)
 
 
@@ -332,7 +351,7 @@ def patch_license(license_id: str, body: schemas.PatchLicenseRequest, request: R
     if not changes:
         raise ProblemError(errors.VALIDATION, "Nothing to change")
     with ctx.db.session() as s:
-        user, roles = current_staff(ctx, s, request, SALES)
+        user, roles = current_staff(ctx, s, request, need("licenses.update"))
         lic = licensing.admin_update(ctx, s, actor=user, roles=roles, license_id=lid, changes=changes,
                                      ip=client_ip(request))
         return licensing.license_view(s, lic, ctx.now())
@@ -343,7 +362,7 @@ def list_activations(request: Request, q: str | None = None, status: str | None 
                      limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, ALL_STAFF)
+        current_staff(ctx, s, request, need("activations.read"))
         return admin.activations(ctx, s, q=_q(q), status=status, limit=limit, offset=offset)
 
 
@@ -352,7 +371,7 @@ def reset_activation(activation_id: str, request: Request) -> Response:
     ctx = ctx_of(request)
     aid = parse_uuid(activation_id, "activation")
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SUPPORT)
+        user, _ = current_staff(ctx, s, request, need("activations.reset"))
         licensing.admin_reset(ctx, s, actor=user, activation_id=aid, ip=client_ip(request))
     return Response(status_code=204)
 
@@ -362,7 +381,7 @@ def audit_log(request: Request, action: str | None = None, target_id: str | None
               limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        current_staff(ctx, s, request, SUPPORT)
+        current_staff(ctx, s, request, need("audit.read"))
         return admin.audit_log(ctx, s, action=_q(action), target_id=_q(target_id), limit=limit, offset=offset)
 
 
@@ -370,7 +389,7 @@ def audit_log(request: Request, action: str | None = None, target_id: str | None
 def licenses_csv(request: Request) -> Response:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("licenses.export"))
         body = admin.licenses_csv(ctx, s)
         audit(s, "admin.report_export", "report", "licenses.csv", actor=user.id, ip=client_ip(request))
     return Response(body.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
@@ -386,7 +405,7 @@ def customers_csv(request: Request, q: str | None = None, has_license: bool | No
     filters = {"q": _q(q), "has_license": has_license, "verified": verified, "created_from": created_from,
                "created_to": created_to, "sort": _q(sort)}
     with ctx.db.session() as s:
-        user, _ = current_staff(ctx, s, request, SALES)
+        user, _ = current_staff(ctx, s, request, need("customers.export"))
         body = customers.customers_csv(ctx, s, **filters)
         audit(s, "admin.report_export", "report", "customers.csv", actor=user.id, ip=client_ip(request),
               filters={k: v for k, v in filters.items() if v is not None})

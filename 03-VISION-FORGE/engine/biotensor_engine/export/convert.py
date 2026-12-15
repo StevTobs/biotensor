@@ -88,6 +88,8 @@ class ConvertOptions:
     tolerance: ConversionTolerance | None = None  # None = the measured default of the precision
     max_artifact_bytes: int = 4 * GIB
     accuracy: Any = None  # BT-05.01.11: accuracy.AccuracyRequest (labelled pictures) or None
+    optimize: bool = True  # BT-05.01.08: graph optimization where the target supports it
+    speed_runs: int = 10  # BT-05.01.08: timed runs (batch 1) of the native and the converted model; 0 = skip
 
 
 @dataclass(frozen=True)
@@ -112,6 +114,7 @@ class BuildContext:
     opset: int
     calibration: np.ndarray | None  # preprocessed calibration batch [N, C, H, W] for INT8
     info: dict[str, Any] = field(default_factory=dict)
+    optimize: bool = True
 
 
 def tolerance_for(precision: str) -> ConversionTolerance:
@@ -217,6 +220,37 @@ def run_converted(runner: Runner, task: str, x: torch.Tensor, batch: int | None)
     return {k: torch.cat([torch.from_numpy(np.asarray(p[k], dtype=np.float32)) for p in parts]) for k in TASK_OUTPUTS[task]}
 
 
+def _speed(
+    native: NativeModel, runner: Runner, task: str, x1: torch.Tensor, batch: int | None, dev: torch.device, runs: int
+) -> dict[str, Any]:
+    """BT-05.01.08: median latency of one picture, native PyTorch (CPU) vs the converted model (its device).
+
+    Informational: it shows what the conversion gains on this computer; the customer's hardware may differ."""
+    import statistics
+    import time
+
+    def median_ms(fn: Callable[[], Any]) -> float:
+        fn()  # warm-up (first-run allocations, kernel selection)
+        times = []
+        for _ in range(runs):
+            t0 = time.perf_counter()
+            fn()
+            times.append((time.perf_counter() - t0) * 1000)
+        return round(statistics.median(times), 3)
+
+    native_ms = median_ms(lambda: _native_outputs(native, task, x1, batch))
+    converted_ms = median_ms(lambda: run_converted(runner, task, x1, batch))
+    return {
+        "batch": 1,
+        "runs": runs,
+        "native_device": "cpu",
+        "converted_device": str(dev),
+        "native_ms": native_ms,
+        "converted_ms": converted_ms,
+        "speedup": round(native_ms / converted_ms, 2) if converted_ms > 0 else None,
+    }
+
+
 def variant_name(target: str, precision: str, hw: str | None = None) -> str:
     return f"{target}-{precision}" + (f"-{hw}" if hw else "")
 
@@ -312,6 +346,7 @@ def convert(request: ConvertRequest, registry: ArchitectureRegistry, options: Co
             batch=batch,
             opset=request.opset,
             calibration=calibration,
+            optimize=opts.optimize,
         )
         try:
             artifact = backend.build(ctx)
@@ -344,6 +379,7 @@ def convert(request: ConvertRequest, registry: ArchitectureRegistry, options: Co
         except Exception as e:
             raise _err(ConvertErrorCode.CONVERSION_FAILED, f"The converted model could not run ({type(e).__name__}).") from None
 
+        performance = _speed(native, runner, task, x[:1], batch, dev, opts.speed_runs) if opts.speed_runs > 0 else None
         decisions = compare_converted(task, reference, first, tol, opts.score_threshold, mask_is_probability=mask_prob)
         if request.precision != "fp32":
             for c in decisions:
@@ -419,6 +455,7 @@ def convert(request: ConvertRequest, registry: ArchitectureRegistry, options: Co
                 "tolerance": tol.as_dict(),
             },
             "accuracy": accuracy and {k: v for k, v in accuracy.items() if k != "check"},
+            "performance": performance,
             "checks": checks,
         }
         if not passed:
@@ -436,6 +473,12 @@ def convert(request: ConvertRequest, registry: ArchitectureRegistry, options: Co
                 code, f"The converted model did not pass ({', '.join(failed[:5])}); nothing was saved.", report=report
             )
 
+        # release the converted model before publishing: runtimes that map their model file keep it locked on
+        # Windows, and the staging folder could not be renamed
+        runner = first = second = None  # noqa: F841
+        import gc
+
+        gc.collect()
         for name, data in ((DESCRIPTOR_FILE, descriptor), (REPORT_FILE, report)):
             path = staging / name
             path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")

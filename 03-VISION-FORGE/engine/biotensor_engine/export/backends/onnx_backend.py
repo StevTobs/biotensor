@@ -60,6 +60,38 @@ def _session(path: Path, device: torch.device) -> Any:
     return ort.InferenceSession(str(path), sess_options=so, providers=providers)
 
 
+def optimize_graph(src: Path, out: Path, info: dict[str, Any]) -> bool:
+    """BT-05.01.08: ONNX Runtime's *basic* graph optimizations (constant folding, removal of redundant nodes),
+    saved to the file, for FP32 graphs. Kept only when the graph gets smaller: on some models ONNX Runtime
+    rewrites operators for its own CPU kernels (e.g. HardSwish into HardSigmoid + Mul), which is no gain for other
+    runtimes. Opset declarations that no node uses are removed so every ONNX runtime reads the file. Returns True
+    when ``out`` was written; the result is checked like any other conversion afterwards."""
+    import onnx
+    import onnxruntime as ort
+
+    tmp = out.with_suffix(".opt.onnx")
+    so = ort.SessionOptions()
+    so.log_severity_level = 3
+    so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+    so.optimized_model_filepath = str(tmp)
+    ort.InferenceSession(str(src), sess_options=so, providers=["CPUExecutionProvider"])
+    model = onnx.load(str(tmp))
+    tmp.unlink()
+    used = {n.domain or "" for n in model.graph.node} | {""}
+    keep = [o for o in model.opset_import if (o.domain or "") in used]
+    del model.opset_import[:]
+    model.opset_import.extend(keep)
+    before = len(onnx.load(str(src), load_external_data=False).graph.node)
+    after = len(model.graph.node)
+    result = {"method": "onnxruntime basic graph optimization", "nodes_before": before, "nodes_after": after}
+    if after >= before:
+        info["optimization"] = {**result, "applied": False, "reason": "no smaller graph; the traced graph is kept"}
+        return False
+    onnx.save(model, str(out))
+    info["optimization"] = {**result, "applied": True, "bytes_before": src.stat().st_size, "bytes_after": out.stat().st_size}
+    return True
+
+
 def make_fp16(ctx: BuildContext, out: Path) -> None:
     """FP16 ONNX: models that offer a half-precision export graph are traced that way (BT-04 detectors: the ONNX
     Runtime float16 converter breaks their If sub-graphs); other models go through the float16 converter."""
@@ -128,8 +160,11 @@ def _outer_inputs(node: Any) -> set[str]:
     return names
 
 
-def quantize_int8(ctx: BuildContext, out: Path) -> None:
-    """Static INT8 (QDQ) with ONNX Runtime: per-channel INT8 weights, UINT8 activations calibrated on pictures."""
+def quantize_int8(ctx: BuildContext, out: Path, signed_activations: bool = False) -> None:
+    """Static INT8 (QDQ) with ONNX Runtime: per-channel INT8 weights, activations calibrated on pictures.
+
+    Activations are UINT8 (asymmetric) for ONNX Runtime / OpenVINO; TensorRT accepts only signed, symmetric INT8
+    (zero point 0), so it asks for ``signed_activations``."""
     from onnxruntime.quantization import CalibrationMethod, QuantFormat, QuantType, quantize_static
     from onnxruntime.quantization.shape_inference import quant_pre_process
 
@@ -148,11 +183,15 @@ def quantize_int8(ctx: BuildContext, out: Path) -> None:
         _Calibration(ctx.calibration, ctx.batch, "images"),
         quant_format=QuantFormat.QDQ,
         per_channel=True,
-        activation_type=QuantType.QUInt8,
+        activation_type=QuantType.QInt8 if signed_activations else QuantType.QUInt8,
         weight_type=QuantType.QInt8,
         op_types_to_quantize=INT8_OPS,
         calibrate_method=CalibrationMethod.MinMax,
         nodes_to_quantize=nodes,
+        # TensorRT: symmetric INT8 only and no INT32 bias tensors (it rejects DequantizeLinear on a bias)
+        extra_options={"ActivationSymmetric": True, "WeightSymmetric": True, "QuantizeBias": False}
+        if signed_activations
+        else None,
     )
     model = onnx.load(str(out))
     _toposort(model.graph)
@@ -161,7 +200,7 @@ def quantize_int8(ctx: BuildContext, out: Path) -> None:
     ctx.info["quantization"] = {
         "format": "QDQ",
         "weights": "int8 per-channel",
-        "activations": "uint8",
+        "activations": "int8 symmetric" if signed_activations else "uint8",
         "method": "MinMax",
         "operators": INT8_OPS,
         "scope": scope or "whole model",
@@ -189,12 +228,17 @@ class OnnxBackend(Backend):
 
     def build(self, ctx: BuildContext) -> Path:
         out = ctx.staging / "model.onnx"
-        if ctx.precision == "fp32":
-            shutil.copyfile(ctx.onnx_path, out)
-        elif ctx.precision == "fp16":
-            make_fp16(ctx, out)
+        if ctx.precision == "int8":
+            quantize_int8(ctx, out)  # QDQ graph: constant folding would turn the INT8 weights back into FP32
         else:
-            quantize_int8(ctx, out)
+            plain = ctx.onnx_path
+            if ctx.precision == "fp16":
+                plain = ctx.work / "model.fp16.onnx"
+                make_fp16(ctx, plain)
+            # FP16: ONNX Runtime's CPU provider inserts Cast nodes around operators it lacks in FP16 (measured:
+            # 142 -> 290 nodes), which would slow a GPU runtime down, so FP16 graphs are left as traced.
+            if not (ctx.optimize and ctx.precision == "fp32" and optimize_graph(plain, out, ctx.info)):
+                shutil.copyfile(plain, out)
         ctx.info["opset"] = ctx.opset
         return out
 

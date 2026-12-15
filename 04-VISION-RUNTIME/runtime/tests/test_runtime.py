@@ -151,13 +151,17 @@ def test_signature_policy(make_pkg: Any, signing_key: Any) -> None:
         load_package(signed, trusted_keys={}, require_trusted=True)  # valid but not on this site's list
 
 
-def test_extracted_files_are_removed_on_close(make_pkg: Any, tmp_path: Path) -> None:
+@pytest.mark.parametrize("prefer", ["onnx", "openvino"])
+def test_extracted_files_are_removed_on_close(prefer: str, make_pkg: Any, tmp_path: Path) -> None:
+    if prefer == "openvino":
+        pytest.importorskip("openvino")
     work = tmp_path / "work"
     work.mkdir()
-    m = load_package(make_pkg("detection"), work_dir=work)
-    assert any(work.iterdir())
+    m = load_package(make_pkg("detection", openvino=True), work_dir=work, prefer=prefer, device="cpu")
+    assert m.entry["format"] == prefer and any(work.iterdir())
+    m.infer(picture((255, 0, 0)))
     m.close()
-    assert not any(work.iterdir())
+    assert not any(work.iterdir())  # nothing of the customer's model is left behind
 
 
 def test_missing_and_not_a_package(tmp_path: Path) -> None:

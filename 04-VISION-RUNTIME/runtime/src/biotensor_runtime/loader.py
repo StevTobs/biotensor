@@ -74,12 +74,16 @@ class _OpenVinoRunner(_Runner):
         import openvino as ov
 
         core = ov.Core()
+        core.set_property({"ENABLE_MMAP": False})  # a mapped model.bin stays locked on Windows: the folder could not be removed
         target = {"auto": "CPU", "cpu": "CPU", "gpu": "GPU", "npu": "NPU"}.get(device)
         if target is None or target not in core.available_devices:
             raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"OpenVINO device '{device}' is not available.")
         self.compiled = core.compile_model(core.read_model(str(path)), target)
         self.outputs = [o.get_any_name() for o in self.compiled.outputs]
         self.name = f"openvino/{target.lower()}"
+
+    def close(self) -> None:
+        self.compiled = None
 
     def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
         res = self.compiled([x])
@@ -94,22 +98,24 @@ class _TfliteRunner(_Runner):
             from ai_edge_litert.interpreter import Interpreter
         except ImportError:  # pragma: no cover - depends on what is installed
             from tensorflow.lite import Interpreter  # type: ignore[no-redef]
-        self.interp = Interpreter(model_path=str(path))
+        self.interp = Interpreter(model_content=Path(path).read_bytes())  # mapped files stay locked on Windows
         self.interp.allocate_tensors()
         self.inp = self.interp.get_input_details()[0]
-        details = self.interp.get_output_details()
-        names = entry.get("outputs") or [d["name"] for d in details]
-        # TFLite renames outputs; the converter keeps their order, the manifest keeps the names.
-        self.out = list(zip(names, sorted(details, key=lambda d: d["index"]), strict=False))
+        sig = self.interp.get_signature_list().get("serving_default")
+        # TFLite renames outputs ("Identity", ...); the serving signature keeps the ONNX order (output_0, output_1,
+        # ...), which is the order of the manifest's output names.
+        self.sig = self.interp.get_signature_runner("serving_default") if sig else None
+        self.in_key = sig["inputs"][0] if sig else None
+        self.keys = sorted(sig["outputs"], key=lambda k: int(k.rsplit("_", 1)[-1])) if sig else []
+        self.names = list(entry.get("outputs") or [])
         self.name = "tflite/cpu"
 
     def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
-        if tuple(self.inp["shape"]) != x.shape:
-            self.interp.resize_tensor_input(self.inp["index"], x.shape)
-            self.interp.allocate_tensors()
-        self.interp.set_tensor(self.inp["index"], x.astype(self.inp["dtype"]))
-        self.interp.invoke()
-        return {name: self.interp.get_tensor(d["index"]).astype(np.float32) for name, d in self.out}
+        x = np.ascontiguousarray(x, dtype=np.float32)
+        if self.sig is not None and len(self.keys) == len(self.names):
+            res = self.sig(**{self.in_key: x})
+            return {n: np.asarray(res[k], dtype=np.float32) for n, k in zip(self.names, self.keys, strict=True)}
+        raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "The TFLite model has no serving signature matching the manifest.")
 
 
 class _TensorRtRunner(_Runner):
@@ -123,6 +129,7 @@ class _TensorRtRunner(_Runner):
             raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "No NVIDIA GPU is available.")
         self.torch, self.trt = torch, trt
         logger = trt.Logger(trt.Logger.ERROR)
+        trt.init_libnvinfer_plugins(logger, "")  # ROIAlign of the R-CNN detectors is a TensorRT plugin
         self.engine = trt.Runtime(logger).deserialize_cuda_engine(path.read_bytes())
         if self.engine is None:
             raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "The TensorRT engine does not load on this GPU or TensorRT version.")

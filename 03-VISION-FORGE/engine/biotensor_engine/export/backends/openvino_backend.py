@@ -29,6 +29,14 @@ def _ov() -> Any:
     return openvino
 
 
+def _core() -> Any:
+    """An OpenVINO Core that reads weights into memory instead of mapping model.bin: a mapped file stays locked
+    on Windows, and the checked variant could then not be moved into place (seen on the first real run)."""
+    core = _ov().Core()
+    core.set_property({"ENABLE_MMAP": False})
+    return core
+
+
 class OpenVinoBackend(Backend):
     target = "openvino"
     label = "OpenVINO"
@@ -53,8 +61,7 @@ class OpenVinoBackend(Backend):
         return [artifact, artifact.with_suffix(".bin")]
 
     def check(self, ctx: BuildContext, artifact: Path) -> list[dict[str, Any]]:
-        ov = _ov()
-        core = ov.Core()
+        core = _core()
         checks: list[dict[str, Any]] = []
         model = core.read_model(str(artifact))
         shape = model.inputs[0].get_partial_shape()
@@ -76,8 +83,12 @@ class OpenVinoBackend(Backend):
         from biotensor_engine.models import TASK_OUTPUTS
 
         checks.append({"name": "compat.output_names", "passed": set(TASK_OUTPUTS[ctx.task]) <= set(names), "outputs": names})
-        types = sorted({str(op.get_output_element_type(0)) for op in model.get_ops() if op.get_type_name() == "Constant"})
         if ctx.precision == "fp16":
+            # read from the saved IR: newer OpenVINO versions decompress FP16 weights when a model is read
+            import re
+
+            xml_text = artifact.read_text(encoding="utf-8", errors="replace")
+            types = sorted(set(re.findall(r'<layer[^>]*type="Const"[^>]*>\s*<data[^>]*element_type="(\w+)"', xml_text)))
             checks.append({"name": "compat.weights_fp16", "passed": "f16" in types, "constant_types": types})
         if ctx.precision == "int8":
             fq = sum(1 for op in model.get_ops() if op.get_type_name() == "FakeQuantize")
@@ -91,8 +102,7 @@ class OpenVinoBackend(Backend):
         return checks
 
     def runner(self, artifact: Path, device: torch.device) -> Runner:
-        ov = _ov()
-        compiled = ov.Core().compile_model(str(artifact), "CPU")
+        compiled = _core().compile_model(str(artifact), "CPU")
         outs = [(next(iter(o.get_names())), o) for o in compiled.outputs]
         request = compiled.create_infer_request()
 

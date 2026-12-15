@@ -28,6 +28,8 @@ MAX_DYNAMIC_BATCH = 16
 def _trt() -> Any:
     import tensorrt
 
+    # Register TensorRT's own plugin library (ROIAlign, used by the R-CNN detectors, is a plugin there).
+    tensorrt.init_libnvinfer_plugins(tensorrt.Logger(tensorrt.Logger.ERROR), "")
     return tensorrt
 
 
@@ -62,20 +64,31 @@ class TensorRtBackend(Backend):
             from biotensor_engine.export.backends.onnx_backend import make_fp16, quantize_int8
 
             src = ctx.work / f"model.{ctx.precision}.onnx"
-            (make_fp16(ctx, src) if ctx.precision == "fp16" else quantize_int8(ctx, src))
+            (make_fp16(ctx, src) if ctx.precision == "fp16" else quantize_int8(ctx, src, signed_activations=True))
         logger = _logger(trt)
         builder = trt.Builder(logger)
         flags = 1 << int(trt.NetworkDefinitionCreationFlag.STRONGLY_TYPED)
         network = builder.create_network(flags)
         parser = trt.OnnxParser(network, logger)
         if not parser.parse_from_file(str(src)):
+            import re
+
             ops = sorted({parser.get_error(i).node_operator() for i in range(parser.num_errors)} - {""})
+            reason = parser.get_error(0).desc() if parser.num_errors else ""
+            reason = re.sub(r"[A-Za-z]:[\\/][^\s'\"]*|/[^\s'\"]+/[^\s'\"]*", "<path>", reason)[:200]  # no paths
+            if "nvinfer_vc_plugin" in reason:
+                reason = "this TensorRT installation lacks its plugin library nvinfer_vc_plugin (full TensorRT SDK needed)"
+            detail = "; ".join(x for x in ("operators: " + ", ".join(ops) if ops else "", reason) if x)
             raise EngineError(
-                ConvertErrorCode.INCOMPATIBLE_MODEL,
-                f"TensorRT cannot import this model{' (operators: ' + ', '.join(ops) + ')' if ops else ''}.",
+                ConvertErrorCode.INCOMPATIBLE_MODEL, f"TensorRT cannot import this model{f' ({detail})' if detail else ''}."
             )
         config = builder.create_builder_config()
         config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, WORKSPACE_BYTES)
+        if hasattr(trt.BuilderFlag, "TF32"):
+            # TensorRT runs FP32 convolutions / matmuls in TF32 by default (10-bit mantissa). An FP32 engine must
+            # compute in FP32: measured on the segmentation fixture, TF32 moved logits by 1.3e-3 and flipped masks.
+            config.clear_flag(trt.BuilderFlag.TF32)
+        ctx.info["tf32"] = False
         inp = network.get_input(0)
         if ctx.batch is None:
             shape = tuple(inp.shape)[1:]

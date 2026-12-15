@@ -91,6 +91,18 @@ def test_onnx_fp32_converts_and_matches(task: str, native: Callable[[str], Path]
     assert (res.variant_dir / REPORT_FILE).is_file()
     assert not any(p.name.startswith(".") for p in (nd / CONVERTED_DIR).iterdir())  # staging removed
     assert [v["variant"] for v in list_converted(nd)] == [res.variant_dir.name]
+    # BT-05.01.08: graph optimized (never more nodes than the traced graph) and speed measured
+    opt = desc["optimization"]
+    assert opt["nodes_after"] <= opt["nodes_before"] and opt["method"].startswith("onnxruntime basic")
+    perf = res.report["performance"]
+    assert perf["native_ms"] > 0 and perf["converted_ms"] > 0 and perf["runs"] == 10
+
+
+def test_optimization_can_be_turned_off(native: Callable[[str], Path], registry: ArchitectureRegistry) -> None:
+    nd = native("detection")
+    res = convert(ConvertRequest(nd, "onnx", "fp32"), registry, ConvertOptions(optimize=False, speed_runs=0))
+    desc = json.loads((res.variant_dir / DESCRIPTOR_FILE).read_text(encoding="utf-8"))
+    assert "optimization" not in desc and res.report["performance"] is None and res.report["status"] == "passed"
 
 
 def test_fp16_and_int8_are_judged_on_accuracy(
@@ -261,3 +273,26 @@ def test_cli_targets_and_convert(native: Callable[[str], Path], tmp_path: Path) 
     last = json.loads(out.stdout.strip().splitlines()[-1])
     assert last["code"] == "BT-ENG-4101" and str(tmp_path) not in out.stdout
     shutil.rmtree(nd)
+
+
+def test_tflite_conversion_cannot_reach_the_network() -> None:
+    """onnx2tf would download a pickled sample file from GitHub; during conversion it gets local pictures and
+    any ``requests`` call fails. Everything is put back afterwards."""
+    pytest.importorskip("onnx2tf")
+    import onnx2tf.onnx2tf as core
+    import onnx2tf.utils.common_functions as common
+    import requests
+
+    from biotensor_engine.export.backends.tflite_backend import _NoNetwork
+
+    before = (core.download_test_image_data, common.download_test_image_data, requests.get, requests.Session.request)
+    samples = np.zeros((2, 8, 8, 3), np.float32)
+    with _NoNetwork(samples):
+        assert core.download_test_image_data() is samples
+        assert common.download_test_image_data() is samples
+        with pytest.raises(RuntimeError, match="network access is disabled"):
+            requests.get("https://example.invalid/", timeout=1)
+        with pytest.raises(RuntimeError, match="network access is disabled"):
+            requests.Session().get("https://example.invalid/", timeout=1)
+    after = (core.download_test_image_data, common.download_test_image_data, requests.get, requests.Session.request)
+    assert after == before

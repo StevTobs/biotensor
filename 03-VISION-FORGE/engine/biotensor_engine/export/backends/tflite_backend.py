@@ -9,6 +9,7 @@ inputs and outputs stay float32.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -29,9 +30,65 @@ def _interpreter(path: Path) -> Any:
         import tensorflow as tf
 
         Interpreter = tf.lite.Interpreter
-    it = Interpreter(model_path=str(path), num_threads=os.cpu_count() or 1)
+    # from memory: a model file the interpreter maps stays locked on Windows (the variant could not be published)
+    it = Interpreter(model_content=Path(path).read_bytes(), num_threads=os.cpu_count() or 1)
     it.allocate_tensors()
     return it
+
+
+class _NoNetwork:
+    """While onnx2tf runs: its sample pictures come from us, and any network use fails (Local AI policy).
+
+    onnx2tf otherwise downloads a sample-picture file (a NumPy pickle) from GitHub for its own output check, and
+    first looks for a file of that name in the current folder. Neither happens here: ``download_test_image_data``
+    returns random pictures of the model's input size, and ``requests`` is blocked."""
+
+    def __init__(self, samples: np.ndarray) -> None:
+        self.samples = samples
+        self.saved: list[tuple[Any, str, Any]] = []
+
+    def __enter__(self) -> _NoNetwork:
+        import onnx2tf.onnx2tf as core
+        import onnx2tf.utils.common_functions as common
+        import requests
+
+        def blocked(*_a: Any, **_k: Any) -> Any:
+            raise RuntimeError("network access is disabled during model conversion")
+
+        for mod, name, value in (
+            (core, "download_test_image_data", lambda: self.samples),
+            (common, "download_test_image_data", lambda: self.samples),
+            (requests, "get", blocked),
+            (requests.Session, "request", blocked),
+        ):
+            self.saved.append((mod, name, getattr(mod, name)))
+            setattr(mod, name, value)
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        for mod, name, value in reversed(self.saved):
+            setattr(mod, name, value)
+
+
+def _samples(ctx: BuildContext) -> np.ndarray:
+    """20 random NHWC pictures in [0, 1] at the model's input size, for onnx2tf's own output check only."""
+    cfg = ctx.input_cfg
+    return np.random.default_rng(0).random((20, cfg["height"], cfg["width"], cfg["channels"]), dtype=np.float32)
+
+
+def _named(run: Callable[[np.ndarray], dict[str, np.ndarray]]) -> Callable[[np.ndarray], dict[str, np.ndarray]]:
+    """Give the outputs their task names by position (see runner); the comparison checks every shape."""
+    from biotensor_engine.models import TASK_OUTPUTS
+
+    def named(x: np.ndarray) -> dict[str, np.ndarray]:
+        out = run(x)
+        values = [out[f"output_{i}"] for i in range(len(out))]
+        for names in (TASK_OUTPUTS["classification"], TASK_OUTPUTS["detection"], TASK_OUTPUTS["instance-segmentation"]):
+            if len(names) == len(values):
+                return dict(zip(names, values, strict=True))
+        return out
+
+    return named
 
 
 class TfliteBackend(Backend):
@@ -47,14 +104,15 @@ class TfliteBackend(Backend):
         import tensorflow as tf
 
         tf_dir = ctx.work / "saved_model"
-        onnx2tf.convert(
-            input_onnx_file_path=str(ctx.onnx_path),
-            output_folder_path=str(tf_dir),
-            non_verbose=True,
-            copy_onnx_input_output_names_to_tflite=True,
-            output_signaturedefs=True,
-            batch_size=ctx.batch or 1,
-        )
+        with _NoNetwork(_samples(ctx)):
+            onnx2tf.convert(
+                input_onnx_file_path=str(ctx.onnx_path),
+                output_folder_path=str(tf_dir),
+                non_verbose=True,
+                copy_onnx_input_output_names_to_tflite=True,
+                output_signaturedefs=True,
+                batch_size=ctx.batch or 1,
+            )
         converter = tf.lite.TFLiteConverter.from_saved_model(str(tf_dir))
         if ctx.precision == "fp16":
             converter.optimizations = [tf.lite.Optimize.DEFAULT]
@@ -97,25 +155,28 @@ class TfliteBackend(Backend):
     def runner(self, artifact: Path, device: torch.device) -> Runner:
         it = _interpreter(artifact)
         inp = it.get_input_details()[0]
-        outs = it.get_output_details()
-        from biotensor_engine.models import TASK_OUTPUTS
-
-        def _name(d: dict[str, Any]) -> str:
-            n = d["name"]
-            for k in TASK_OUTPUTS["instance-segmentation"] + TASK_OUTPUTS["classification"]:
-                if k in n:
-                    return k
-            return n
+        details = {d["name"]: d for d in it.get_output_details()}
+        sig = it.get_signature_list()
+        # TFLite renames outputs ("Identity", "Identity_1", ...); the serving signature keeps them in the ONNX
+        # output order (output_0, output_1, ...), which is the order of TASK_OUTPUTS.
+        keys = sorted(sig["serving_default"]["outputs"], key=lambda k: int(k.rsplit("_", 1)[-1])) if sig else []
+        runner_sig = it.get_signature_runner("serving_default") if sig else None
+        in_key = sig["serving_default"]["inputs"][0] if sig else None
 
         def run(x: np.ndarray) -> dict[str, np.ndarray]:
-            xin = x.transpose(0, 2, 3, 1) if x.ndim == 4 and x.shape[1] in (1, 3) else x
-            it.resize_tensor_input(inp["index"], list(xin.shape))
-            it.allocate_tensors()
-            it.set_tensor(inp["index"], np.ascontiguousarray(xin, dtype=np.float32))
-            it.invoke()
-            return {_name(d): np.asarray(it.get_tensor(d["index"]), dtype=np.float32) for d in outs}
+            xin = np.ascontiguousarray(x.transpose(0, 2, 3, 1) if x.ndim == 4 and x.shape[1] in (1, 3) else x, dtype=np.float32)
+            if runner_sig is not None:
+                res = runner_sig(**{in_key: xin})
+                values = [res[k] for k in keys]
+            else:  # no signature: interpreter order
+                it.resize_tensor_input(inp["index"], list(xin.shape))
+                it.allocate_tensors()
+                it.set_tensor(inp["index"], xin)
+                it.invoke()
+                values = [it.get_tensor(d["index"]) for d in details.values()]
+            return {f"output_{i}": np.asarray(v, dtype=np.float32) for i, v in enumerate(values)}
 
-        return run
+        return _named(run)
 
     def toolchain(self) -> dict[str, str]:
         import onnx2tf

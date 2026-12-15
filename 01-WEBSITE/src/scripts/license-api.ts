@@ -69,6 +69,8 @@ export type Release = {
   version: string;
   released_at?: string | null;
   platforms?: string[];
+  /** API 0.6.0+: one entry per installer file. */
+  files?: { platform: string; name: string; size: number; sha256: string }[];
 };
 
 // ------------------------------------------------------------------ CSRF token

@@ -461,10 +461,16 @@ def test_s33_gpu_exported_model_reloads_on_cpu(task: str, make_request: MakeRequ
     x = make_reference_inputs(INPUT, 2, seed=3)
     gpu = load_native(result.artifact_dir, registry, device="cuda")
     a = infer(cpu.model, x)
-    b = {k: v.cpu() for k, v in infer(gpu.model, x.cuda()).items()}
-    # cuDNN uses different kernels than CPU: use a looser, documented cross-device tolerance
-    tol = replace(Tolerance(), rtol=1e-4, atol=1e-5, box_atol=1e-4)
-    assert all(c["passed"] for c in compare_outputs(task, a, b, tol, 0.25))
+    # cuDNN runs FP32 convolutions as TF32 by default (~1e-4 abs drift on the RTX 5050, see the test report).
+    # Compare in full FP32 so the check is about the artifact, not about the GPU's math mode.
+    tf32 = torch.backends.cudnn.allow_tf32
+    torch.backends.cudnn.allow_tf32 = False
+    try:
+        b = {k: v.cpu() for k, v in infer(gpu.model, x.cuda()).items()}
+    finally:
+        torch.backends.cudnn.allow_tf32 = tf32
+    failed = [c for c in compare_outputs(task, a, b, Tolerance(), 0.25) if not c["passed"]]
+    assert failed == []
 
 
 def test_classes_are_kept_in_descriptor(make_request: MakeRequest, registry: ArchitectureRegistry) -> None:

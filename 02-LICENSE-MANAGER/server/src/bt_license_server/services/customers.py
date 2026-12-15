@@ -87,7 +87,7 @@ def _member_rows(session: Session, org_id: uuid.UUID) -> list[Any]:
 
 def _member_view(m: Any, *, detail: bool = False) -> dict[str, Any]:
     open_account = m.status in OPEN_ACCOUNT
-    out = {"email": m.email if open_account else None, "name": m.name if open_account else None,
+    out = {"user_id": str(m.id), "email": m.email if open_account else None, "name": m.name if open_account else None,
            "phone": m.phone if open_account else None, "line_id": m.line_id if open_account else None,
            "role": m.role, "verified": m.email_verified_at is not None and open_account,
            "status": m.status}

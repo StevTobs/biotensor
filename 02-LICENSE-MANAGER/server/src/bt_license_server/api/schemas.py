@@ -138,30 +138,64 @@ class PatchLicenseRequest(Strict):
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # control characters except tab and newline
 
 
+def _clean_org_name(v: str | None) -> str | None:
+    if v is None:
+        raise ValueError("name cannot be null")
+    v = v.strip()
+    if not v or _CONTROL.search(v) or "\n" in v or "\t" in v:
+        raise ValueError("name must have text and no control characters")
+    return v
+
+
+def _clean_notes(v: str | None) -> str | None:
+    if v is None:
+        return None
+    if _CONTROL.search(v):
+        raise ValueError("notes must not contain control characters")
+    return v.strip() or None
+
+
+Version = Field(ge=1, le=2_000_000_000)
+
+
 class PatchCustomerRequest(Strict):
     """PATCH /admin/customers/{id} (BT-06.01.01). `version` from the last read; omitted fields are unchanged."""
-    version: int = Field(ge=1, le=2_000_000_000)
+    version: int = Version
     name: str | None = Field(default=None, min_length=1, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)  # null or "" = remove the note
 
-    @field_validator("name")
-    @classmethod
-    def _name(cls, v: str | None) -> str | None:
-        if v is None:
-            raise ValueError("name cannot be null")
-        v = v.strip()
-        if not v or _CONTROL.search(v) or "\n" in v or "\t" in v:
-            raise ValueError("name must have text and no control characters")
-        return v
-
-    @field_validator("notes")
-    @classmethod
-    def _notes(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        if _CONTROL.search(v):
-            raise ValueError("notes must not contain control characters")
-        return v.strip() or None
+    _name = field_validator("name")(lambda cls, v: _clean_org_name(v))
+    _notes = field_validator("notes")(lambda cls, v: _clean_notes(v))
 
     def changes(self) -> dict[str, Any]:
         return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "version"}
+
+
+class CreateOrganizationRequest(Strict):
+    """POST /admin/organizations (BT-06.01.02). The owner must already have an account."""
+    name: str = Field(min_length=1, max_length=200)
+    owner_email: EmailStr = Field(max_length=254)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    _name = field_validator("name")(lambda cls, v: _clean_org_name(v))
+    _notes = field_validator("notes")(lambda cls, v: _clean_notes(v))
+
+
+class AddMemberRequest(Strict):
+    version: int = Version
+    email: EmailStr = Field(max_length=254)
+    role: Literal["org_admin", "org_member"] = "org_member"
+
+
+class ChangeMemberRoleRequest(Strict):
+    version: int = Version
+    role: Literal["org_admin", "org_member"]
+
+
+class VersionOnly(Strict):
+    version: int = Version
+
+
+class TransferOwnershipRequest(Strict):
+    version: int = Version
+    user_id: uuid.UUID

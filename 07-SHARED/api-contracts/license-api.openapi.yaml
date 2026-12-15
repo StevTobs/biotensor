@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,10 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.7.0 (BT-06.01.02 organization management): POST /admin/organizations (create for an existing
+    account, Idempotency-Key required), members add / role / remove and ownership transfer under
+    /admin/organizations/{organization_id}; each needs the organization `version` (stale = 409) and is audited.
+    CustomerMember adds user_id. Additive.
     CHANGELOG 0.6.0 (BT-06.01.01 customer management): GET /admin/customers adds filters has_license, verified,
     created_from, created_to (UTC dates, inclusive) and sort; items add members[].status, version, updated_at,
     read_only. Members whose account is closed or deleted are returned without personal data (email, name, phone,
@@ -613,6 +617,154 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+  /admin/organizations:
+    post:
+      tags: [admin]
+      summary: Create an organization for a person who already has an account (bt_admin, bt_sales); audited
+      description: The owner must have registered on the website (404 otherwise, 409 if the account is closed).
+        People are never created here.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, owner_email]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                owner_email: { type: string, format: email, maxLength: 254 }
+                notes: { type: [string, 'null'], maxLength: 2000 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/organizations/{organization_id}/members:
+    post:
+      tags: [admin]
+      summary: Add an existing account to the organization as org_admin or org_member (bt_admin, bt_sales)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, email]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                email: { type: string, format: email }
+                role: { enum: [org_admin, org_member], default: org_member }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/organizations/{organization_id}/members/{user_id}:
+    patch:
+      tags: [admin]
+      summary: Change a member's role between org_admin and org_member (bt_admin, bt_sales); the owner changes only by transfer
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, role]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                role: { enum: [org_admin, org_member] }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Remove a member (bt_admin, bt_sales); the owner cannot be removed (409)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/organizations/{organization_id}/owner:
+    post:
+      tags: [admin]
+      summary: Transfer ownership to a member with an open account (bt_admin); the previous owner becomes org_admin
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, user_id]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                user_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Transferred
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /admin/products:
     get:
       tags: [admin]
@@ -819,6 +971,11 @@ components:
       schema: { type: string, format: uuid }
     OrganizationId:
       name: organization_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: user_id
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -1039,9 +1196,10 @@ components:
           description: 'Ed25519 signature by endorsed_by over canonical JSON {created_at, key_id, public_key, purpose: "lease"}'
     CustomerMember:
       type: object
-      required: [email, name, phone, line_id, role, verified, status]
+      required: [user_id, email, name, phone, line_id, role, verified, status]
       description: email, name, phone and line_id are null when status is closed or deleted.
       properties:
+        user_id: { type: string, format: uuid }
         email: { type: [string, 'null'] }
         name: { type: [string, 'null'] }
         phone: { type: [string, 'null'], description: E.164 }

@@ -47,6 +47,9 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | POST | `/v1/admin/activations/{id}/reset` | bt_admin, bt_support | – | – | เอาเครื่องออก (ไม่นับโควตาย้ายเครื่อง) |
 | GET | `/v1/admin/audit` | bt_admin, bt_support | – | – | audit log (append-only) |
 | GET | `/v1/admin/reports/licenses.csv` | bt_admin, bt_sales | – | – | กัน CSV formula injection |
+| POST | `/v1/admin/organizations` | bt_admin, bt_sales | – | ✓ (บังคับ) | สร้างองค์กรให้บัญชีที่มีอยู่แล้ว (BT-06.01.02) |
+| POST · PATCH · DELETE | `/v1/admin/organizations/{id}/members[/{user_id}]` | bt_admin, bt_sales | – | – | เพิ่ม / เปลี่ยนบทบาท / นำสมาชิกออก ต้องส่ง `version` |
+| POST | `/v1/admin/organizations/{id}/owner` | bt_admin | – | – | โอนความเป็นเจ้าของ (เจ้าของเดิมเป็น org_admin) |
 | GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
 
 ## Error code

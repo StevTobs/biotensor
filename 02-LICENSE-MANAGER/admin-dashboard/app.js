@@ -309,6 +309,7 @@ async function openCustomer(id) {
   ];
   const actions = [];
   if (canEdit) actions.push(btn("แก้ไขข้อมูลลูกค้า", () => editCustomer(d)));
+  if (can("bt_admin", "bt_sales")) actions.push(btn("เพิ่มสมาชิก", () => addMember(d), "secondary"));
   actions.push(btn("ดู License ทั้งหมด", () => openLicensesFor(d), "ghost"));
   box.replaceChildren(
     el("h2", { class: "bt-h3" }, "รายละเอียดลูกค้า"),
@@ -325,6 +326,7 @@ async function openCustomer(id) {
       { label: "ยืนยันอีเมล", render: (m) => (m.verified ? "ยืนยันแล้ว" : "ยังไม่ยืนยัน") },
       { label: "สถานะบัญชี", render: (m) => badge(m.status) },
       { label: "สมัครเมื่อ", render: (m) => fmtDate(m.registered_at) },
+      { label: "", render: (m) => memberActions(d, m) },
     ], d.members, null, "ไม่มีสมาชิกที่เปิดบัญชีอยู่"),
     el("h3", { class: "bt-h3" }, "License"),
     table([
@@ -350,6 +352,65 @@ async function openCustomer(id) {
     ], d.downloads.recent, null, "ยังไม่มีการดาวน์โหลด"),
   );
   box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ------------------------------------------------------------------ organizations (BT-06.01.02)
+
+const OPEN = ["active", "locked"];
+
+function memberActions(d, m) {
+  if (!can("bt_admin", "bt_sales") || m.role === "org_owner") return "";
+  const open = OPEN.includes(m.status);
+  const label = m.email || CLOSED_TH[m.status] || "สมาชิก";
+  return el("span", { class: "actions" },
+    open ? btn(m.role === "org_admin" ? "เปลี่ยนเป็นสมาชิก" : "เปลี่ยนเป็นผู้ดูแล", () => orgChange(d,
+      "PATCH", `/members/${m.user_id}`, { version: d.version, role: m.role === "org_admin" ? "org_member" : "org_admin" },
+      "เปลี่ยนบทบาทแล้ว"), "ghost") : null,
+    open && can("bt_admin") ? btn("ตั้งเป็นเจ้าของ", async () => {
+      const ok = await ask(`โอนความเป็นเจ้าของให้ ${label}`, [{ name: "confirm", required: true,
+        label: "พิมพ์ OWNER เพื่อยืนยัน (เจ้าของเดิมจะเป็นผู้ดูแล)" }], "โอนความเป็นเจ้าของ", true);
+      if (ok && ok.confirm === "OWNER") orgChange(d, "POST", "/owner", { version: d.version, user_id: m.user_id }, "โอนความเป็นเจ้าของแล้ว");
+    }, "secondary") : null,
+    btn("นำออก", async () => {
+      const ok = await ask(`นำ ${label} ออกจาก ${d.name}`, [{ name: "confirm", required: true,
+        label: "พิมพ์ REMOVE เพื่อยืนยัน (บุคคลนี้จะใช้ License ขององค์กรนี้ไม่ได้อีก)" }], "นำออก", true);
+      if (ok && ok.confirm === "REMOVE") orgChange(d, "DELETE", `/members/${m.user_id}?version=${d.version}`, undefined, "นำสมาชิกออกแล้ว");
+    }, "danger"));
+}
+
+async function orgChange(d, method, path, body, message) {
+  try {
+    await api(method, `/organizations/${encodeURIComponent(d.organization_id)}${path}`, body);
+  } catch (e) {
+    if (e.status === 401) return;
+    flash(e.status === 409 ? `ทำรายการไม่ได้: ${e.message} (ระบบโหลดข้อมูลล่าสุดให้แล้ว)` : errorText(e),
+      e.status === 409 ? "warning" : "danger");
+    if (e.status === 409) openCustomer(d.organization_id);
+    return;
+  }
+  flash(message);
+  openCustomer(d.organization_id);
+  loaders.customers();
+}
+
+async function addMember(d) {
+  const v = await ask(`เพิ่มสมาชิกใน ${d.name}`, [
+    { name: "email", label: "อีเมลของผู้ที่สมัครบัญชีบนเว็บไซต์แล้ว", type: "email", required: true, maxlength: 254 },
+    { name: "role", label: "บทบาท", options: ["org_member", "org_admin"], value: "org_member" },
+  ], "เพิ่มสมาชิก");
+  if (v && v.email) orgChange(d, "POST", "/members", { version: d.version, email: v.email, role: v.role }, "เพิ่มสมาชิกแล้ว");
+}
+
+async function createOrganization() {
+  const v = await ask("สร้างองค์กรลูกค้า", [
+    { name: "name", label: "ชื่อองค์กร", required: true, maxlength: 200 },
+    { name: "owner_email", label: "อีเมลเจ้าขององค์กร (ต้องสมัครบัญชีบนเว็บไซต์แล้ว)", type: "email", required: true, maxlength: 254 },
+    { name: "notes", label: "บันทึกภายใน (ไม่บังคับ)", type: "textarea", maxlength: 2000, rows: 3 },
+  ], "สร้างองค์กร");
+  if (!v || !v.name || !v.owner_email) return;
+  const org = await run(() => api("POST", "/organizations", { name: v.name, owner_email: v.owner_email, notes: v.notes || null },
+    { "Idempotency-Key": crypto.randomUUID() }), "สร้างองค์กรแล้ว");
+  if (org) { loaders.customers(); openCustomer(org.organization_id); }
 }
 
 async function editCustomer(d) {
@@ -589,6 +650,8 @@ loaders.products = async () => {
   }
   $("#products-view").replaceChildren(...blocks);
 };
+
+$("#create-org").addEventListener("click", createOrganization);
 
 // ------------------------------------------------------------------ start
 

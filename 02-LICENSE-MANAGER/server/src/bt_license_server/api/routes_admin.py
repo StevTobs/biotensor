@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from .. import errors, policy
 from ..errors import ProblemError
 from ..guards import audit, idempotency_lookup, idempotency_store, rate_limit
-from ..services import accounts, admin, customers, licensing
+from ..services import accounts, admin, customers, licensing, organizations
 from . import schemas
 from .deps import ADMIN_COOKIE, client_ip, ctx_of, current_staff, parse_uuid
 
@@ -114,6 +114,79 @@ def patch_customer(organization_id: str, body: schemas.PatchCustomerRequest, req
         if key is not None:
             idempotency_store(s, scope, key, payload, 200, result)
     return JSONResponse(result)
+
+
+# ------------------------------------------------------------------ organizations (BT-06.01.02)
+
+
+@router.post("/organizations", status_code=201)
+def create_organization(body: schemas.CreateOrganizationRequest, request: Request) -> JSONResponse:
+    """Sales-led customer: create an organization for a person who already has an account (bt_admin, bt_sales)."""
+    ctx = ctx_of(request)
+    key = _required_idempotency_key(request)
+    payload = body.model_dump(mode="json")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, SALES)
+        scope = f"admin-org-create:{user.id}"
+        cached = idempotency_lookup(s, scope, key, payload)
+        if cached:
+            return JSONResponse(cached[1], status_code=cached[0])
+        result = organizations.create_organization(ctx, s, actor=user, name=body.name, owner_email=body.owner_email,
+                                                   notes=body.notes, ip=client_ip(request))
+        idempotency_store(s, scope, key, payload, 201, result)
+    return JSONResponse(result, status_code=201)
+
+
+@router.post("/organizations/{organization_id}/members", status_code=201)
+def add_member(organization_id: str, body: schemas.AddMemberRequest, request: Request) -> JSONResponse:
+    ctx = ctx_of(request)
+    oid = parse_uuid(organization_id, "customer")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, SALES)
+        result = organizations.add_member(ctx, s, actor=user, organization_id=oid, version=body.version,
+                                          email=body.email, role=body.role, ip=client_ip(request))
+    return JSONResponse(result, status_code=201)
+
+
+@router.patch("/organizations/{organization_id}/members/{user_id}")
+def change_member_role(organization_id: str, user_id: str, body: schemas.ChangeMemberRoleRequest,
+                       request: Request) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    oid, uid = parse_uuid(organization_id, "customer"), parse_uuid(user_id, "member")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, SALES)
+        return organizations.change_role(ctx, s, actor=user, organization_id=oid, version=body.version,
+                                         user_id=uid, role=body.role, ip=client_ip(request))
+
+
+@router.delete("/organizations/{organization_id}/members/{user_id}")
+def remove_member(organization_id: str, user_id: str, request: Request, version: int) -> dict[str, Any]:
+    ctx = ctx_of(request)
+    oid, uid = parse_uuid(organization_id, "customer"), parse_uuid(user_id, "member")
+    if not 1 <= version <= 2_000_000_000:
+        raise ProblemError(errors.VALIDATION, "version must be 1 or more")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, SALES)
+        return organizations.remove_member(ctx, s, actor=user, organization_id=oid, version=version,
+                                           user_id=uid, ip=client_ip(request))
+
+
+@router.post("/organizations/{organization_id}/owner")
+def transfer_ownership(organization_id: str, body: schemas.TransferOwnershipRequest, request: Request) -> dict[str, Any]:
+    """bt_admin only: the previous owner stays as org_admin."""
+    ctx = ctx_of(request)
+    oid = parse_uuid(organization_id, "customer")
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, ADMIN_ONLY)
+        return organizations.transfer_ownership(ctx, s, actor=user, organization_id=oid, version=body.version,
+                                                user_id=body.user_id, ip=client_ip(request))
+
+
+def _required_idempotency_key(request: Request) -> uuid.UUID:
+    try:
+        return uuid.UUID(request.headers.get("idempotency-key", ""))
+    except ValueError as exc:
+        raise ProblemError(errors.VALIDATION, "Idempotency-Key header must be a UUID") from exc
 
 
 @router.get("/products")

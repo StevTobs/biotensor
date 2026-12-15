@@ -227,3 +227,45 @@ def test_customer_management_in_browser(server, tmp_path):
         page.wait_for_selector("#login-view:not([hidden])")
         assert "หมดเวลาเข้าใช้งาน" in page.inner_text("#login-error")
         browser.close()
+
+
+def test_organization_management_in_browser(server, tmp_path):
+    """BT-06.01.02: create an organization for an existing account, add a member, change role, remove."""
+    server.register("owner@example.com")
+    server.register("member@example.com")
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        page.on("dialog", lambda d: (_ for _ in ()).throw(AssertionError(f"unexpected dialog {d.message}")))
+        _login(page, server)
+        page.click("[data-view=customers]")
+        page.wait_for_selector("#customers-table table")
+
+        # unknown owner: clear Thai-wrapped error, nothing created
+        page.click("#create-org")
+        page.fill("#dlg-name", "Sample Group Farm")
+        page.fill("#dlg-owner_email", "nobody@example.com")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('ไม่พบข้อมูล')")
+
+        page.click("#create-org")
+        page.fill("#dlg-name", "Sample Group Farm")
+        page.fill("#dlg-owner_email", "owner@example.com")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#customer-detail:has-text('Sample Group Farm')")
+        assert "owner@example.com" in page.inner_text("#customer-detail")
+
+        page.click("#customer-detail button:has-text('เพิ่มสมาชิก')")
+        page.fill("#dlg-email", "member@example.com")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#customer-detail:has-text('member@example.com')")
+        row = page.locator("#customer-detail tr", has_text="member@example.com")
+        row.locator("button:has-text('เปลี่ยนเป็นผู้ดูแล')").click()
+        page.wait_for_selector("#flash:has-text('เปลี่ยนบทบาทแล้ว')")
+        page.wait_for_selector("#customer-detail tr:has-text('member@example.com') :text('ผู้ดูแล')")
+        page.locator("#customer-detail tr", has_text="member@example.com").locator("button:has-text('นำออก')").click()
+        page.fill("#dlg-confirm", "REMOVE")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('นำสมาชิกออกแล้ว')")
+        page.wait_for_function("!document.querySelector('#customer-detail').innerText.includes('member@example.com')")
+        browser.close()

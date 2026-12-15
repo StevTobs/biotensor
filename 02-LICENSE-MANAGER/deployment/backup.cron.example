@@ -1,0 +1,12 @@
+# /etc/cron.d/biotensor-license-backup (BT-06.01.12) — copy to the server and fill the values there, not in Git.
+# Daily encrypted backup at 02:30 UTC, keep 30 days on the server; weekly restore test on Sunday.
+# BT_BACKUP_GPG_RECIPIENT = the PUBLIC key of the backup owner (import it with `gpg --import` as root first;
+# the private key stays off the server). Copy /opt/biotensor-backups/license to a second location daily (offsite).
+SHELL=/bin/sh
+BT_LICENSE_COMPOSE="docker compose -f 08-INFRASTRUCTURE/docker-compose.yml -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml"
+BT_LICENSE_DB_SERVICE=license-db
+BT_BACKUP_GPG_RECIPIENT=<backup-owner key id>
+30 2 * * * root cd /opt/biotensor && sh 02-LICENSE-MANAGER/deployment/scripts/backup.sh --keep-days 30 /opt/biotensor-backups/license >>/var/log/biotensor-backup.log 2>&1
+# Restore test needs the private key, so run it on the machine that holds it (not here), e.g. weekly:
+#   sh 02-LICENSE-MANAGER/deployment/scripts/verify-backup.sh <latest .dump.gpg>
+# Keys: back up with --with-keys after every `keys init` / `keys rotate` (not daily; they rarely change).

@@ -385,17 +385,26 @@ def test_csv_report_is_safe_and_filtered(api):
 
 
 def _roundtrip(url: str) -> None:
-    from sqlalchemy import create_engine, inspect, text
+    from sqlalchemy import inspect, text
 
     from bt_license_server import migrate
+    from bt_license_server.db import make_engine
 
     migrate.upgrade(url)
-    engine = create_engine(url)
+    engine = make_engine(url)  # same settings as the app and the migrations (SQLite: foreign keys on)
     try:
-        with engine.begin() as conn:
+        sqlite = url.startswith("sqlite")
+        org_id, user_id = (uuid.uuid4().hex, uuid.uuid4().hex) if sqlite else (str(uuid.uuid4()), str(uuid.uuid4()))
+        with engine.begin() as conn:  # an organization that other tables refer to (foreign keys on)
             conn.execute(text("INSERT INTO organizations (id, name, created_at, notes, version) "
-                              "VALUES (:id, 'Sample Migration Org', CURRENT_TIMESTAMP, 'n', 3)"),
-                         {"id": uuid.uuid4().hex if url.startswith("sqlite") else str(uuid.uuid4())})
+                              "VALUES (:id, 'Sample Migration Org', CURRENT_TIMESTAMP, 'n', 3)"), {"id": org_id})
+            conn.execute(text("INSERT INTO users (id, email, password_hash, name, accepted_terms_version, "
+                              "marketing_opt_in, status, failed_logins, created_at) VALUES (:u, 'mig@example.com', "
+                              "'x', 'Sample', 't', false, 'active', 0, CURRENT_TIMESTAMP)"), {"u": user_id})
+            conn.execute(text("INSERT INTO memberships (user_id, organization_id, role) VALUES (:u, :o, 'org_owner')"),
+                         {"u": user_id, "o": org_id})
+            if sqlite:
+                assert conn.execute(text("PRAGMA foreign_keys")).scalar_one() == 1
         migrate.downgrade(url, "0006")
         cols = {c["name"] for c in inspect(engine).get_columns("organizations")}
         assert cols == {"id", "name", "created_at"}

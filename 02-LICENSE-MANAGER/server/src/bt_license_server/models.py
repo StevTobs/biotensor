@@ -70,7 +70,6 @@ class Organization(Base):
     notes: Mapped[str | None] = mapped_column(Text)  # internal note for BIOTENSOR staff, never shown to the customer
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # optimistic concurrency
     updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # last edit in the admin console
-    __table_args__ = (CheckConstraint("version >= 1", name="ck_organizations_version"),)
 
 
 class User(Base):

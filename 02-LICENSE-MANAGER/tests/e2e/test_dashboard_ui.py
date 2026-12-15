@@ -517,3 +517,36 @@ def test_support_tickets_in_browser(server, tmp_path):
         page.click("#tickets-table button:has-text('ลองอีกครั้ง')")
         page.wait_for_selector(f"#tickets-table:has-text('{number}')")
         browser.close()
+
+
+def test_audit_log_in_browser(server, tmp_path):
+    """BT-06.01.10: filters, CSV link follows the filters and downloads, offline retry."""
+    import httpx
+
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        context = browser.new_context(viewport={"width": 1366, "height": 900}, accept_downloads=True)
+        page = context.new_page()
+        _login(page, server)
+        page.click("[data-view=audit]")
+        page.wait_for_selector("#audit-table:has-text('admin.login')")
+        page.fill("[data-search=audit] [name=action]", "admin.login")
+        page.fill("[data-search=audit] [name=actor]", "ops@")
+        page.click("[data-search=audit] button[type=submit]")
+        page.wait_for_selector("#audit-table:has-text('ops@example.com')")
+        href = page.get_attribute("#audit-csv", "href")
+        assert "action=admin.login" in href and "actor=ops%40" in href
+        with page.expect_download() as dl:
+            page.click("#audit-csv")
+        assert "admin.login" in Path(dl.value.path()).read_text(encoding="utf-8-sig")
+        page.fill("[data-search=audit] [name=actor]", "nobody-sample")
+        page.click("[data-search=audit] button[type=submit]")
+        page.wait_for_selector("#audit-table:has-text('ไม่พบรายการตามเงื่อนไขที่เลือก')")
+        context.set_offline(True)
+        page.click("[data-search=audit] button[type=submit]")
+        page.wait_for_selector("#audit-table .bt-alert--danger")
+        context.set_offline(False)
+        page.click("#audit-table button:has-text('ลองอีกครั้ง')")
+        page.wait_for_selector("#audit-table:has-text('ไม่พบรายการ')")
+        browser.close()
+    assert httpx.get(f"{server.url}/v1/admin/reports/audit.csv").status_code == 401

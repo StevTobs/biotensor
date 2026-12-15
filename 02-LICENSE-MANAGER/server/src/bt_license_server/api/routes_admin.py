@@ -410,11 +410,32 @@ def reset_activation(activation_id: str, request: Request) -> Response:
 
 @router.get("/audit")
 def audit_log(request: Request, action: str | None = None, target_id: str | None = None,
+              target_type: str | None = None, actor: str | None = None, request_id: str | None = None,
+              date_from: DateFrom = None, date_to: DateTo = None,
               limit: int | None = None, offset: int | None = None) -> dict[str, Any]:
     ctx = ctx_of(request)
     with ctx.db.session() as s:
         current_staff(ctx, s, request, need("audit.read"))
-        return admin.audit_log(ctx, s, action=_q(action), target_id=_q(target_id), limit=limit, offset=offset)
+        return admin.audit_log(ctx, s, action=_q(action), target_id=_q(target_id), target_type=_q(target_type),
+                               actor=_q(actor), request_id=_q(request_id), date_from=date_from, date_to=date_to,
+                               limit=limit, offset=offset)
+
+
+@router.get("/reports/audit.csv")
+def audit_csv(request: Request, action: str | None = None, target_id: str | None = None,
+              target_type: str | None = None, actor: str | None = None, request_id: str | None = None,
+              date_from: DateFrom = None, date_to: DateTo = None) -> Response:
+    """bt_admin only; the export is itself audited (admin.report_export) with its filters."""
+    ctx = ctx_of(request)
+    filters = {"action": _q(action), "target_id": _q(target_id), "target_type": _q(target_type), "actor": _q(actor),
+               "request_id": _q(request_id), "date_from": date_from, "date_to": date_to}
+    with ctx.db.session() as s:
+        user, _ = current_staff(ctx, s, request, need("audit.export"))
+        body = admin.audit_csv(ctx, s, **filters)
+        audit(s, "admin.report_export", "report", "audit.csv", actor=user.id, ip=client_ip(request),
+              filters={k: str(v) for k, v in filters.items() if v is not None})
+    return Response(body.encode("utf-8-sig"), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="audit.csv"'})
 
 
 @router.get("/reports/licenses.csv")

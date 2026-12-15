@@ -173,8 +173,17 @@
         <h1 class="bt-h2">Audit Log</h1>
         <form class="toolbar" data-search="audit">
           <input class="bt-input" name="action" placeholder="action เช่น license. หรือ activation." maxlength="100">
+          <input class="bt-input" name="actor" placeholder="ผู้ทำ (อีเมล)" maxlength="100">
+          <select class="bt-input" name="target_type" aria-label="ประเภทเป้าหมาย"><option value="">ทุกประเภท</option>
+            <option value="license">license</option><option value="organization">organization</option><option value="user">user</option>
+            <option value="activation">activation</option><option value="release">release</option><option value="ticket">ticket</option>
+            <option value="report">report</option><option value="signing_key">signing_key</option></select>
           <input class="bt-input" name="target_id" placeholder="target id" maxlength="100">
+          <input class="bt-input" name="request_id" placeholder="request id" maxlength="100">
+          <label class="bt-caption">ตั้งแต่ <input class="bt-input" type="date" name="from"></label>
+          <label class="bt-caption">ถึง <input class="bt-input" type="date" name="to"></label>
           <button class="bt-btn bt-btn--secondary" type="submit">ค้นหา</button>
+          <a class="bt-btn bt-btn--ghost" id="audit-csv" href="/v1/admin/reports/audit.csv" data-roles="bt_admin">ส่งออก CSV</a>
         </form>
         <div id="audit-table"></div>
       </section>

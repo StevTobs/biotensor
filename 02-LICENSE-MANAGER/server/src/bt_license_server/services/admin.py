@@ -4,8 +4,9 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
+import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -149,19 +150,66 @@ def activations(ctx: AppContext, session: Session, *, q: str | None, status: str
     return {"total": total, "items": [_activation_view(a, d, e) for a, d, e in rows]}
 
 
-def audit_log(ctx: AppContext, session: Session, *, action: str | None, target_id: str | None,
-              limit: int | None, offset: int | None) -> dict[str, Any]:
-    limit, offset = _page(limit, offset)
-    stmt = select(AuditLog, User.email).outerjoin(User, User.id == AuditLog.actor_user_id)
+AUDIT_EXPORT_MAX = 50_000
+
+
+def _audit_query(*, action: str | None, target_type: str | None, target_id: str | None, actor: str | None,
+                 request_id: str | None, date_from: date | None, date_to: date | None):
+    """Filters shared by the audit page and audit.csv (BT-06.01.10). Dates are UTC days, both ends included."""
+    if date_from and date_to and date_from > date_to:
+        raise ProblemError(errors.VALIDATION, "from must not be after to")
+    stmt = select(AuditLog, User.email, User.status).outerjoin(User, User.id == AuditLog.actor_user_id)
     if action:
-        stmt = stmt.where(AuditLog.action.like(action.replace("%", "") + "%"))
+        stmt = stmt.where(AuditLog.action.like(_like(action)[1:], escape="\\"))  # prefix match, wildcards escaped
+    if target_type:
+        stmt = stmt.where(AuditLog.target_type == target_type)
     if target_id:
         stmt = stmt.where(AuditLog.target_id == target_id)
+    if actor:
+        stmt = stmt.where(User.email.ilike(_like(actor), escape="\\"))
+    if request_id:
+        stmt = stmt.where(AuditLog.request_id == request_id)
+    if date_from:
+        stmt = stmt.where(AuditLog.at >= datetime.combine(date_from, time.min, UTC))
+    if date_to:
+        stmt = stmt.where(AuditLog.at < datetime.combine(date_to + timedelta(days=1), time.min, UTC))
+    return stmt
+
+
+def _actor(email: str | None, status: str | None) -> str | None:
+    return email if status in ("active", "locked") else (None if email is None else "(บัญชีปิดแล้ว)")
+
+
+def _audit_view(r: AuditLog, email: str | None, status: str | None) -> dict[str, Any]:
+    return {"id": r.id, "at": iso(r.at), "actor": _actor(email, status), "ip": r.actor_ip, "action": r.action,
+            "target_type": r.target_type, "target_id": r.target_id, "detail": r.detail, "request_id": r.request_id}
+
+
+def audit_log(ctx: AppContext, session: Session, *, action: str | None, target_id: str | None,
+              limit: int | None, offset: int | None, target_type: str | None = None, actor: str | None = None,
+              request_id: str | None = None, date_from: date | None = None, date_to: date | None = None) -> dict[str, Any]:
+    limit, offset = _page(limit, offset)
+    stmt = _audit_query(action=action, target_type=target_type, target_id=target_id, actor=actor,
+                        request_id=request_id, date_from=date_from, date_to=date_to)
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = session.execute(stmt.order_by(AuditLog.id.desc()).limit(limit).offset(offset)).all()
-    return {"total": total, "items": [{"id": r.id, "at": iso(r.at), "actor": email, "ip": r.actor_ip, "action": r.action,
-                                       "target_type": r.target_type, "target_id": r.target_id, "detail": r.detail,
-                                       "request_id": r.request_id} for r, email in rows]}
+    return {"total": total, "items": [_audit_view(r, email, status) for r, email, status in rows]}
+
+
+def audit_csv(ctx: AppContext, session: Session, **filters: Any) -> str:
+    """Newest first, at most AUDIT_EXPORT_MAX rows (narrow the filters for more). Formula-injection safe."""
+    stmt = _audit_query(**filters)
+    total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+    if total > AUDIT_EXPORT_MAX:
+        raise ProblemError(errors.VALIDATION, f"{total} records match; narrow the filters to {AUDIT_EXPORT_MAX} or fewer")
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["id", "at", "actor", "ip", "action", "target_type", "target_id", "request_id", "detail"])
+    for r, email, status in session.execute(stmt.order_by(AuditLog.id.desc())).all():
+        w.writerow([_csv_safe(x) for x in (r.id, iso(r.at), _actor(email, status), r.actor_ip, r.action, r.target_type,
+                                           r.target_id, r.request_id,
+                                           json.dumps(r.detail, ensure_ascii=False, sort_keys=True) if r.detail else "")])
+    return buf.getvalue()
 
 
 def _csv_safe(value: Any) -> str:

@@ -50,7 +50,8 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) / เลขคำสั่งซื้อ · `expected_updated_at` เก่า → 409 · detail มี `history` |
 | GET | `/v1/admin/activations` | Admin | – | – | ประวัติการ Activate |
 | POST | `/v1/admin/activations/{id}/reset` | bt_admin, bt_support | – | – | เอาเครื่องออก (ไม่นับโควตาย้ายเครื่อง) |
-| GET | `/v1/admin/audit` | bt_admin, bt_support | – | – | audit log (append-only) |
+| GET | `/v1/admin/audit` | bt_admin, bt_support (`audit.read`) | – | – | action (prefix, wildcard เป็นตัวอักษร), target_type, target_id, actor (อีเมล), request_id, from/to (UTC) · บัญชีปิดแล้วแสดง "(บัญชีปิดแล้ว)" |
+| GET | `/v1/admin/reports/audit.csv` | bt_admin (`audit.export`) | – | – | ตัวกรองเดียวกัน · ≤ 50,000 แถว · กัน CSV injection · บันทึก audit |
 | GET | `/v1/admin/reports/licenses.csv` | bt_admin, bt_sales | – | – | กัน CSV formula injection |
 | POST | `/v1/admin/organizations` | bt_admin, bt_sales | – | ✓ (บังคับ) | สร้างองค์กรให้บัญชีที่มีอยู่แล้ว (BT-06.01.02) |
 | POST · PATCH · DELETE | `/v1/admin/organizations/{id}/members[/{user_id}]` | bt_admin, bt_sales | – | – | เพิ่ม / เปลี่ยนบทบาท / นำสมาชิกออก ต้องส่ง `version` |

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.13.0
+  version: 0.14.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,9 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.14.0 (BT-06.01.10 audit log): GET /admin/audit adds target_type, actor, request_id, from, to
+    (action stays a prefix, wildcards are literal); actor is hidden for closed accounts; GET /admin/reports/audit.csv
+    (bt_admin, audited). Additive.
     CHANGELOG 0.13.0 (BT-06.01.09 support tickets): customer /support/tickets (create, list, read, reply; text only)
     and staff /admin/tickets (list, read with internal notes, reply or note, status / priority / assignee). Additive.
     CHANGELOG 0.12.0 (BT-06.01.07 version management, BT-06.01.08 update server): /admin/releases (list, create
@@ -1193,16 +1196,47 @@ paths:
   /admin/audit:
     get:
       tags: [admin]
-      summary: Audit log (bt_admin, bt_support)
+      summary: Audit log (bt_admin, bt_support; audit.read), latest recorded first
       security:
         - adminSession: []
       parameters:
-        - { name: action, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: action, in: query, description: prefix, e.g. license. (wildcards are literal), schema: { type: string, maxLength: 100 } }
+        - { name: target_type, in: query, schema: { type: string, maxLength: 100 } }
         - { name: target_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: actor, in: query, description: part of the staff / user email, schema: { type: string, maxLength: 100 } }
+        - { name: request_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, description: UTC date, schema: { type: string, format: date } }
+        - { name: to, in: query, description: UTC date (included), schema: { type: string, format: date } }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
-        '200': { description: '{total, items}' }
+        '200': { description: '{total, items}; items.actor is null for system / device actions and "(บัญชีปิดแล้ว)" for closed accounts' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/audit.csv:
+    get:
+      tags: [admin]
+      summary: Audit log export (CSV, formula-injection safe; bt_admin; audit.export); the export is audited
+      description: Same filters as /admin/audit. Columns id, at, actor, ip, action, target_type, target_id, request_id,
+        detail (JSON). More than 50,000 matching records answers 400 (narrow the filters).
+      security:
+        - adminSession: []
+      parameters:
+        - { name: action, in: query, description: prefix, e.g. license. (wildcards are literal), schema: { type: string, maxLength: 100 } }
+        - { name: target_type, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: target_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: actor, in: query, description: part of the staff / user email, schema: { type: string, maxLength: 100 } }
+        - { name: request_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, description: UTC date, schema: { type: string, format: date } }
+        - { name: to, in: query, description: UTC date (included), schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: CSV (UTF-8 with BOM)
+          content:
+            text/csv: {}
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
   /admin/reports/customers.csv:
     get:

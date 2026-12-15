@@ -965,16 +965,20 @@ async function openTicket(id) {
 
 loaders.audit = async () => {
   const form = document.querySelector('form[data-search="audit"]');
-  const data = await run(() => api("GET", `/audit?${formParams(form, "audit")}`));
-  if (!data) return;
-  $("#audit-table").replaceChildren(table([
+  const box = $("#audit-table");
+  $("#audit-csv").href = `${API}/reports/audit.csv?${new URLSearchParams([...new FormData(form)].filter(([, v]) => v !== ""))}`;
+  loading(box);
+  let data;
+  try { data = await api("GET", `/audit?${formParams(form, "audit")}`); } catch (e) { loadFailed(box, e, loaders.audit); return; }
+  box.replaceChildren(table([
     { label: "เวลา", render: (r) => fmtDate(r.at) },
     { label: "ผู้ทำ", render: (r) => r.actor || "system / device" },
+    { label: "Request", render: (r) => el("span", { class: "bt-mono" }, (r.request_id || "—").slice(0, 12)) },
     { label: "Action", render: (r) => el("span", { class: "bt-mono" }, r.action) },
     { label: "เป้าหมาย", render: (r) => el("span", { class: "bt-mono" }, `${r.target_type}:${r.target_id}`) },
     { label: "รายละเอียด", render: (r) => el("pre", { class: "json" }, JSON.stringify(r.detail, null, 1)) },
     { label: "IP", render: (r) => r.ip || "—" },
-  ], data.items), pager("audit", data.total, loaders.audit));
+  ], data.items, null, "ไม่พบรายการตามเงื่อนไขที่เลือก"), pager("audit", data.total, loaders.audit));
 };
 
 // ------------------------------------------------------------------ staff (BT-06.01.04)

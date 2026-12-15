@@ -186,8 +186,13 @@ try {
       links.add(new URL(href, base + route).href);
     }
   }
-  // Only the owner-confirmed address may appear as a mailto link (legal pages).
-  assert.deepEqual([...mailtos], ['mailto:biotensor838@gmail.com']);
+  // Only the owner-confirmed address may appear as a mailto link (legal + Contact Sales, 2026-12-16).
+  for (const href of mailtos)
+    assert.ok(
+      /^mailto:biotensor838@gmail\.com(\?subject=[^&]+)?$/.test(href),
+      'Unexpected mailto: ' + href,
+    );
+  assert.ok(mailtos.size > 0);
   for (const href of links) {
     const url = new URL(href);
     assert.equal(url.origin, base, 'Unexpected external link');
@@ -286,10 +291,10 @@ try {
   await page.goto(base + '/contact/');
   assert.match(
     await page.locator('#contact').innerText(),
-    /not available|ยังไม่เปิดรับ/,
+    /biotensor838@gmail\.com/,
   );
   results.checks.push(
-    'All internal links on 24 routes, only Vision Forge is Early Access (no Available / Pilot), legal drafts and account pages noindex, token pages no-referrer and token removed from URL, no-API fallback on download/account, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
+    'All internal links on 24 routes, only Vision Forge is Early Access (no Available / Pilot), legal drafts and account pages noindex, token pages no-referrer and token removed from URL, no-API fallback on download/account, sitemap, robots, 404, canonical URLs, product statuses, sales email',
   );
   await page.goto(base);
   assert.equal(await page.locator('.product-card').count(), 4);
@@ -301,7 +306,7 @@ try {
   );
   assert.match(
     await page.locator('#contact').innerText(),
-    /not available|ยังไม่เปิดรับ/,
+    /biotensor838@gmail\.com/,
   );
   await page.locator('.home-hero a[href="#products"]').click();
   assert.equal(new URL(page.url()).hash, '#products');

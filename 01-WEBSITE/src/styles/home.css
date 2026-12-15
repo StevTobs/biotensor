@@ -199,3 +199,16 @@
     gap: var(--bt-space-2);
   }
 }
+
+/* Sales email (BT-02.01.14): button plus the address in plain text, so it can be copied. */
+.contact-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bt-space-3) var(--bt-space-5);
+  margin: var(--bt-space-6) 0 var(--bt-space-4);
+}
+.contact-address {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

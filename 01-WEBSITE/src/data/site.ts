@@ -56,7 +56,7 @@ export const legal: {
 
 // Contact channels: leave empty until confirmed by the business owner. Empty values are not rendered.
 export const contact: { email: string; phone: string; line: string } = {
-  email: '',
+  email: 'biotensor838@gmail.com',
   phone: '',
   line: '',
 };

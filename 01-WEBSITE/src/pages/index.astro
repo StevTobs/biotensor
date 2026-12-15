@@ -9,6 +9,7 @@ import {
   principles,
   industries,
 } from '../content/home';
+import { salesEmail, salesEmailLabel, salesMailto } from '../content/site';
 import '../styles/home.css';
 import { Image } from 'astro:assets';
 import inspectionSample from '../../public/images/vision-forge-input-mask.png';
@@ -216,11 +217,20 @@ import inspectionSample from '../../public/images/vision-forge-input-mask.png';
       <div class="container">
         <p class="eyebrow">Contact Sales</p><h2 id="contact-title">
           <Text text={copy.enterprise} />
-        </h2><p class="lead"><Text text={copy.enterpriseNote} /></p><p
-          class="contact-status"
-        >
-          <Text text={copy.contactStatus} />
-        </p>
+        </h2><p class="lead"><Text text={copy.enterpriseNote} /></p>{
+          salesEmail && salesMailto ? (
+            <p class="contact-email">
+              <a class="button button-primary" href={salesMailto}>
+                <Text text={salesEmailLabel} />
+              </a>
+              <span class="contact-address">{salesEmail}</span>
+            </p>
+          ) : (
+            <p class="contact-status">
+              <Text text={copy.contactStatus} />
+            </p>
+          )
+        }
       </div>
     </section>
   </div>

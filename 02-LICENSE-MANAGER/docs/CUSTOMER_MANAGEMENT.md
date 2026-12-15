@@ -1,0 +1,60 @@
+# BT-06.01.01 — Customer Management (Admin Console)
+
+**สถานะ:** พัฒนาแล้ว รอเจ้าของโปรเจกต์ review · **ที่อยู่:** License Manager (server + `admin-dashboard/` แท็บ "ลูกค้า") · ไม่มี service หรือฐานข้อมูลแยก
+
+"ลูกค้า" = `Organization` พร้อมสมาชิก (`Membership`) ที่สมัครผ่านเว็บไซต์ Contract: `07-SHARED/api-contracts/license-api.openapi.yaml` 0.6.0
+
+## สิทธิ์
+
+| ทำอะไร | bt_admin | bt_sales | bt_support | ไม่ล็อกอิน / session หมดอายุ | บัญชีลูกค้า |
+|---|---|---|---|---|---|
+| ดูรายการ ค้นหา กรอง ดูรายละเอียด | ✓ | ✓ | ✓ | 401 | 401 (ใช้ cookie admin เท่านั้น) |
+| แก้ชื่อองค์กร / บันทึกภายใน | ✓ | ✓ | 403 | 401 | 401 |
+| ส่งออก `customers.csv` | ✓ | ✓ | 403 | 401 | 401 |
+
+Staff ที่ถูกถอดบทบาทระหว่างใช้งานได้ 403 · หน้า Audit Log เดิมดูได้โดย bt_admin, bt_support
+
+## API
+
+- `GET /v1/admin/customers` — พารามิเตอร์เดิม `q`, `limit`, `offset` ทำงานเหมือนเดิม เพิ่ม `has_license` (true/false, นับ Trial ด้วย), `verified` (มีบัญชีที่เปิดอยู่และยืนยันอีเมลแล้วอย่างน้อย 1 คน), `created_from` / `created_to` (วันที่ UTC รวมวันสุดท้าย), `sort` (`-created_at` ค่าเริ่มต้น, `created_at`, `name`, `-name`) · item เพิ่ม `members[].status`, `version`, `updated_at`, `read_only`
+- `GET /v1/admin/customers/{organization_id}` — ข้อมูลองค์กร บันทึกภายใน สมาชิกและบทบาท สรุป License (จำนวนตามสถานะ, วันหมดอายุถัดไป, รายการสูงสุด 50) Activation ที่ใช้งานอยู่ + ล่าสุด 10 รายการ ดาวน์โหลด 30 วัน + ล่าสุด 10 รายการ (อ่านอย่างเดียว ไปต่อที่หน้า License / อุปกรณ์เดิม)
+- `PATCH /v1/admin/customers/{organization_id}` — body `{version, name?, notes?}` (ฟิลด์อื่นถูกปฏิเสธ 400)
+  - `name` 1–200 ตัวอักษรหลังตัดช่องว่าง ห้ามขึ้นบรรทัดใหม่ / control character
+  - `notes` ไม่เกิน 2,000 ตัวอักษร ขึ้นบรรทัดได้ `null` หรือ `""` = ลบบันทึก ลูกค้าไม่เห็นบันทึกนี้
+  - `version` ไม่ตรงกับค่าปัจจุบัน → **409 BT-LIC-4429** ไม่เขียนอะไรเลย (ป้องกันการแก้ทับกัน)
+  - `Idempotency-Key` (UUID, ไม่บังคับ) ส่งซ้ำด้วย key เดิมได้ผลเดิม ไม่มี audit ซ้ำ · key เดิมแต่ body ต่าง → 422 BT-LIC-0422 · ส่งค่าเดิมซ้ำโดยไม่มี key → 200 ไม่เปลี่ยน version ไม่มี audit
+  - ลูกค้าที่ไม่มีบัญชีที่เปิดอยู่แล้ว (`read_only`) → 409
+- `GET /v1/admin/reports/customers.csv` — ตัวกรองเดียวกับรายการ คอลัมน์ organization_id, organization, created_at, members, owner_name, owner_email, owner_phone, email_verified, licenses_total, licenses_active, next_expiry · ไม่มีบันทึกภายใน · ค่าที่ขึ้นต้นด้วย `= + - @` tab CR ถูกเติม `'` (กัน formula injection) · ทุกการส่งออกบันทึก `admin.report_export` พร้อมตัวกรอง
+
+id ที่ไม่มีหรือไม่ใช่ UUID → 404 BT-LIC-0404 · พารามิเตอร์ผิดรูปแบบ → 400 BT-LIC-0400 (รูปแบบ RFC 9457 เดิม)
+
+## Audit Log
+
+ทุกการแก้ไขบันทึก `customer.update` (target `organization:<id>`) พร้อมผู้แก้ IP เวลา request_id และ:
+- `changes.name` = `{before, after}`
+- `changes.notes` = `{changed, before_length, after_length}` — **ไม่เก็บข้อความบันทึก** เพราะ audit log เป็น append-only และบันทึกอาจมีข้อมูลบุคคล (ดูข้อ D-1 ด้านล่าง)
+- `version` = `{before, after}`
+
+## ความเป็นส่วนตัว
+
+- สมาชิกที่บัญชี `closed` หรือ `deleted` (anonymized) แสดงเฉพาะบทบาทและสถานะ: email, name, phone, line_id เป็น `null` ทั้งใน API, UI และ CSV และค้นหาด้วยอีเมล / เบอร์ของคนนั้นไม่เจอ
+- องค์กรที่ไม่มีบัญชีที่เปิดอยู่เหลือ (เช่น หลัง anonymize แต่เก็บองค์กรไว้เพราะมี License ที่ซื้อ) เป็น `read_only` แก้ไขไม่ได้
+- Response, log และ CSV ไม่มี password_hash, mfa_secret, token หรือ CSRF (มี test ตรวจ)
+
+## UI (`admin-dashboard/`, แท็บ "ลูกค้า")
+
+ตัวกรองครบตาม API, ปุ่มส่งออก CSV ตามตัวกรองปัจจุบัน (เห็นเฉพาะ bt_admin / bt_sales), คลิกแถวเพื่อเปิดรายละเอียด, ปุ่ม "แก้ไขข้อมูลลูกค้า" (bt_admin / bt_sales และไม่ read_only) · สถานะ: กำลังโหลด / ไม่พบข้อมูล / เชื่อมต่อไม่ได้ / เซิร์ฟเวอร์ขัดข้อง พร้อมปุ่ม "ลองอีกครั้ง" · บันทึกตอนเน็ตหลุดมีปุ่ม "ลองบันทึกอีกครั้ง" ที่ใช้ Idempotency-Key เดิม · 409 แสดงข้อความและโหลดข้อมูลล่าสุด · 401 กลับหน้าเข้าสู่ระบบ
+
+## Migration 0007
+
+`organizations.notes` (Text, null), `version` (Integer, ค่าเริ่ม 1, CHECK ≥ 1), `updated_at` (null) · downgrade ลบทั้งสามคอลัมน์ (บันทึกภายในหายไป)
+
+## เรื่องที่รอเจ้าของตัดสินใจ
+
+| # | เรื่อง | ค่าที่ใช้ตอนนี้ |
+|---|---|---|
+| D-1 | Audit ของบันทึกภายในควรเก็บข้อความเต็มหรือไม่ | เก็บเฉพาะว่ามีการแก้และความยาว |
+| D-2 | Blueprint ยังไม่กำหนดฟิลด์ลูกค้า (เช่น เลขผู้เสียภาษี ที่อยู่ อุตสาหกรรม ผู้ดูแลฝ่ายขาย) | มีเฉพาะชื่อองค์กรและบันทึกภายใน |
+| D-3 | สมาชิกที่ปิดบัญชีแล้วแต่ยังไม่ครบระยะ anonymize ควรให้ staff เห็นอีเมลหรือไม่ | ซ่อนทั้งหมด (ใช้ CLI privacy สำหรับคำขอเรื่องข้อมูล) |
+| D-4 | CSV ควรมีเบอร์โทรเจ้าขององค์กรหรือไม่ | มี (เฉพาะ bt_admin / bt_sales, บันทึก audit ทุกครั้ง) |
+| D-5 | UI อยู่ใน `admin-dashboard/` ของ License Manager ขณะที่ ARCHITECTURE.md (ร่าง) วาด 06-BUSINESS-CONSOLE เป็น React SPA แยก | ใช้ admin-dashboard เดิม; API ใช้กับ SPA ในอนาคตได้โดยไม่ต้องแก้ |

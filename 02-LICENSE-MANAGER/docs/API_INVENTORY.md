@@ -9,7 +9,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 - Base path `/v1` · JSON · error เป็น RFC 9457 `application/problem+json` มี `code` (BT-LIC-xxxx) และ `request_id`
 - ทุก response มี `X-Request-ID`; body จำกัด 64 KB
 - **Auth:** `Bearer` = access token ของลูกค้า (15 นาที) · `Device` = ลายเซ็น Ed25519 ของเครื่อง + timestamp ±5 นาที + nonce ใช้ครั้งเดียว · `Admin` = cookie `bt_admin` (HttpOnly, SameSite=Strict, path `/v1/admin`) + header `X-CSRF-Token` สำหรับ method ที่แก้ข้อมูล
-- **Idempotency-Key** (UUID, เก็บ 24 ชม.): บังคับใน `POST /v1/activations` และ `POST /v1/admin/licenses` · key เดิมกับ body ต่าง → 422 BT-LIC-0422
+- **Idempotency-Key** (UUID, เก็บ 24 ชม.): บังคับใน `POST /v1/activations` และ `POST /v1/admin/licenses` · ไม่บังคับใน `PATCH /v1/admin/customers/{id}` · key เดิมกับ body ต่าง → 422 BT-LIC-0422
 - **Rate limit:** ต่อ IP และ/หรือ ต่อบัญชี เกินแล้ว 429 + `Retry-After`
 
 ## Endpoint
@@ -38,13 +38,16 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | POST | `/v1/downloads` | Bearer หรือ Cookie | 20/ชม./บัญชี | – | ต้องยืนยันอีเมล + รุ่นต้องอยู่ใน `/v1/releases` (ไม่มี → 404 BT-LIC-4404) → token 10 นาที |
 | GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
 | POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
-| GET | `/v1/admin/me` · `/stats` · `/customers` · `/products` | Admin (ทุก role) | – | – | |
+| GET | `/v1/admin/me` · `/stats` · `/products` | Admin (ทุก role) | – | – | |
+| GET | `/v1/admin/customers` | Admin (ทุก role) | – | – | ค้นหา (ชื่อ / อีเมล / เบอร์) + กรอง `has_license`, `verified`, `created_from`, `created_to` (UTC) + `sort` · แบ่งหน้า (BT-06.01.01) |
+| GET · PATCH | `/v1/admin/customers/{organization_id}` | Admin; PATCH = bt_admin, bt_sales | – | ✓ (PATCH, ไม่บังคับ) | รายละเอียด + สรุป License / Activation / ดาวน์โหลด · แก้ชื่อองค์กรและบันทึกภายใน ต้องส่ง `version` (เก่า → 409) · [CUSTOMER_MANAGEMENT.md](CUSTOMER_MANAGEMENT.md) |
 | GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง / แบ่งหน้า |
 | GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) |
 | GET | `/v1/admin/activations` | Admin | – | – | ประวัติการ Activate |
 | POST | `/v1/admin/activations/{id}/reset` | bt_admin, bt_support | – | – | เอาเครื่องออก (ไม่นับโควตาย้ายเครื่อง) |
-| GET | `/v1/admin/audit` | bt_admin | – | – | audit log (append-only) |
+| GET | `/v1/admin/audit` | bt_admin, bt_support | – | – | audit log (append-only) |
 | GET | `/v1/admin/reports/licenses.csv` | bt_admin, bt_sales | – | – | กัน CSV formula injection |
+| GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
 
 ## Error code
 

@@ -148,6 +148,14 @@ const OPEN_ERRORS = (): Record<string, string> => ({
     'ไฟล์ Project เสียหาย เปิดไม่ได้ ใช้ไฟล์สำรองถ้ามี หรือติดต่อฝ่ายสนับสนุน',
     'The Project file is damaged and cannot be opened. Use a backup if you have one, or contact support.',
   ),
+  'BT-ENG-2015': t(
+    'อัปเกรด Project จาก Vision Forge รุ่นเก่าไม่สำเร็จ Project ไม่ถูกแก้ไข ลองอีกครั้ง หรือติดต่อฝ่ายสนับสนุน',
+    'This Project from an older Vision Forge could not be upgraded. It was not changed. Try again, or contact support.',
+  ),
+  'BT-ENG-2004': t(
+    'พื้นที่ดิสก์ไม่พอสำหรับอัปเกรด Project อย่างปลอดภัย ลบไฟล์ที่ไม่ใช้แล้วลองอีกครั้ง',
+    'Not enough disk space to upgrade the Project safely. Free some space and try again.',
+  ),
 });
 
 export function openErrorMessage(error: ForgeError): string {

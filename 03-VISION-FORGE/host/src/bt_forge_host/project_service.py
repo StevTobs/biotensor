@@ -66,6 +66,8 @@ DAMAGED = "BT-ENG-2011"
 TASK_LOCKED = "BT-ENG-2012"        # the task cannot change once the project has annotations or training runs
 NO_OPEN_PROJECT = "BT-ENG-2013"
 PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
+UPGRADE_FAILED = "BT-ENG-2015"     # an older project could not be upgraded; it is unchanged and a copy is kept
+UPGRADE_BACKUP_DIR = "upgrade-backups"
 INTERRUPTED = "BT-ENG-2207"        # a training run was cut off by a crash or power loss (crash recovery)
 
 SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
@@ -93,6 +95,15 @@ def _now() -> str:
 
 def migration_sql(version: int) -> str:
     return resources.files("bt_forge_host.migrations").joinpath(f"{version:04d}_initial.sql").read_text("utf-8")
+
+
+def upgrade_sql(version: int) -> str | None:
+    """SQL that takes a project from schema version-1 to version (BT-06.03.13), or None when there is none.
+
+    Each new schema version ships two files: NNNN_initial.sql (the whole schema, for new projects) and
+    NNNN_upgrade.sql (the change from the previous version, for projects made with an older Vision Forge)."""
+    f = resources.files("bt_forge_host.migrations").joinpath(f"{version:04d}_upgrade.sql")
+    return f.read_text("utf-8") if f.is_file() else None
 
 
 def validate_name(raw: Any) -> str:
@@ -294,6 +305,16 @@ class ProjectService:
             except OSError as exc:
                 raise self._os_error(exc) from None
 
+        upgraded = None
+        if reason is None and info["schema_version"] < SCHEMA_VERSION:
+            try:
+                upgraded = self._upgrade(folder, db, info["schema_version"])
+            except BaseException:
+                if lock:
+                    lock.release()
+                raise
+            info = {**info, "schema_version": SCHEMA_VERSION}
+
         try:
             conn = self._connect(db, read_only=reason is not None)
         except sqlite3.Error:
@@ -304,12 +325,65 @@ class ProjectService:
         recovered = self._recover(folder, conn) if reason is None else None
         feature = TASK_FEATURES.get(info["task"])
         summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
-                   "task_included": bool(st and feature and st.has(feature)), "recovered": recovered}
+                   "task_included": bool(st and feature and st.has(feature)), "recovered": recovered,
+                   "upgraded": upgraded}
         self._open = OpenProject(folder, conn, lock, summary)
         if self.recent:
             self.recent.record(summary)
         log("project_opened", task=info["task"], read_only=reason is not None, reason=reason)
         return summary
+
+    def _upgrade(self, folder: Path, db: Path, from_version: int) -> dict[str, Any]:
+        """BT-06.03.13: bring a project made by an older Vision Forge up to SCHEMA_VERSION. Runs with the edit
+        lock held. A copy of project.db is written first; all steps run in one transaction, so a failure (or a
+        power cut) leaves the project exactly as it was."""
+        steps = [(v, upgrade_sql(v)) for v in range(from_version + 1, SCHEMA_VERSION + 1)]
+        if any(sql is None for _, sql in steps):
+            log("project_upgrade_missing", from_version=from_version, to_version=SCHEMA_VERSION)
+            raise app_error(UPGRADE_FAILED, "this version of Vision Forge cannot upgrade the project",
+                            from_version=from_version, to_version=SCHEMA_VERSION)
+        size = db.stat().st_size
+        if self._disk_usage(folder).free < 2 * size + MIN_FREE_BYTES // 4:
+            raise app_error(DISK_FULL, "not enough free space to upgrade the project safely")
+        backup_dir = folder / UPGRADE_BACKUP_DIR
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        backup = backup_dir / f"project-v{from_version}-{stamp}.db"
+        try:
+            backup_dir.mkdir(exist_ok=True)
+            src, dst = sqlite3.connect(db), sqlite3.connect(backup)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+                src.close()
+        except (OSError, sqlite3.Error) as exc:
+            backup.unlink(missing_ok=True)
+            raise self._os_error(exc) from None
+
+        conn = sqlite3.connect(db, isolation_level=None)
+        try:
+            conn.execute("PRAGMA foreign_keys = OFF")  # table rebuilds inside a step; checked below
+            conn.execute("BEGIN IMMEDIATE")
+            for _version, sql in steps:
+                for statement in _statements(sql or ""):
+                    conn.execute(statement)
+            if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
+                raise sqlite3.IntegrityError("foreign keys broken by the upgrade")
+            conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('upgraded_with_app_version', ?)",
+                         (self.app_version,))
+            conn.execute("COMMIT")
+        except (sqlite3.Error, OSError) as exc:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            log("project_upgrade_failed", from_version=from_version, error=type(exc).__name__)
+            raise app_error(UPGRADE_FAILED, "the project could not be upgraded; it was not changed",
+                            from_version=from_version, to_version=SCHEMA_VERSION, backup=backup.name) from None
+        finally:
+            conn.close()
+        log("project_upgraded", from_version=from_version, to_version=SCHEMA_VERSION)
+        return {"from_version": from_version, "to_version": SCHEMA_VERSION,
+                "backup": f"{UPGRADE_BACKUP_DIR}/{backup.name}"}
 
     @staticmethod
     def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:

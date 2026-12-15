@@ -50,6 +50,7 @@ Error: JSON-RPC `-32000` + `data.code` = `BT-LIC-xxxx` (จาก server) หร
 | BT-ENG-2012 | เปลี่ยนประเภทงานไม่ได้ เพราะมี Annotation หรือ Training แล้ว |
 | BT-ENG-2013 | ยังไม่ได้เปิด Project |
 | BT-ENG-2014 | Project เปิดแบบอ่านอย่างเดียว (`read_only_reason`) แก้ไขไม่ได้ |
+| BT-ENG-2015 | Project จาก Vision Forge รุ่นเก่าอัปเกรดไม่สำเร็จ Project ไม่ถูกแก้ (`from_version`, `to_version`, `backup`) |
 | BT-ENG-9000 | ข้อผิดพลาดภายใน (ไม่ส่งรายละเอียดให้ UI) |
 
 ฝั่ง Desktop เพิ่ม BT-ENG-0001 (engine ไม่พร้อม), 0002 (timeout), 0003 (engine หยุด), 0400 (คำขอถูกปฏิเสธ)

@@ -330,6 +330,17 @@ function OpenProjectCard({
           <div>{readOnlyMessage(project.read_only_reason)}</div>
         </div>
       )}
+      {project.upgraded && (
+        <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-upgraded">
+          <span aria-hidden="true">i</span>
+          <div>
+            {tr(
+              `อัปเกรด Project จากรุ่นข้อมูล ${String(project.upgraded.from_version)} เป็น ${String(project.upgraded.to_version)} แล้ว สำเนาก่อนอัปเกรดอยู่ที่ ${project.upgraded.backup}`,
+              `Project upgraded from data version ${String(project.upgraded.from_version)} to ${String(project.upgraded.to_version)}. A copy from before the upgrade is in ${project.upgraded.backup}`,
+            )}
+          </div>
+        </div>
+      )}
       {project.recovered && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-recovered">
           <span aria-hidden="true">!</span>

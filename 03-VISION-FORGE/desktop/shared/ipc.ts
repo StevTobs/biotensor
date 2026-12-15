@@ -320,6 +320,8 @@ export interface OpenProjectInfo extends ProjectSummary {
   task_included: boolean;
   /** BT-04.01.11: what was cleaned up after the app last ended abnormally, or null. */
   recovered?: { interrupted_runs: number; temp_files: number } | null;
+  /** BT-06.03.13: set once, when a project made by an older Vision Forge was upgraded on open. */
+  upgraded?: { from_version: number; to_version: number; backup: string } | null;
 }
 
 // ---------------------------------------------------------------- dataset, labels, training, export

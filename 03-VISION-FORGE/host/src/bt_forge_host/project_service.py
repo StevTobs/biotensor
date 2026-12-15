@@ -66,6 +66,7 @@ DAMAGED = "BT-ENG-2011"
 TASK_LOCKED = "BT-ENG-2012"        # the task cannot change once the project has annotations or training runs
 NO_OPEN_PROJECT = "BT-ENG-2013"
 PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
+MIGRATION_FAILED = "BT-ENG-2015"   # BT-06.03.13: the project could not be upgraded to this app's schema
 INTERRUPTED = "BT-ENG-2207"        # a training run was cut off by a crash or power loss (crash recovery)
 
 SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
@@ -92,7 +93,20 @@ def _now() -> str:
 
 
 def migration_sql(version: int) -> str:
-    return resources.files("bt_forge_host.migrations").joinpath(f"{version:04d}_initial.sql").read_text("utf-8")
+    """The SQL that brings a Project database from schema ``version - 1`` to ``version`` (0001 = the whole schema).
+
+    Files are ``migrations/<NNNN>_<what>.sql``; there is exactly one per version.
+    """
+    prefix = f"{version:04d}_"
+    found = [e for e in resources.files("bt_forge_host.migrations").iterdir()
+             if e.name.startswith(prefix) and e.name.endswith(".sql")]
+    if len(found) != 1:
+        raise FileNotFoundError(f"migration {version} is missing or duplicated")
+    return found[0].read_text("utf-8")
+
+
+def migration_backup_name(from_version: int) -> str:
+    return f"{DB_NAME}.schema-v{from_version}.bak"
 
 
 def validate_name(raw: Any) -> str:
@@ -226,8 +240,9 @@ class ProjectService:
         try:
             conn.execute("PRAGMA foreign_keys = ON")
             conn.execute("BEGIN")
-            for statement in _statements(migration_sql(SCHEMA_VERSION)):
-                conn.execute(statement)
+            for version in range(1, SCHEMA_VERSION + 1):
+                for statement in _statements(migration_sql(version)):
+                    conn.execute(statement)
             conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [
                 ("format", PROJECT_FORMAT),
                 ("schema_version", str(SCHEMA_VERSION)),
@@ -301,15 +316,77 @@ class ProjectService:
                 lock.release()
             raise app_error(DAMAGED, "the project database cannot be opened") from None
 
+        migrated = None
+        if reason is None and info["schema_version"] < SCHEMA_VERSION:
+            try:
+                migrated = self._migrate(folder, db, conn, info["schema_version"])
+            except BaseException:
+                conn.close()
+                if lock:
+                    lock.release()
+                raise
+            info = {**info, "schema_version": SCHEMA_VERSION}
         recovered = self._recover(folder, conn) if reason is None else None
         feature = TASK_FEATURES.get(info["task"])
         summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
-                   "task_included": bool(st and feature and st.has(feature)), "recovered": recovered}
+                   "task_included": bool(st and feature and st.has(feature)), "recovered": recovered,
+                   "migrated": migrated}
         self._open = OpenProject(folder, conn, lock, summary)
         if self.recent:
             self.recent.record(summary)
         log("project_opened", task=info["task"], read_only=reason is not None, reason=reason)
         return summary
+
+    def _migrate(self, folder: Path, db: Path, conn: sqlite3.Connection, from_version: int) -> dict[str, Any]:
+        """BT-06.03.13: brings a Project made by an older app up to SCHEMA_VERSION (DEVELOPMENT_STANDARD §5).
+
+        Runs only with the edit lock held. First a consistent copy of the database is written next to it
+        (``project.db.schema-v<N>.bak``, via SQLite's backup API, so the WAL is included); then every step runs
+        in ONE transaction with ``meta.schema_version``, so a failure or power loss leaves the old database as it
+        was. The copy stays: it lets the user go back to an older app (which would otherwise open the migrated
+        Project read-only, as "made by a newer app").
+        """
+        backup = folder / migration_backup_name(from_version)
+        try:
+            size = db.stat().st_size
+            wal = db.with_name(db.name + "-wal")
+            size += wal.stat().st_size if wal.exists() else 0
+            if self._disk_usage(folder).free < size * 2 + MIN_FREE_BYTES:
+                raise app_error(DISK_FULL, "not enough disk space to upgrade the project safely")
+            if not backup.exists():
+                tmp = backup.with_name(backup.name + ".part")
+                target = sqlite3.connect(tmp)
+                try:
+                    conn.backup(target)
+                finally:
+                    target.close()
+                os.replace(tmp, backup)
+        except RpcError:
+            raise
+        except (OSError, sqlite3.Error) as exc:
+            with contextlib.suppress(OSError):
+                backup.with_name(backup.name + ".part").unlink()
+            log("project_migration_backup_failed", error=type(exc).__name__)
+            raise app_error(MIGRATION_FAILED, "the project could not be backed up before the upgrade") from None
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            for version in range(from_version + 1, SCHEMA_VERSION + 1):
+                for statement in _statements(migration_sql(version)):
+                    conn.execute(statement)
+            conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+            check = conn.execute("PRAGMA foreign_key_check").fetchone()
+            if check is not None:
+                raise sqlite3.IntegrityError("foreign key check failed after migration")
+            conn.execute("COMMIT")
+        except (sqlite3.Error, ValueError, OSError) as exc:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            log("project_migration_failed", from_version=from_version, to_version=SCHEMA_VERSION,
+                error=type(exc).__name__)
+            raise app_error(MIGRATION_FAILED, "the project could not be upgraded; it was not changed",
+                            backup=backup.name) from None
+        log("project_migrated", from_version=from_version, to_version=SCHEMA_VERSION)
+        return {"from": from_version, "to": SCHEMA_VERSION, "backup": backup.name}
 
     @staticmethod
     def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:

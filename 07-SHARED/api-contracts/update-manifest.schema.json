@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://biotensor.tech/contracts/update-manifest.schema.json",
+  "title": "BIOTENSOR update manifest (BT-06.03.10-12)",
+  "description": "Signed description of the newest release of a desktop product and the earlier releases it may roll back to. Published next to the installers (GitHub Releases). The app trusts it only when the Ed25519 signature verifies with a key pinned in the app's config. The signature covers the canonical JSON of the document without `signature`: keys sorted, no whitespace, UTF-8, no escaping of non-ASCII.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "product", "channel", "latest", "previous", "issued_at", "signature"],
+  "properties": {
+    "format_version": { "const": 1 },
+    "product": { "enum": ["vision-forge", "vision-runtime"] },
+    "channel": { "enum": ["stable"] },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "latest": { "$ref": "#/$defs/release" },
+    "previous": {
+      "description": "Earlier releases the app may roll back to, newest first.",
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/release" }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "key_id", "value"],
+      "properties": {
+        "alg": { "const": "Ed25519" },
+        "key_id": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+        "value": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" }
+      }
+    }
+  },
+  "$defs": {
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "released_at", "notes", "installer"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$" },
+        "released_at": { "type": "string", "format": "date-time" },
+        "notes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["th", "en"],
+          "properties": {
+            "th": { "type": "string", "maxLength": 2000 },
+            "en": { "type": "string", "maxLength": 2000 }
+          }
+        },
+        "installer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["url", "size", "sha256"],
+          "properties": {
+            "url": { "type": "string", "pattern": "^https://[^\\s@]+$", "maxLength": 1000 },
+            "size": { "type": "integer", "minimum": 1, "maximum": 2147483648 },
+            "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          }
+        }
+      }
+    }
+  }
+}

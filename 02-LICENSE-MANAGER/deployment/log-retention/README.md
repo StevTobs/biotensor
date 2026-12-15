@@ -1,4 +1,4 @@
-# จำกัดอายุ log บน server (DECISION_REQUIRED E-6) — ยังไม่ติดตั้ง
+# จำกัดอายุ log บน server (DECISION_REQUIRED E-6) — ติดตั้งบน production แล้ว 2026-12-15
 
 เป้าหมาย: log ของ Docker (gateway nginx, website, license-server, license-db) และ log ระบบ เก็บไม่เกิน 1 ปี ตาม Privacy ข้อ 6
 วิธีที่เลือก: ให้ Docker ส่ง log เข้า journald แล้วให้ journald ลบ log ที่อายุเกิน 365 วัน (`docker logs` ยังใช้ได้ตามเดิม)

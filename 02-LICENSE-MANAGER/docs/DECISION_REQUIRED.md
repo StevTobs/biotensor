@@ -60,7 +60,7 @@
 
 ผล `retention --dry-run` บน production (2026-12-14): ทุกรายการเป็น 0 (ยังไม่มีบัญชีที่ปิด ไม่มีบันทึกอายุเกิน 1 ปี) · backup ที่อายุเกิน 30 วัน: 0 ไฟล์
 
-ยังไม่ได้ติดตั้งบน server (ต้องอนุมัติการเปลี่ยน production แยก): `deployment/privacy-retention.cron.example` (E-7), `deployment/backup-prune.cron.example` (E-4), `deployment/log-retention/` (E-6 — container ทุกตัวถูกสร้างใหม่ เว็บหยุดราว 10–30 วินาที)
+**ติดตั้งบน production แล้ว 2026-12-15 (เจ้าของอนุมัติ):** `/etc/cron.d/biotensor-license-retention` (E-7, ทุกวัน 03:30 UTC — รันครั้งแรกด้วยมือแล้ว ไม่มีข้อมูลถูกลบ) · `/etc/cron.d/biotensor-backup-prune` (E-4, 04:00 UTC) · journald `MaxRetentionSec=365day` + Docker `log-driver: journald` (E-6 — container ทุกตัวสร้างใหม่ เว็บหยุดราว 20 วินาที) · สำรองก่อนติดตั้ง `20261215T172326Z`
 
 | # | เรื่อง | ค่าที่ใช้ไปก่อน | ต้องตัดสินใจ |
 |---|---|---|---|
@@ -70,7 +70,7 @@
 | E-4 | สำเนา backup ฐานข้อมูล | `/opt/biotensor-backups` ไม่มีการลบอัตโนมัติ — ข้อมูลที่ลบแล้วยังอยู่ใน backup เก่า | เสนอ: เก็บ backup ฐานข้อมูล 30 วัน แล้วลบ (key backup ที่เข้ารหัสเก็บต่อ) |
 | E-5 | คำขอแก้ไขข้อมูล (Privacy ข้อ 7) | ยังไม่มีเครื่องมือ ผู้ใช้แก้ชื่อเองไม่ได้ เจ้าหน้าที่ต้องแก้ในฐานข้อมูลด้วยมือ | เสนอ: `PATCH /v1/me` (ชื่อ, การรับข่าวสาร) + หน้าแก้ในเว็บ เป็นงานถัดไป |
 | E-6 | log ของ Docker / nginx | ยังไม่จำกัดอายุ (json-file ค่าเริ่มต้น) | เลือก journald `MaxRetentionSec=365day` (แนะนำ) หรือ json-file จำกัดขนาด — ต้อง recreate container (gateway หยุดไม่กี่วินาที) |
-| E-7 | cron ลบตามระยะเวลา | ยังไม่ติดตั้ง (`deployment/privacy-retention.cron.example`) | อนุมัติให้ติดตั้งหลัง deploy และหลังรัน `--dry-run` บน production ให้ดูผลก่อน |
+| E-7 | cron ลบตามระยะเวลา | ติดตั้งแล้ว 2026-12-15 (`deployment/privacy-retention.cron.example`) | อนุมัติให้ติดตั้งหลัง deploy และหลังรัน `--dry-run` บน production ให้ดูผลก่อน |
 
 ### ข้อความบนเว็บที่ไม่ตรงกับระบบ (ส่ง BT-02)
 

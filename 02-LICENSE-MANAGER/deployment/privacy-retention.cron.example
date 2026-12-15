@@ -1,4 +1,4 @@
-# ตัวอย่าง (ยังไม่ติดตั้ง): ลบข้อมูลตามระยะเวลา Privacy ข้อ 6 ทุกวัน 03:30 UTC
+# ติดตั้งบน production แล้ว 2026-12-15 เป็น /etc/cron.d/biotensor-license-retention: ลบข้อมูลตามระยะเวลา Privacy ข้อ 6 ทุกวัน 03:30 UTC
 # ติดตั้งเมื่อเจ้าของอนุมัติ: cp เป็น /etc/cron.d/biotensor-license-retention (root, 644)
 # ทดลองก่อนด้วย --dry-run แล้วดูผลใน /var/log/biotensor-license-retention.log
 SHELL=/bin/sh

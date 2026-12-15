@@ -35,6 +35,7 @@ markers = [
     "postgres: needs a PostgreSQL server (BT_LICENSE_TEST_POSTGRES_URL)",
     "e2e: starts a real server process",
     "ui: drives the admin dashboard in a real browser (uv sync --group ui)",
+    "perf: load, stress, memory and soak runs against a real server process (slow)",
 ]
 filterwarnings = ["error::DeprecationWarning:bt_license_server.*", "error::DeprecationWarning:bt_license_client.*"]
 

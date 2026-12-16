@@ -6,6 +6,8 @@ import {
   isWorkMethod,
   parseImageUrl,
   sanitizeWorkParams,
+  parseRange,
+  videoMimeFor,
 } from '../../electron/main/work-params';
 
 const JOB = '7a3c2f4e-0000-4000-8000-000000000001';
@@ -103,5 +105,26 @@ describe('work IPC params', () => {
     expect(imageMimeFor('x.webp')).toBe('image/webp');
     expect(imageMimeFor('x.html')).toBeNull();
     expect(imageMimeFor('noext')).toBeNull();
+  });
+});
+
+describe('test video streaming (BT-04.06.11)', () => {
+  it('serves only formats Chromium plays', () => {
+    expect(videoMimeFor('C:/v/a.MP4')).toBe('video/mp4');
+    expect(videoMimeFor('/v/a.webm')).toBe('video/webm');
+    expect(videoMimeFor('/v/a.avi')).toBeNull();
+    expect(videoMimeFor('/v/a.wmv')).toBeNull();
+  });
+
+  it('parses one byte range', () => {
+    expect(parseRange(null, 100)).toBeNull();
+    expect(parseRange('bytes=0-', 100)).toEqual([0, 99]);
+    expect(parseRange('bytes=10-19', 100)).toEqual([10, 19]);
+    expect(parseRange('bytes=90-500', 100)).toEqual([90, 99]);
+    expect(parseRange('bytes=-10', 100)).toEqual([90, 99]);
+    expect(parseRange('bytes=100-', 100)).toBe('invalid');
+    expect(parseRange('bytes=20-10', 100)).toBe('invalid');
+    expect(parseRange('bytes=0-1,5-6', 100)).toBe('invalid');
+    expect(parseRange('items=0-1', 100)).toBe('invalid');
   });
 });

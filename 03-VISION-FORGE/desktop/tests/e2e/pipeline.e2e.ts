@@ -45,6 +45,20 @@ function makePictures(folder: string, shape: 'circle' | 'square', count: number,
   expect(res.status, res.stderr).toBe(0);
 }
 
+/** A 3-second synthetic WebM (VP8, playable in the app): circles, written with OpenCV from the engine host venv. */
+function makeVideo(file: string): void {
+  const hostPy = path.resolve(APP_DIR, '..', 'host', '.venv', 'Scripts', 'python.exe');
+  const script = [
+    'import sys, cv2, numpy as np',
+    'w = cv2.VideoWriter(sys.argv[1], cv2.VideoWriter_fourcc(*"VP80"), 10, (96, 96))',
+    'for i in range(30):',
+    '    f = np.full((96, 96, 3), 30, np.uint8); cv2.circle(f, (30 + i, 48), 20, (230, 200, 90), -1); w.write(f)',
+    'w.release()',
+  ].join('\n');
+  const res = spawnSync(hostPy, ['-c', script, file], { encoding: 'utf8' });
+  expect(res.status, res.stderr).toBe(0);
+}
+
 async function answerDialog(a: ElectronApplication, picked: string[]): Promise<void> {
   await a.evaluate(({ dialog }, files) => {
     dialog.showOpenDialog = async () => ({ canceled: files.length === 0, filePaths: files });
@@ -157,9 +171,27 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   await expect(page.getByTestId('export-predict').locator('li').first()).toContainText(/circle|square/, {
     timeout: 120_000,
   });
+  // the tested picture is shown with the predicted Class on it
+  await expect(page.getByTestId('export-preview').locator('img')).toHaveAttribute('src', /^data:image\/png/);
+  await expect(page.getByTestId('export-preview-label')).toContainText(/circle|square/);
   // BT-04.06.13 inference speed on this computer
   await page.getByTestId('export-speed-run').first().click();
   await expect(page.getByTestId('export-speed-result').first()).toContainText('ms', { timeout: 120_000 });
+  // BT-04.06.11 video test: the tested part plays in the app with the Class of the moment on it
+  const clip = path.join(work, 'check', 'clip.webm');
+  makeVideo(clip);
+  await answerDialog(app, [clip]);
+  await page.getByTestId('export-video-run').first().click();
+  await expect(page.getByTestId('export-video-result')).toBeVisible({ timeout: 120_000 });
+  const player = page.getByTestId('export-video-player').locator('video');
+  await expect(player).toHaveAttribute('src', /^bt-video:\/\/clip\//);
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 30_000 })
+    .toBeGreaterThan(0);
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.duration), { timeout: 30_000 })
+    .toBeGreaterThan(2);
+  await expect(page.getByTestId('export-video-label')).toContainText(/circle|square/);
   await page.screenshot({ path: path.join(SHOTS, 'core-export.png'), fullPage: true });
 
   // The export is on disk inside the Project
@@ -191,4 +223,18 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   // BT-04.06.18 numbers per picture are written next to the results
   expect(files.some((f) => f.endsWith('-summary.csv'))).toBe(true);
   await expect(page.getByTestId('workflow-measure')).toBeVisible();
+
+  // BT-04.04.12 Auto Label "learn and suggest": new unlabelled pictures get suggestions from a quick model
+  // trained on the checked labels, in one click
+  makePictures(path.join(work, 'new'), 'circle', 2, 41);
+  await go(page, 'dataset');
+  await answerDialog(app, [path.join(work, 'new')]);
+  await page.getByTestId('dataset-import-folder').click();
+  await expect(page.getByTestId('dataset-summary')).toContainText('22', { timeout: 60_000 });
+  await go(page, 'annotation');
+  await page.getByTestId('autolabel').locator('summary').click();
+  await page.getByTestId('autolabel-learn').click();
+  await expect(page.getByTestId('autolabel-note')).toContainText('เสนอ Label ให้ 2 รูป', { timeout: 300_000 });
+  await expect(page.getByTestId('autolabel-pending')).toContainText('2');
+  await page.screenshot({ path: path.join(SHOTS, 'core-autolabel.png'), fullPage: true });
 });

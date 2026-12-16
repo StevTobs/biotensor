@@ -453,3 +453,36 @@ export function imageMimeFor(file: string): string | null {
 export const IMAGE_FILE_FILTERS = [
   { name: 'รูปภาพ', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'tif', 'tiff'] },
 ];
+
+/** Videos Chromium can play in the model test; other formats still get results, without playback. */
+export function videoMimeFor(file: string): string | null {
+  const ext = file.toLowerCase().split('.').pop() ?? '';
+  return (
+    (
+      {
+        mp4: 'video/mp4',
+        m4v: 'video/mp4',
+        mov: 'video/mp4',
+        webm: 'video/webm',
+        mkv: 'video/webm',
+      } as Record<string, string>
+    )[ext] ?? null
+  );
+}
+
+/** One `bytes=a-b` / `bytes=a-` / `bytes=-n` range; null = no Range header (whole file); 'invalid' = 416. */
+export function parseRange(header: string | null, size: number): [number, number] | null | 'invalid' {
+  if (!header) return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!m || (m[1] === '' && m[2] === '') || size <= 0) return 'invalid';
+  let start: number;
+  let end: number;
+  if (m[1] === '') {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  return start <= end && start < size ? [start, end] : 'invalid';
+}

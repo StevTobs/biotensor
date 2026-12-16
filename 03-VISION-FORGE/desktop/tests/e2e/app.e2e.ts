@@ -93,7 +93,8 @@ test('every area opens from the navigation', async () => {
   ] as const) {
     await page.getByRole('link', { name: label, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
-    await expect(page.getByTestId(id)).toBeVisible();
+    // Hardware shows its view only after the engine has probed the machine, which takes over 5 s on CI runners
+    await expect(page.getByTestId(id)).toBeVisible({ timeout: 30_000 });
   }
   // No page of the menu is a placeholder any more
   await expect(page.getByText(/ยังไม่พร้อมใช้งาน · BT-/)).toHaveCount(0);

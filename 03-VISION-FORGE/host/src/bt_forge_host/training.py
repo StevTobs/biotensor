@@ -41,6 +41,7 @@ QUEUE_FEATURE = "forge.training.queue"
 VIDEO_UNREADABLE = "BT-ENG-2115"
 VIDEO_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm")
 MAX_VIDEO_FRAMES = 300
+MAX_VIDEO_SECONDS = 600
 LABEL_TIMEOUT = 6 * 3600
 
 EXPORT_FEATURE = "forge.export.native"
@@ -297,7 +298,7 @@ class TrainingService:
                 "SELECT i.id, i.path, i.sha256, a.class_id FROM image i JOIN annotation a ON a.image_id = i.id "
                 "JOIN class c ON c.id = a.class_id WHERE i.status = 'ok' AND a.kind = 'label' "
                 "AND a.review != 'rejected' AND c.deleted = 0 "
-                "ORDER BY i.id").fetchall()
+                "AND NOT (a.origin = 'model' AND a.review = 'none') ORDER BY i.id").fetchall()
         by_class: dict[int, list[int]] = {}
         for image_id, _p, _s, class_id in rows:
             by_class.setdefault(class_id, []).append(image_id)
@@ -400,12 +401,14 @@ class TrainingService:
 
     @staticmethod
     def _shape_rows(conn: sqlite3.Connection) -> tuple[list[tuple[Any, ...]], dict[int, list[dict[str, Any]]]]:
-        """Images with at least one accepted / unreviewed shape, and their shapes (rejected ones are left out)."""
+        """Images with at least one usable shape, and their shapes. Left out: rejected shapes and model
+        suggestions nobody has checked yet (training on them would teach the model its own mistakes)."""
         objects: dict[int, list[dict[str, Any]]] = {}
         for image_id, cid, kind, geo, mask_path in conn.execute(
                 "SELECT a.image_id, a.class_id, a.kind, a.geometry, a.mask_path FROM annotation a "
                 "JOIN class c ON c.id = a.class_id JOIN image i ON i.id = a.image_id "
                 "WHERE a.kind IN ('box', 'polygon', 'mask') AND a.review != 'rejected' AND c.deleted = 0 "
+                "AND NOT (a.origin = 'model' AND a.review = 'none') "
                 "AND i.status = 'ok' ORDER BY a.id"):
             objects.setdefault(image_id, []).append({"class_id": cid, "kind": kind, "geometry": geo,
                                                      "mask_path": mask_path})
@@ -836,6 +839,11 @@ class TrainingService:
         threshold = params.get("threshold", 0.5)
         if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0.05 <= threshold <= 0.99:
             raise RpcError(INVALID_PARAMS, "threshold must be 0.05-0.99")
+        # Optional: only the first N seconds (the preview clip the app plays back with the results on it).
+        seconds = params.get("seconds")
+        if seconds is not None and (not isinstance(seconds, int) or isinstance(seconds, bool)
+                                    or not 1 <= seconds <= MAX_VIDEO_SECONDS):
+            raise RpcError(INVALID_PARAMS, f"seconds must be 1-{MAX_VIDEO_SECONDS}")
         folder = current.path
 
         def work(j: Job) -> dict[str, Any] | None:
@@ -852,7 +860,8 @@ class TrainingService:
                     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
                     if total <= 0:
                         raise JobFailed(VIDEO_UNREADABLE, "the video has no frames")
-                    picks = sorted({int(i * total / frames) for i in range(frames)})
+                    span = min(total, max(1, int(seconds * fps))) if seconds else total
+                    picks = sorted({int(i * span / frames) for i in range(frames)})
                     items = []
                     for n, index in enumerate(picks):
                         if j.cancel.is_set():
@@ -893,7 +902,8 @@ class TrainingService:
                         entry["error"] = r["error"]
                     out_frames.append(entry)
                 return {"video": Path(video).name, "fps": round(fps, 2), "total_frames": total,
-                        "frames": out_frames, "counts": counts, "threshold": threshold}
+                        "frames": out_frames, "counts": counts, "threshold": threshold,
+                        "seconds": seconds}
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
 

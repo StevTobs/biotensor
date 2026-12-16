@@ -899,6 +899,8 @@ export interface VideoTestResult {
   total_frames: number;
   threshold: number;
   counts: Record<string, number>;
+  /** only the first N seconds were tested; null = the whole video */
+  seconds?: number | null;
   frames: {
     frame: number;
     time_s: number;
@@ -912,6 +914,13 @@ export interface Prediction {
   class_id: number;
   name: string;
   score: number;
+}
+
+/** The tested picture, shrunk for display; width / height are the original size in pixels. */
+export interface PicturePreview {
+  url: string;
+  width: number;
+  height: number;
 }
 
 export interface Detection extends Prediction {
@@ -1081,7 +1090,9 @@ export interface WorkBridge {
   /** Opens the system dialog (pictures or a folder) and imports what the user picked. null = cancelled. */
   importImages(kind: 'files' | 'folder'): Promise<ForgeResult<{ job_id: string }> | null>;
   /** Opens a picture dialog and runs an exported model on it. null = cancelled. */
-  predict(exportName: string): Promise<ForgeResult<{ job_id: string }> | null>;
+  predict(
+    exportName: string,
+  ): Promise<ForgeResult<{ job_id: string; preview: PicturePreview | null }> | null>;
   /** Shows an exported model's folder in the system file manager. */
   reveal(exportName: string): Promise<boolean>;
   /** BT-04.03.03-04: video dialog, then frames every `every_seconds` (at most `max_frames` per video). */
@@ -1096,8 +1107,10 @@ export interface WorkBridge {
   /** BT-04.06.11: video dialog, then the model on `frames` evenly spaced frames. null = cancelled. */
   predictVideo(
     exportName: string,
-    opts: { frames: number; threshold: number },
-  ): Promise<ForgeResult<{ job_id: string }> | null>;
+    /** seconds: test only the start of the video (the preview clip). */
+    opts: { frames: number; threshold: number; seconds?: number },
+    /** preview: a bt-video:// URL of the picked video, playable in the app window. */
+  ): Promise<ForgeResult<{ job_id: string; preview: string }> | null>;
   /** BT-04.06.12: one camera frame (PNG / JPEG data URL, at most 8 MB) through the model. */
   predictFrame(exportName: string, dataUrl: string): Promise<ForgeResult<{ job_id: string }> | null>;
   /** BT-04.06.16: save dialog, then the run's evaluation report as PDF. null = cancelled. */

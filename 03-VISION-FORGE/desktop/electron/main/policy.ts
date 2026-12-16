@@ -17,7 +17,7 @@ export const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob: bt-image:",
   "font-src 'self'",
   "connect-src 'self'",
-  "media-src 'self' blob:",
+  "media-src 'self' blob: bt-video:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

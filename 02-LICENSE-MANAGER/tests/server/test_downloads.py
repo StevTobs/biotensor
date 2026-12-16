@@ -151,9 +151,9 @@ def test_packaged_catalog_lists_the_real_installers(api, ctx, tmp_path):
     rels = {r["product"]: r for r in api.c.get("/v1/releases").json()["releases"]}
     assert set(rels) == {"vision-forge", "vision-runtime"}
     forge, runtime = rels["vision-forge"], rels["vision-runtime"]
-    assert forge["version"] == "0.1.1"
-    assert forge["files"][0]["size"] == 207981255
-    assert forge["files"][0]["sha256"] == "1411a9f440bcc7172db59f10ffc3b6c9817b52f69cec873b274f4db96411d7d7"
+    assert forge["version"] == "0.1.2"
+    assert forge["files"][0]["size"] == 208048547
+    assert forge["files"][0]["sha256"] == "0b11101eb4c17458d7d5d49bdaa4f27013f6a8a6377162433ffd3c70e324d494"
     assert runtime["version"] == "0.1.0" and runtime["platforms"] == ["windows-x64"]
     assert runtime["files"] == [{"platform": "windows-x64", "name": "BIOTENSOR-Vision-Runtime-Setup-0.1.0.exe",
                                  "size": 227753809,

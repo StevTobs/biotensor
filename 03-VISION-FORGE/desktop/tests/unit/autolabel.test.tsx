@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ExportInfo } from '../../shared/ipc';
+import type { ExportInfo, JobInfo, TrainingRun } from '../../shared/ipc';
 import { AutoLabelPanel } from '../../renderer/src/annotate/AutoLabelPanel';
 import {
   fakeWork,
@@ -85,6 +85,74 @@ describe('Auto Label panel', () => {
       scope: 'unlabeled',
     });
     expect(changed).toBe(1);
+  });
+
+  it('learn and suggest: quick training, export, then labels for the rest, in one click', async () => {
+    const done = (id: string, kind: JobInfo['kind'], result: unknown): JobInfo => ({
+      id,
+      kind,
+      status: 'completed',
+      progress: 1,
+      detail: {},
+      result,
+      error: null,
+    });
+    const fake = fakeWork({ runs: [{ id: 1, model: { id: 9 } } as unknown as TrainingRun] });
+    fake.jobs.set('train-job', done('train-job', 'train', {}));
+    fake.jobs.set('export-job', done('export-job', 'export', { name: 'sample-model1' }));
+    const work = setup(workBridge(fake));
+    render(
+      <AutoLabelPanel
+        project={openProject({ task: 'detection' })}
+        license={PRO}
+        onChanged={() => undefined}
+      />,
+    );
+    // offered even before any model exists
+    expect(await screen.findByTestId('autolabel-no-model')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('autolabel-learn'));
+    expect(await screen.findByTestId('autolabel-note', {}, { timeout: 5000 })).toHaveTextContent('3');
+    const calls = work.state.calls
+      .map((c) => c.method)
+      .filter((m) => !m.startsWith('job.') && !m.endsWith('.list') && m !== 'annotation.pending');
+    expect(calls).toEqual(['train.start', 'train.runs', 'export.run', 'annotation.autoLabel']);
+    expect(work.state.calls.find((c) => c.method === 'train.start')?.params).toEqual({
+      epochs: 15,
+      patience: 5,
+    });
+    expect(work.state.calls.find((c) => c.method === 'export.run')?.params).toEqual({ model_id: 9 });
+    expect(work.state.calls.find((c) => c.method === 'annotation.autoLabel')?.params).toMatchObject({
+      name: 'sample-model1',
+      scope: 'unlabeled',
+    });
+  });
+
+  it('learn and suggest explains a dataset that is not ready', async () => {
+    const fake = fakeWork();
+    const work = workBridge(fake);
+    const original = work.call;
+    work.call = async (method: string, params: unknown) =>
+      method === 'train.start'
+        ? {
+            ok: false,
+            error: {
+              code: 'BT-ENG-2202',
+              message: 'every class needs at least 3 labelled images',
+              data: { reason: 'per_class', classes: ['ตัวอย่าง'], min_per_class: 3 },
+            },
+          }
+        : original(method as never, params as never);
+    setup(work);
+    render(
+      <AutoLabelPanel
+        project={openProject({ task: 'classification' })}
+        license={PRO}
+        onChanged={() => undefined}
+      />,
+    );
+    await userEvent.click(await screen.findByTestId('autolabel-learn'));
+    expect(await screen.findByTestId('autolabel-error')).toBeInTheDocument();
+    expect(screen.getByTestId('autolabel-learn')).not.toBeDisabled();
   });
 
   it('accepts all waiting suggestions', async () => {

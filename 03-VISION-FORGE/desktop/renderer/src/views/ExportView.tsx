@@ -6,7 +6,14 @@
  * ONNX / TensorRT / OpenVINO / TFLite are later Checklist steps.
  */
 import { useState } from 'react';
-import type { Detection, ExportInfo, ForgeError, OpenProjectInfo, Prediction } from '../../../shared/ipc';
+import type {
+  Detection,
+  ExportInfo,
+  ForgeError,
+  OpenProjectInfo,
+  PicturePreview,
+  Prediction,
+} from '../../../shared/ipc';
 import { can, type LicenseContextValue } from '../license/LicenseContext';
 import { formatDateTime } from '../license/messages';
 import { useT } from '../i18n';
@@ -36,7 +43,11 @@ export function ExportView({
   const exports: ExportInfo[] = listed?.exports ?? [];
   const [error, setError] = useState<ForgeError | null>(null);
   const [exportJob, setExportJob] = useState<string | null>(null);
-  const [predictJob, setPredictJob] = useState<{ id: string; name: string } | null>(null);
+  const [predictJob, setPredictJob] = useState<{
+    id: string;
+    name: string;
+    preview: PicturePreview | null;
+  } | null>(null);
 
   const job = useJob<ExportResult>(exportJob, () => {
     reloadExports();
@@ -56,7 +67,7 @@ export function ExportView({
     setError(null);
     const res = await window.forge?.work.predict(name);
     if (!res) return;
-    if (res.ok) setPredictJob({ id: res.value.job_id, name });
+    if (res.ok) setPredictJob({ id: res.value.job_id, name, preview: res.value.preview ?? null });
     else setError(res.error);
   };
 
@@ -173,6 +184,13 @@ export function ExportView({
                 <SpeedTest info={e} onDone={reloadExports} />
                 {predictJob?.name === e.name && pjob && (
                   <div className="export__predict" aria-live="polite" data-testid="export-predict">
+                    {predictJob.preview && (
+                      <PredictPreview
+                        preview={predictJob.preview}
+                        top={pjob.status === 'completed' ? pjob.result?.predictions[0] : undefined}
+                        detections={pjob.status === 'completed' ? pjob.result?.detections : undefined}
+                      />
+                    )}
                     {pjob.status === 'running' ? (
                       tr('กำลังทดสอบ…', 'Testing…')
                     ) : pjob.status === 'completed' && pjob.result?.detections ? (
@@ -221,5 +239,64 @@ export function ExportView({
         </p>
       </section>
     </div>
+  );
+}
+
+/** The tested picture with the result on it: the top Class (classification) or the boxes (detection). */
+function PredictPreview({
+  preview,
+  top,
+  detections,
+}: {
+  preview: PicturePreview;
+  top?: Prediction | undefined;
+  detections?: Detection[] | undefined;
+}) {
+  const tr = useT();
+  const { width: w, height: h } = preview;
+  const stroke = Math.max(2, Math.round(Math.max(w, h) / 300));
+  const font = Math.max(12, Math.round(Math.max(w, h) / 32));
+  return (
+    <figure className="export__preview" data-testid="export-preview">
+      <div
+        className="export__preview-frame"
+        style={{ width: `min(100%, ${Math.round((280 * w) / h)}px, 480px)` }}
+      >
+        <img src={preview.url} alt={tr('รูปที่ใช้ทดสอบ', 'Tested picture')} />
+        {detections && detections.length > 0 && (
+          <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+            {detections.slice(0, 10).map((d, i) => (
+              <g key={i}>
+                <rect
+                  x={d.box[0]}
+                  y={d.box[1]}
+                  width={d.box[2]}
+                  height={d.box[3]}
+                  fill="none"
+                  stroke="var(--bt-color-accent, #22d3ee)"
+                  strokeWidth={stroke}
+                />
+                <text
+                  x={d.box[0] + stroke}
+                  y={Math.max(font, d.box[1] - stroke)}
+                  fontSize={font}
+                  fill="var(--bt-color-accent, #22d3ee)"
+                  paintOrder="stroke"
+                  stroke="#000"
+                  strokeWidth={stroke}
+                >
+                  {d.name} {percent(d.score)}
+                </text>
+              </g>
+            ))}
+          </svg>
+        )}
+        {top && !detections && (
+          <span className="export__preview-label" data-testid="export-preview-label">
+            {top.name} <span className="bt-num">{percent(top.score)}</span>
+          </span>
+        )}
+      </div>
+    </figure>
   );
 }

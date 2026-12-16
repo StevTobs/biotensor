@@ -11,7 +11,7 @@
 docker compose -f 08-INFRASTRUCTURE/docker-compose.yml up --build -d
 ```
 
-**Monitoring (BT-06.01.11):** `ops/healthcheck.sh` + `ops/healthcheck.cron.example` (ยังไม่ติดตั้งบน server — ดู [02-LICENSE-MANAGER/docs/MONITORING.md](../02-LICENSE-MANAGER/docs/MONITORING.md)) · ค่าเซิร์ฟเวอร์และรหัสผ่านเก็บนอก Git
+**Monitoring (BT-06.01.11):** `ops/healthcheck.sh` + `ops/healthcheck.cron.example` ติดตั้งบน server แล้ว (2026-12-16) ที่ `/etc/cron.d/biotensor-health` ทุก 5 นาที log ที่ `/var/log/biotensor-health.log` · ยังไม่ได้ตั้งช่องทางแจ้งเตือน (`BT_ALERT_WEBHOOK` / `BT_ALERT_EMAIL`) — ดู [02-LICENSE-MANAGER/docs/MONITORING.md](../02-LICENSE-MANAGER/docs/MONITORING.md) · ค่าเซิร์ฟเวอร์และรหัสผ่านเก็บนอก Git
 
 ## Deploy ขึ้น production server (BT-02.01.22)
 

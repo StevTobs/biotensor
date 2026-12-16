@@ -81,7 +81,8 @@ test('video frames, quality check, frozen version and dataset export in the real
   }
   await page.getByTestId('tools-version-name').fill('v1 ตัวอย่าง');
   await page.getByTestId('tools-freeze').click();
-  await expect(page.getByTestId('tools-versions')).toContainText('v1 ตัวอย่าง');
+  // Freezing copies the dataset into a version: slower than 5 s on CI runners
+  await expect(page.getByTestId('tools-versions')).toContainText('v1 ตัวอย่าง', { timeout: 30_000 });
 
   const out = path.join(work, 'out');
   mkdirSync(out, { recursive: true });

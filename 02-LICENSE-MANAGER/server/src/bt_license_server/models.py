@@ -285,6 +285,8 @@ class DownloadToken(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     product: Mapped[str] = mapped_column(String(30))
     version: Mapped[str] = mapped_column(String(40))
+    # installer picked on the site (BT-03.01.51); NULL on links made before Mac was offered = the default file
+    platform: Mapped[str | None] = mapped_column(String(32))
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime)
     used_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 

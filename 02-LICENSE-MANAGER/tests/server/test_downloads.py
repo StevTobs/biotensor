@@ -152,3 +152,91 @@ def test_packaged_catalog_lists_the_real_0_1_2_installer(api, ctx, tmp_path):
     assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.2")
     assert rel["files"][0]["size"] == 208048547
     assert rel["files"][0]["sha256"] == "0b11101eb4c17458d7d5d49bdaa4f27013f6a8a6377162433ffd3c70e324d494"
+
+
+# ---------------------------------------------------------------- Mac dmg next to the Windows installer
+
+DMG = "Sample-0.1.0-mac-arm64.dmg"
+
+
+@pytest.fixture
+def two_platform_release(ctx, tmp_path):
+    """SAMPLE release (test data only) with a Windows exe and a Mac dmg."""
+    release = {"product": "vision-forge", "version": "0.1.0", "released_at": "2026-12-01", "files": [
+        {"platform": "windows-x64", "name": "Sample-Setup-0.1.0.exe", "size": 4, "sha256": "0" * 64},
+        {"platform": "macos-arm64", "name": DMG, "size": 6, "sha256": "1" * 64}]}
+    path = tmp_path / "releases.two.json"
+    path.write_text(json.dumps({"version": 1, "releases": [release]}), encoding="utf-8")
+    set_setting(ctx, releases_file=path)
+    return release
+
+
+def test_each_platform_gets_its_own_installer(api, ctx, two_platform_release):
+    rel = api.c.get("/v1/releases").json()["releases"][0]
+    assert rel["platforms"] == ["macos-arm64", "windows-x64"]
+    _, auth = api.user()
+    r = api.c.post("/v1/downloads", headers=auth, json={**BODY, "platform": "macos-arm64"})
+    assert r.status_code == 201, r.text
+    got = api.c.get(r.json()["url"].split("127.0.0.1:8080")[1])
+    assert got.headers["x-accel-redirect"] == f"/_protected_downloads/vision-forge/0.1.0/{DMG}"
+    assert got.headers["content-disposition"] == f'attachment; filename="{DMG}"'
+    # no platform (sites and apps from before Mac was offered) = the Windows installer, as before
+    assert api.c.get(link(api, auth)).headers["x-accel-redirect"] == INTERNAL
+    w = api.c.post("/v1/downloads", headers=auth, json={**BODY, "platform": "windows-x64"}).json()["url"]
+    assert api.c.get(w.split("127.0.0.1:8080")[1]).headers["x-accel-redirect"] == INTERNAL
+    with ctx.db.session() as s:
+        assert sorted(s.execute(select(DownloadToken.platform)).scalars()) == \
+            ["macos-arm64", "windows-x64", "windows-x64"]
+
+
+def test_platform_without_an_installer_or_unknown_gets_no_link(api, sample_release):
+    _, auth = api.user()
+    r = api.c.post("/v1/downloads", headers=auth, json={**BODY, "platform": "macos-arm64"})
+    assert r.status_code == 404 and r.json()["code"] == "BT-LIC-4404"
+    for bad in ("../windows-x64", "macos", "", 5):
+        assert api.c.post("/v1/downloads", headers=auth, json={**BODY, "platform": bad}).status_code == 400
+
+
+def test_a_missing_dmg_does_not_hide_the_windows_installer(api, ctx, two_platform_release, tmp_path):
+    root = tmp_path / "releases"
+    put_file(root)                      # only the exe is uploaded so far
+    set_setting(ctx, download_files_dir=root)
+    (rel,) = api.c.get("/v1/releases").json()["releases"]
+    assert rel["platforms"] == ["windows-x64"] and [f["name"] for f in rel["files"]] == ["Sample-Setup-0.1.0.exe"]
+    _, auth = api.user()
+    r = api.c.post("/v1/downloads", headers=auth, json={**BODY, "platform": "macos-arm64"})
+    assert r.json()["code"] == "BT-LIC-4404"
+    (root / "vision-forge" / "0.1.0" / DMG).write_bytes(b"y" * 6)
+    assert api.c.get("/v1/releases").json()["releases"][0]["platforms"] == ["macos-arm64", "windows-x64"]
+
+
+def test_a_mac_link_is_not_served_the_windows_file_when_the_dmg_goes(api, ctx, two_platform_release, tmp_path):
+    root = tmp_path / "releases"
+    put_file(root)
+    (root / "vision-forge" / "0.1.0" / DMG).write_bytes(b"y" * 6)
+    set_setting(ctx, download_files_dir=root)
+    _, auth = api.user()
+    path = api.c.post("/v1/downloads", headers=auth, json={**BODY, "platform": "macos-arm64"}).json()["url"]
+    (root / "vision-forge" / "0.1.0" / DMG).unlink()
+    r = api.c.get(path.split("127.0.0.1:8080")[1])
+    assert r.status_code == 404 and r.json()["code"] == "BT-LIC-4404" and "x-accel-redirect" not in r.headers
+
+
+def test_migration_0012_adds_the_link_platform_and_goes_back(tmp_path):
+    from sqlalchemy import inspect
+
+    from bt_license_server import migrate
+    from bt_license_server.db import make_engine
+
+    url = f"sqlite:///{(tmp_path / 'm.db').as_posix()}"
+    migrate.upgrade(url)
+    engine = make_engine(url)
+    try:
+        cols = lambda: {c["name"] for c in inspect(engine).get_columns("download_tokens")}  # noqa: E731
+        assert "platform" in cols()
+        migrate.downgrade(url, "0011")
+        assert "platform" not in cols() and "token_hash" in cols()
+        migrate.upgrade(url)
+        assert "platform" in cols()
+    finally:
+        engine.dispose()

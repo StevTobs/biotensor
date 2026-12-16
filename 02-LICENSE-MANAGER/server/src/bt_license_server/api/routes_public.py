@@ -378,7 +378,7 @@ def create_download(body: schemas.DownloadRequest, request: Request) -> dict[str
     rate_limit(ctx, "download_user", str(user_id))
     with ctx.db.session() as s:
         user = current_user(ctx, s, request)
-        return downloads.create_link(ctx, s, user, body.product, body.version, ip)
+        return downloads.create_link(ctx, s, user, body.product, body.version, ip, body.platform)
 
 
 # ------------------------------------------------------------------ support tickets (BT-06.01.09)

@@ -439,6 +439,69 @@ try {
     'download with a (simulated) release: not verified → "verify first"; signed out → sign-in link',
   );
 
+  // ---- one button per installer: Windows and Mac (simulated release with two files)
+  await page.route('**/api/license/v1/releases', (route) =>
+    route.fulfill({
+      json: {
+        releases: [
+          {
+            product: 'vision-forge',
+            version: '0.0.0-sample',
+            platforms: ['macos-arm64', 'windows-x64'],
+            files: [
+              {
+                platform: 'windows-x64',
+                name: 'Sample.exe',
+                size: 2097152,
+                sha256: 'a'.repeat(64),
+              },
+              {
+                platform: 'macos-arm64',
+                name: 'Sample.dmg',
+                size: 3145728,
+                sha256: 'b'.repeat(64),
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  const asked = [];
+  await page.route('**/api/license/v1/downloads', (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({
+      status: 403,
+      contentType: 'application/problem+json',
+      json: { code: 'BT-LIC-1403', status: 403, title: 'x' },
+    });
+  });
+  await page.reload();
+  await page
+    .locator('#release-list button[data-platform="macos-arm64"]')
+    .waitFor();
+  assert.equal(await page.locator('#release-list button').count(), 2);
+  assert.match(await text(page, '#release-list'), /macOS \(Apple silicon\)/);
+  assert.match(await text(page, '#release-list'), /Open Anyway/);
+  await page.click('#release-list button[data-platform="macos-arm64"]');
+  await page.locator('#downloads-message[data-tone=error]').waitFor();
+  await page.click('#release-list button[data-platform="windows-x64"]');
+  await page.waitForFunction(() => true);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(
+    asked.map((b) => b.platform),
+    ['macos-arm64', 'windows-x64'],
+  );
+  await page.screenshot({
+    path: resolve(evidence, 'download-two-platforms-th.png'),
+    fullPage: true,
+  });
+  await page.unroute('**/api/license/v1/downloads');
+  await page.unroute('**/api/license/v1/releases');
+  ok(
+    'download center: a Windows and a Mac button; each asks for its own platform',
+  );
+
   // ---- sign out
   await page.goto(`${base}/account/`);
   await page.locator('#signed-in').waitFor();

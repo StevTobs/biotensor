@@ -103,6 +103,8 @@ class RefreshRequest(Strict):
 class DownloadRequest(Strict):
     product: Product
     version: str = Field(min_length=5, max_length=40)
+    # which installer of the release (BT-03.01.51); left out = the Windows one, as before Mac was offered
+    platform: Literal["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"] | None = None
 
 
 class AdminLogin(Strict):
@@ -236,7 +238,7 @@ def _clean_release_notes(v: str | None) -> str | None:
 
 
 class ReleaseFile(Strict):
-    platform: Literal["windows-x64", "linux-x64", "linux-arm64"]
+    platform: Literal["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"]
     file_name: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     size: int = Field(ge=1, le=20_000_000_000)

@@ -32,7 +32,7 @@
 | Security | Auth, Encryption, Secure Update, Input Validation, SBOM | **Security Review ของ Forge ที่มีผู้ลงนาม** · Independent Code Review | อัตโนมัติ ✓ · ผู้ลงนาม ✗ · review อิสระ ✗ |
 | Privacy | ไม่ส่ง Customer Data ขึ้น Cloud (บังคับใน CI) | **Privacy Review (PDPA) ลงนาม** · ตรวจ traffic ของแอปที่ติดตั้งจริง | CI ✓ · ลงนาม ✗ · traffic ✗ |
 | กฎหมาย | ข้อตกลง Beta / Pilot | Commercial License Agreement, EULA, Support / Maintenance Agreement ผ่านนักกฎหมาย · AI License L-03 | ร่างทั้งหมด |
-| อัปเดต | ตรวจอัปเดตลงลายเซ็น · ติดตั้งจากไฟล์ที่ตรวจ SHA-256 | `[ตัดสินใจ: ดาวน์โหลดอัตโนมัติ / Rollback อัตโนมัติ]` | MVP ✓ |
+| อัปเดต | อัปเดตอัตโนมัติจาก manifest ลงลายเซ็น Ed25519 บน GitHub Releases · ดาวน์โหลดเบื้องหลังตรวจ SHA-256 · Rollback รุ่นโปรแกรมจากหน้า ตั้งค่า | ทดสอบตัวติดตั้งจริงครบวงจร (ติดตั้ง → อัปเดต → ย้อนกลับ) | โค้ด + unit test ✓ · ตัวติดตั้งจริง ✗ |
 | เอกสาร | Quick Start, FAQ, Troubleshooting | ครบทุกฉบับและตรงกับ v1.0.0 · Release Notes v1.0.0 | v0.1.0 ✓ |
 | ทดสอบกับผู้ใช้ | Internal Alpha | Closed Beta + Customer Pilot อย่างน้อย `[ ]` ราย | ยังไม่เริ่ม |
 | Support | ทีมภายในตอบเอง | ระดับบริการตาม Support Agreement และผู้รับผิดชอบ | ร่าง |

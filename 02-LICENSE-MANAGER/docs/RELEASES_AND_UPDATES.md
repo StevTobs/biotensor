@@ -40,9 +40,9 @@
 - `mandatory: true` เมื่อ `current` ต่ำกว่า `min_supported_version` ของเวอร์ชันล่าสุด
 - ตัวติดตั้งยังต้องดาวน์โหลดผ่านบัญชีที่ยืนยันอีเมลแล้ว (`download_page` ชี้ไปหน้าเว็บไซต์)
 
-### การตรวจลายเซ็น (ฝั่ง Vision Forge / Runtime)
+### การตรวจลายเซ็น (ฝั่ง client ที่ใช้ endpoint นี้)
 
-Schema: [07-SHARED/api-contracts/update-manifest.schema.json](../../07-SHARED/api-contracts/update-manifest.schema.json)
+Schema: [07-SHARED/api-contracts/license-update-manifest.schema.json](../../07-SHARED/api-contracts/license-update-manifest.schema.json)
 
 1. ตรวจว่า `key_id` เป็นกุญแจที่เชื่อถือ (กุญแจชุดเดียวกับ lease จาก `GET /v1/keys` ใช้กฎ pin + endorsement เดิม)
 2. ตรวจ Ed25519 ของ `"BT-UPDATE-MANIFEST-V1\n" + canonical_json(manifest ทุกช่องยกเว้น signature)`
@@ -54,8 +54,13 @@ Schema: [07-SHARED/api-contracts/update-manifest.schema.json](../../07-SHARED/ap
 
 ## เรื่องที่ต้องให้เจ้าของโครงการตัดสินใจ
 
+- **Vision Forge ไม่ได้ใช้ endpoint นี้ตอนนี้:** แอปอัปเดตจาก `forge-update.json` ที่ลงลายเซ็นบน GitHub Releases
+  (BT-06.03.10–12, [update-manifest.schema.json](../../07-SHARED/api-contracts/update-manifest.schema.json))
+  ส่วนหน้า Releases ในคอนโซลยังใช้ควบคุมหน้าดาวน์โหลดบนเว็บ (`GET /v1/releases`) ต้องตัดสินว่าจะเก็บ `GET /v1/updates`
+  ไว้ให้ Runtime / ระบบอื่น หรือเลิกใช้
+
 - ใช้กุญแจชุดเดียวกับ lease (แยกด้วย prefix) หรือแยกกุญแจสำหรับ update โดยเฉพาะ (ต้องแก้ CHECK constraint ของ `signing_keys`)
-- client SDK ตรวจ manifest ได้แล้ว (BT-06.02.30): `LicenseClient.check_update()` และ `bt_license_client.updates` ตรวจกุญแจ, ลายเซ็น, product/platform/รุ่นปัจจุบัน, วันหมดอายุ, ไม่ยอม downgrade และ `verify_installer()` ตรวจ SHA-256 ของไฟล์ที่ดาวน์โหลด (`tests/sdk/test_updates.py`) · ส่วนที่ยังไม่ทำคือหน้าจอและขั้นตอนติดตั้ง/rollback ใน Forge / Runtime (BT-06.03.10–13)
+- client SDK ตรวจ manifest ได้แล้ว (BT-06.02.30): `LicenseClient.check_update()` และ `bt_license_client.updates` ตรวจกุญแจ, ลายเซ็น, product/platform/รุ่นปัจจุบัน, วันหมดอายุ, ไม่ยอม downgrade และ `verify_installer()` ตรวจ SHA-256 ของไฟล์ที่ดาวน์โหลด (`tests/sdk/test_updates.py`)
 - Code signing certificate ของตัวติดตั้งยังไม่มี (BT-06.05)
 
 ## การทดสอบ

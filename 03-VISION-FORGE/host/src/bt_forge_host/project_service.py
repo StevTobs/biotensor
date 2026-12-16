@@ -66,9 +66,8 @@ DAMAGED = "BT-ENG-2011"
 TASK_LOCKED = "BT-ENG-2012"        # the task cannot change once the project has annotations or training runs
 NO_OPEN_PROJECT = "BT-ENG-2013"
 PROJECT_READ_ONLY = "BT-ENG-2014"  # the open project is read-only (read_only_reason)
-UPGRADE_FAILED = "BT-ENG-2015"     # an older project could not be upgraded; it is unchanged and a copy is kept
-UPGRADE_BACKUP_DIR = "upgrade-backups"
-ROLLBACK_UNAVAILABLE = "BT-ENG-2016"  # no usable pre-upgrade copy to go back to (BT-06.03.12)
+MIGRATION_FAILED = "BT-ENG-2015"   # BT-06.03.13: the project could not be upgraded to this app's schema
+ROLLBACK_UNAVAILABLE = "BT-ENG-2016"  # BT-06.03.12: no usable pre-upgrade copy to go back to
 INTERRUPTED = "BT-ENG-2207"        # a training run was cut off by a crash or power loss (crash recovery)
 
 SIZE_SCAN_MAX_FILES = 200_000      # the size shown in settings stops counting after this many files
@@ -95,16 +94,25 @@ def _now() -> str:
 
 
 def migration_sql(version: int) -> str:
-    return resources.files("bt_forge_host.migrations").joinpath(f"{version:04d}_initial.sql").read_text("utf-8")
+    """The SQL that brings a Project database from schema ``version - 1`` to ``version`` (0001 = the whole schema).
+
+    Files are ``migrations/<NNNN>_<what>.sql``; there is exactly one per version.
+    """
+    prefix = f"{version:04d}_"
+    found = [e for e in resources.files("bt_forge_host.migrations").iterdir()
+             if e.name.startswith(prefix) and e.name.endswith(".sql")]
+    if len(found) != 1:
+        raise FileNotFoundError(f"migration {version} is missing or duplicated")
+    return found[0].read_text("utf-8")
 
 
-def upgrade_sql(version: int) -> str | None:
-    """SQL that takes a project from schema version-1 to version (BT-06.03.13), or None when there is none.
+def migration_backup_name(from_version: int) -> str:
+    return f"{DB_NAME}.schema-v{from_version}.bak"
 
-    Each new schema version ships two files: NNNN_initial.sql (the whole schema, for new projects) and
-    NNNN_upgrade.sql (the change from the previous version, for projects made with an older Vision Forge)."""
-    f = resources.files("bt_forge_host.migrations").joinpath(f"{version:04d}_upgrade.sql")
-    return f.read_text("utf-8") if f.is_file() else None
+
+def _rollback_keep_name() -> str:
+    """Where the current database is kept when a Project is rolled back (never matches *.schema-v<N>.bak)."""
+    return f"{DB_NAME}.before-rollback-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}.bak"
 
 
 def validate_name(raw: Any) -> str:
@@ -238,8 +246,9 @@ class ProjectService:
         try:
             conn.execute("PRAGMA foreign_keys = ON")
             conn.execute("BEGIN")
-            for statement in _statements(migration_sql(SCHEMA_VERSION)):
-                conn.execute(statement)
+            for version in range(1, SCHEMA_VERSION + 1):
+                for statement in _statements(migration_sql(version)):
+                    conn.execute(statement)
             conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [
                 ("format", PROJECT_FORMAT),
                 ("schema_version", str(SCHEMA_VERSION)),
@@ -306,16 +315,6 @@ class ProjectService:
             except OSError as exc:
                 raise self._os_error(exc) from None
 
-        upgraded = None
-        if reason is None and info["schema_version"] < SCHEMA_VERSION:
-            try:
-                upgraded = self._upgrade(folder, db, info["schema_version"])
-            except BaseException:
-                if lock:
-                    lock.release()
-                raise
-            info = {**info, "schema_version": SCHEMA_VERSION}
-
         try:
             conn = self._connect(db, read_only=reason is not None)
         except sqlite3.Error:
@@ -323,80 +322,117 @@ class ProjectService:
                 lock.release()
             raise app_error(DAMAGED, "the project database cannot be opened") from None
 
+        migrated = None
+        if reason is None and info["schema_version"] < SCHEMA_VERSION:
+            try:
+                migrated = self._migrate(folder, db, conn, info["schema_version"])
+            except BaseException:
+                conn.close()
+                if lock:
+                    lock.release()
+                raise
+            info = {**info, "schema_version": SCHEMA_VERSION}
         recovered = self._recover(folder, conn) if reason is None else None
-        feature = TASK_FEATURES.get(info["task"])
         rollback = self._rollback_candidate(folder) if reason == "newer_schema" else None
+        feature = TASK_FEATURES.get(info["task"])
         summary = {**info, "path": str(folder), "read_only": reason is not None, "read_only_reason": reason,
                    "task_included": bool(st and feature and st.has(feature)), "recovered": recovered,
-                   "upgraded": upgraded,
-                   "rollback": {"file": f"{UPGRADE_BACKUP_DIR}/{rollback[0].name}", "schema_version": rollback[1]}
-                   if rollback else None}
+                   "migrated": migrated,
+                   "rollback": {"file": rollback[0].name, "schema_version": rollback[1]} if rollback else None}
         self._open = OpenProject(folder, conn, lock, summary)
         if self.recent:
             self.recent.record(summary)
         log("project_opened", task=info["task"], read_only=reason is not None, reason=reason)
         return summary
 
-    def _upgrade(self, folder: Path, db: Path, from_version: int) -> dict[str, Any]:
-        """BT-06.03.13: bring a project made by an older Vision Forge up to SCHEMA_VERSION. Runs with the edit
-        lock held. A copy of project.db is written first; all steps run in one transaction, so a failure (or a
-        power cut) leaves the project exactly as it was."""
-        steps = [(v, upgrade_sql(v)) for v in range(from_version + 1, SCHEMA_VERSION + 1)]
-        if any(sql is None for _, sql in steps):
-            log("project_upgrade_missing", from_version=from_version, to_version=SCHEMA_VERSION)
-            raise app_error(UPGRADE_FAILED, "this version of Vision Forge cannot upgrade the project",
-                            from_version=from_version, to_version=SCHEMA_VERSION)
-        size = db.stat().st_size
-        if self._disk_usage(folder).free < 2 * size + MIN_FREE_BYTES // 4:
-            raise app_error(DISK_FULL, "not enough free space to upgrade the project safely")
-        backup_dir = folder / UPGRADE_BACKUP_DIR
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        backup = backup_dir / f"project-v{from_version}-{stamp}.db"
-        try:
-            backup_dir.mkdir(exist_ok=True)
-            src, dst = sqlite3.connect(db), sqlite3.connect(backup)
-            try:
-                src.backup(dst)
-            finally:
-                dst.close()
-                src.close()
-        except (OSError, sqlite3.Error) as exc:
-            backup.unlink(missing_ok=True)
-            raise self._os_error(exc) from None
+    def _migrate(self, folder: Path, db: Path, conn: sqlite3.Connection, from_version: int) -> dict[str, Any]:
+        """BT-06.03.13: brings a Project made by an older app up to SCHEMA_VERSION (DEVELOPMENT_STANDARD §5).
 
-        conn = sqlite3.connect(db, isolation_level=None)
+        Runs only with the edit lock held. First a consistent copy of the database is written next to it
+        (``project.db.schema-v<N>.bak``, via SQLite's backup API, so the WAL is included); then every step runs
+        in ONE transaction with ``meta.schema_version``, so a failure or power loss leaves the old database as it
+        was. The copy stays: it lets the user go back to an older app (which would otherwise open the migrated
+        Project read-only, as "made by a newer app").
+        """
+        backup = folder / migration_backup_name(from_version)
         try:
-            conn.execute("PRAGMA foreign_keys = OFF")  # table rebuilds inside a step; checked below
+            size = db.stat().st_size
+            wal = db.with_name(db.name + "-wal")
+            size += wal.stat().st_size if wal.exists() else 0
+            if self._disk_usage(folder).free < size * 2 + MIN_FREE_BYTES:
+                raise app_error(DISK_FULL, "not enough disk space to upgrade the project safely")
+            if not backup.exists():
+                tmp = backup.with_name(backup.name + ".part")
+                target = sqlite3.connect(tmp)
+                try:
+                    conn.backup(target)
+                finally:
+                    target.close()
+                os.replace(tmp, backup)
+        except RpcError:
+            raise
+        except (OSError, sqlite3.Error) as exc:
+            with contextlib.suppress(OSError):
+                backup.with_name(backup.name + ".part").unlink()
+            log("project_migration_backup_failed", error=type(exc).__name__)
+            raise app_error(MIGRATION_FAILED, "the project could not be backed up before the upgrade") from None
+        try:
             conn.execute("BEGIN IMMEDIATE")
-            for _version, sql in steps:
-                for statement in _statements(sql or ""):
+            for version in range(from_version + 1, SCHEMA_VERSION + 1):
+                for statement in _statements(migration_sql(version)):
                     conn.execute(statement)
-            if conn.execute("PRAGMA foreign_key_check").fetchone() is not None:
-                raise sqlite3.IntegrityError("foreign keys broken by the upgrade")
             conn.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
-            conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('upgraded_with_app_version', ?)",
-                         (self.app_version,))
+            check = conn.execute("PRAGMA foreign_key_check").fetchone()
+            if check is not None:
+                raise sqlite3.IntegrityError("foreign key check failed after migration")
             conn.execute("COMMIT")
-        except (sqlite3.Error, OSError) as exc:
+        except (sqlite3.Error, ValueError, OSError) as exc:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
-            log("project_upgrade_failed", from_version=from_version, error=type(exc).__name__)
-            raise app_error(UPGRADE_FAILED, "the project could not be upgraded; it was not changed",
-                            from_version=from_version, to_version=SCHEMA_VERSION, backup=backup.name) from None
-        finally:
-            conn.close()
-        log("project_upgraded", from_version=from_version, to_version=SCHEMA_VERSION)
-        return {"from_version": from_version, "to_version": SCHEMA_VERSION,
-                "backup": f"{UPGRADE_BACKUP_DIR}/{backup.name}"}
+            log("project_migration_failed", from_version=from_version, to_version=SCHEMA_VERSION,
+                error=type(exc).__name__)
+            raise app_error(MIGRATION_FAILED, "the project could not be upgraded; it was not changed",
+                            backup=backup.name) from None
+        log("project_migrated", from_version=from_version, to_version=SCHEMA_VERSION)
+        return {"from": from_version, "to": SCHEMA_VERSION, "backup": backup.name}
+
+    @staticmethod
+    def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:
+        """BT-04.01.11: clean up after a crash or power loss. Only runs with the edit lock held (no other writer).
+
+        A training run still marked running cannot be running (the lock is ours), so it is marked failed; half
+        written files (*.part) and stop signals left in the Project folders are removed. Returns what was done,
+        or None when there was nothing to recover.
+        """
+        runs = temp = 0
+        try:
+            with conn:
+                runs = conn.execute(
+                    "UPDATE training_run SET status = 'failed', error_code = ?, ended_at = ? "
+                    "WHERE status IN ('running', 'queued', 'paused')", (INTERRUPTED, _now())).rowcount
+        except sqlite3.Error:
+            runs = 0
+        for sub in SUBFOLDERS:
+            base = folder / sub
+            if not base.is_dir():
+                continue
+            for p in list(base.rglob("*.part")) + list(base.glob("*/STOP")):
+                with contextlib.suppress(OSError):
+                    if p.is_file():
+                        p.unlink()
+                        temp += 1
+        if runs or temp:
+            log("project_recovered", interrupted_runs=runs, temp_files=temp)
+            return {"interrupted_runs": runs, "temp_files": temp}
+        return None
 
     @staticmethod
     def _rollback_candidate(folder: Path) -> tuple[Path, int] | None:
-        """BT-06.03.12: the newest pre-upgrade copy this version can open (schema_version <= SCHEMA_VERSION)."""
-        backup_dir = folder / UPGRADE_BACKUP_DIR
-        if not backup_dir.is_dir():
-            return None
-        for path in sorted(backup_dir.glob("project-v*.db"), reverse=True):
-            if "-before-rollback-" in path.name or not path.is_file() or path.is_symlink():
+        """BT-06.03.12: the copy written before a newer app upgraded this Project (project.db.schema-v<N>.bak),
+        with the highest schema this build can open."""
+        best: tuple[Path, int] | None = None
+        for path in folder.glob(f"{DB_NAME}.schema-v*.bak"):
+            if not path.is_file() or path.is_symlink():
                 continue
             try:
                 conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
@@ -407,16 +443,16 @@ class ProjectService:
                 version = int(meta.get("schema_version", ""))
             except (sqlite3.Error, ValueError, OSError):
                 continue
-            # reverse name order: the highest schema this build can open first, then the newest (UTC stamp)
-            if meta.get("format") == PROJECT_FORMAT and 1 <= version <= SCHEMA_VERSION:
-                return path, version
-        return None
+            if meta.get("format") == PROJECT_FORMAT and 1 <= version <= SCHEMA_VERSION \
+                    and (best is None or version > best[1]):
+                best = (path, version)
+        return best
 
     def rollback_upgrade(self, params: dict[str, Any]) -> dict[str, Any]:
         """BT-06.03.12 Rollback: after going back to an older Vision Forge, a Project upgraded by the newer one
-        opens read-only. This puts back the copy made right before that upgrade. The current database is kept
-        as upgrade-backups/project-v<N>-before-rollback-<time>.db, so nothing is lost for good; work done in the
-        newer version after the upgrade is not in the restored copy (the screen says so before asking)."""
+        opens read-only. This puts back the copy the newer app made right before its upgrade. The current database
+        is kept as project.db.before-rollback-<time>.bak, so nothing is lost for good; work done in the newer
+        version after the upgrade is not in the restored copy (the screen says so before asking)."""
         if params:
             raise RpcError(INVALID_PARAMS, "no parameters")
         current = self._open
@@ -448,8 +484,7 @@ class ProjectService:
                 if src.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                     raise app_error(ROLLBACK_UNAVAILABLE, "the pre-upgrade copy is damaged", file=backup.name)
                 old_version = self._inspect_version(db)
-                stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-                keep = folder / UPGRADE_BACKUP_DIR / f"project-v{old_version}-before-rollback-{stamp}.db"
+                keep = folder / _rollback_keep_name()
                 live = sqlite3.connect(db)
                 try:
                     out = sqlite3.connect(keep)
@@ -466,13 +501,12 @@ class ProjectService:
                 src.close()
         except (sqlite3.Error, OSError) as exc:
             log("project_rollback_failed", error=type(exc).__name__)
-            raise app_error(UPGRADE_FAILED, "the project could not be rolled back; it was not changed") from None
+            raise app_error(MIGRATION_FAILED, "the project could not be rolled back; it was not changed") from None
         finally:
             lock.release()
         log("project_rolled_back", from_version=old_version, to_version=version)
         summary = self.open({"path": str(folder)})
-        return {**summary, "rolled_back": {"from_version": old_version, "to_version": version,
-                                           "kept": f"{UPGRADE_BACKUP_DIR}/{keep.name}"}}
+        return {**summary, "rolled_back": {"from_version": old_version, "to_version": version, "kept": keep.name}}
 
     @staticmethod
     def _inspect_version(db: Path) -> int:
@@ -482,36 +516,6 @@ class ProjectService:
         finally:
             conn.close()
         return int(row[0]) if row else 0
-
-    @staticmethod
-    def _recover(folder: Path, conn: sqlite3.Connection) -> dict[str, int] | None:
-        """BT-04.01.11: clean up after a crash or power loss. Only runs with the edit lock held (no other writer).
-
-        A training run still marked running cannot be running (the lock is ours), so it is marked failed; half
-        written files (*.part) and stop signals left in the Project folders are removed. Returns what was done,
-        or None when there was nothing to recover.
-        """
-        runs = temp = 0
-        try:
-            with conn:
-                runs = conn.execute(
-                    "UPDATE training_run SET status = 'failed', error_code = ?, ended_at = ? "
-                    "WHERE status IN ('running', 'queued', 'paused')", (INTERRUPTED, _now())).rowcount
-        except sqlite3.Error:
-            runs = 0
-        for sub in SUBFOLDERS:
-            base = folder / sub
-            if not base.is_dir():
-                continue
-            for p in list(base.rglob("*.part")) + list(base.glob("*/STOP")):
-                with contextlib.suppress(OSError):
-                    if p.is_file():
-                        p.unlink()
-                        temp += 1
-        if runs or temp:
-            log("project_recovered", interrupted_runs=runs, temp_files=temp)
-            return {"interrupted_runs": runs, "temp_files": temp}
-        return None
 
     def close(self, _params: dict[str, Any]) -> dict[str, Any]:
         if self._open:

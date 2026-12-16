@@ -9,7 +9,7 @@
 
 **2. โปรแกรมส่งอะไรออกไปทางอินเทอร์เน็ตบ้าง?**
 - ตอนเข้าสู่ระบบ / เปิดใช้งาน / ตรวจสิทธิ์: อีเมล รหัสผ่าน (ไม่บันทึกลงไฟล์) License ที่เลือก และชื่อคอมพิวเตอร์เพื่อแยกเครื่องในบัญชี
-- ตอนตรวจอัปเดต: รุ่นโปรแกรม ช่องทาง และ platform เท่านั้น
+- ตอนตรวจอัปเดต: คำขอไฟล์ `forge-update.json` และไฟล์ติดตั้งจาก GitHub Releases เท่านั้น (ไม่มีข้อมูล Project)
 - ตอนติดตั้ง AI Engine: ดาวน์โหลดจาก download.pytorch.org (ดาวน์โหลดอย่างเดียว)
 
 **3. มี Telemetry หรือการเก็บสถิติการใช้งานไหม?**
@@ -89,10 +89,10 @@ JPG, PNG, BMP, WEBP, TIFF รูปซ้ำ (ไฟล์เหมือนก�
 เมนู **ตั้งค่า Project** → **สำรองข้อมูลตอนนี้** ได้ไฟล์ `.zip` ที่ตรวจแล้ว เครื่องใหม่: หน้าหลัก → **นำเข้า Project (.zip)** ยังไม่มีการสำรองอัตโนมัติตามเวลา
 
 **23. อัปเดตโปรแกรมแล้ว Project เก่ายังเปิดได้ไหม?**
-ได้ โปรแกรมอัปเกรด Project ให้ตอนเปิดและเก็บสำเนาเดิมไว้ใน `upgrade-backups/` ก่อน ถ้ากลับไปใช้รุ่นเก่า Project ที่อัปเกรดแล้วจะเปิดแบบอ่านอย่างเดียว และกด **ย้อนกลับเป็นสำเนาก่อนอัปเกรด** ที่หน้าหลักได้ (งานที่ทำในรุ่นใหม่หลังอัปเกรดจะไม่อยู่ในสำเนา แต่ฐานข้อมูลปัจจุบันถูกเก็บไว้) ดู [INSTALLATION_MANUAL.md](INSTALLATION_MANUAL.md) §7–8
+ได้ โปรแกรมอัปเกรด Project ให้ตอนเปิดและเขียนสำเนาเดิมเป็น `project.db.schema-v<N>.bak` ในโฟลเดอร์ Project ก่อน (ถ้าอัปเกรดไม่สำเร็จ Project เหมือนเดิม) ถ้ากลับไปใช้รุ่นเก่า Project ที่อัปเกรดแล้วจะเปิดแบบอ่านอย่างเดียว และกด **ย้อนกลับเป็นสำเนาก่อนอัปเกรด** ที่หน้าหลักได้ (งานที่ทำในรุ่นใหม่หลังอัปเกรดจะไม่อยู่ในสำเนา แต่ฐานข้อมูลปัจจุบันถูกเก็บเป็น `project.db.before-rollback-<เวลา>.bak`) ดู [INSTALLATION_MANUAL.md](INSTALLATION_MANUAL.md) §7–8
 
 **24. โปรแกรมอัปเดตตัวเองอัตโนมัติไหม?**
-ยังไม่ โปรแกรมแจ้งเมื่อมีรุ่นใหม่ที่หน้าหลัก คุณต้องกด **เปิดหน้าดาวน์โหลด** ดาวน์โหลดเอง แล้วกด **ติดตั้งจากไฟล์ที่ดาวน์โหลดแล้ว** โปรแกรมจะตรวจ checksum ก่อนติดตั้ง
+ได้ ในรุ่นที่ตั้งค่าการอัปเดตแล้ว โปรแกรมตรวจรุ่นใหม่หลังเปิด 30 วินาทีและวันละครั้ง (ตรวจเองได้ที่ **ตั้งค่า** → **อัปเดตโปรแกรม**) ตรวจลายเซ็น Ed25519 ดาวน์โหลดเบื้องหลังแล้วตรวจ SHA-256 จากนั้นคุณกด **รีสตาร์ทเพื่อติดตั้ง** เอง ย้อนกลับเป็นรุ่นก่อนหน้าได้จากหน้าเดียวกัน build ที่ขึ้น "ยังไม่ได้ตั้งค่าการอัปเดตอัตโนมัติ" ต้องติดตั้งรุ่นใหม่จากเว็บไซต์หนึ่งครั้ง (ยังไม่ได้ทดสอบกับตัวติดตั้งจริงครบวงจร) ดู [INSTALLATION_MANUAL.md](INSTALLATION_MANUAL.md) §7
 
 **25. เปลี่ยนภาษาเป็น English ได้ไหม?**
 ได้ เมนู **ตั้งค่า** → **ภาษา / Language** ตั้งธีม (มืด / สว่าง / ตามระบบ Windows) และโฟลเดอร์เริ่มต้นของ Project ได้ที่หน้าเดียวกัน
@@ -113,5 +113,5 @@ JPG, PNG, BMP, WEBP, TIFF รูปซ้ำ (ไฟล์เหมือนก�
 - `02-LICENSE-MANAGER/docs/DECISION_REQUIRED.md`, `02-LICENSE-MANAGER/server/src/bt_license_server/policy.py`
 - `02-LICENSE-MANAGER/docs/LICENSE_MANAGEMENT.md`
 - `03-VISION-FORGE/docs/BT-04.01.02-LOGIN_ACTIVATION.md`, `BT-04.01.03-HOME_DASHBOARD.md`, `BT-04-CORE-PIPELINE.md`, `BT-04.01.08-PROJECT_BACKUP.md`, `BT-04.01.09-IMPORT_EXPORT_PROJECT.md`, `BT-04.01.10-11-AUTOSAVE_RECOVERY.md`, `BT-04.01.15-16-SETTINGS_LOGS.md`, `BT-04.01.17-04.07-REPORT.md`, `BT-06.03-FORGE_INSTALLER.md`
-- `03-VISION-FORGE/desktop/renderer/src/views/TrainingView.tsx`, `ModelTests.tsx`, `DatasetView.tsx`, `ExportView.tsx`, `UpdateStatus.tsx`, `license/messages.ts`, `license/LicensePanel.tsx`, `settings/AppSettingsView.tsx`
+- `03-VISION-FORGE/desktop/renderer/src/views/TrainingView.tsx`, `ModelTests.tsx`, `DatasetView.tsx`, `ExportView.tsx`, `settings/UpdatePanel.tsx`, `license/messages.ts`, `license/LicensePanel.tsx`, `settings/AppSettingsView.tsx`
 - `01-WEBSITE/src/pages/download/index.astro`

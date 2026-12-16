@@ -36,10 +36,6 @@ Error: JSON-RPC `-32000` + `data.code` = `BT-LIC-xxxx` (จาก server) หร
 | BT-ENG-1002 | รุ่นนี้ไม่มี pinned public key |
 | BT-ENG-1003 | Workflow ใช้ AI Node เกินสิทธิ์ (`used`, `allowed`) |
 | BT-ENG-1004 | ข้อมูลสิทธิ์บนเครื่องเสียหาย |
-| BT-ENG-1005 | ข้อเสนออัปเดตไม่ผ่านการตรวจ (ลายเซ็น / หมดอายุ / ไม่ใช่รุ่นที่ใหม่กว่า) ไม่แสดงและไม่ติดตั้ง |
-| BT-ENG-1006 | ไม่มีอัปเดตหรือไม่มีไฟล์ติดตั้งสำหรับเครื่องนี้ (Desktop main) |
-| BT-ENG-1007 | ไฟล์ติดตั้งที่เลือกขนาด / SHA-256 ไม่ตรงกับ manifest ที่ลงลายเซ็น ไม่ติดตั้ง (Desktop main) |
-| BT-ENG-1008 | ผู้ใช้ยกเลิกการเลือกไฟล์ติดตั้ง (Desktop main) |
 | BT-ENG-2001 | ชื่อ Project ใช้ไม่ได้ (`reason`: empty / too_long / forbidden_character / trailing_dot / reserved) |
 | BT-ENG-2002 | มีโฟลเดอร์หรือไฟล์ชื่อนี้อยู่แล้ว (ไม่เขียนทับ) |
 | BT-ENG-2003 | ตำแหน่งที่เก็บไม่มีอยู่ / เขียนไม่ได้ (`reason`) |
@@ -54,7 +50,8 @@ Error: JSON-RPC `-32000` + `data.code` = `BT-LIC-xxxx` (จาก server) หร
 | BT-ENG-2012 | เปลี่ยนประเภทงานไม่ได้ เพราะมี Annotation หรือ Training แล้ว |
 | BT-ENG-2013 | ยังไม่ได้เปิด Project |
 | BT-ENG-2014 | Project เปิดแบบอ่านอย่างเดียว (`read_only_reason`) แก้ไขไม่ได้ |
-| BT-ENG-2015 | Project จาก Vision Forge รุ่นเก่าอัปเกรดไม่สำเร็จ Project ไม่ถูกแก้ (`from_version`, `to_version`, `backup`) |
+| BT-ENG-2015 | Project จาก Vision Forge รุ่นเก่าอัปเกรด (หรือย้อนกลับ) ไม่สำเร็จ Project ไม่ถูกแก้ (`backup`) |
+| BT-ENG-2016 | ย้อน Project กลับไม่ได้: ไม่มีสำเนาก่อนอัปเกรด (`project.db.schema-v<N>.bak`) ที่รุ่นนี้เปิดได้ หรือสำเนาเสีย |
 | BT-ENG-9000 | ข้อผิดพลาดภายใน (ไม่ส่งรายละเอียดให้ UI) |
 
 ฝั่ง Desktop เพิ่ม BT-ENG-0001 (engine ไม่พร้อม), 0002 (timeout), 0003 (engine หยุด), 0400 (คำขอถูกปฏิเสธ)

@@ -1,9 +1,9 @@
 import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import type {
+  UpdateBridge,
+  UpdateStatus,
   FlowGraph,
-  ForgeResult as UpdateResult,
-  UpdateCheck,
   AppInfo,
   BenchmarkResult,
   DatasetVersion,
@@ -107,12 +107,6 @@ export function licenseBridge(initial: LicenseStatus = status()) {
     startTrial: vi.fn(async () => ok(ACTIVE_LITE)),
     deactivate: vi.fn(async () => ok(status())),
     checkWorkflow: vi.fn(async () => ok({ ok: true as const, used: 2, allowed: 2 })),
-    checkUpdate: vi.fn(async (): Promise<UpdateResult<UpdateCheck>> =>
-      ok({ update_available: false, current_version: '0.1.0', latest: null }),
-    ),
-    installDownloadedUpdate: vi.fn(async (): Promise<UpdateResult<{ started: true; version: string }>> =>
-      ok({ started: true as const, version: '0.2.0' }),
-    ),
   } satisfies LicenseBridge;
 }
 
@@ -188,7 +182,7 @@ export function projectBridge() {
           rolled_back: {
             from_version: 2,
             to_version: 1,
-            kept: 'upgrade-backups/project-v2-before-rollback-sample.db',
+            kept: 'project.db.before-rollback-sample.bak',
           },
         }),
       ),
@@ -783,11 +777,36 @@ export function resetSettings(): void {
   };
 }
 
+export const UPDATE_IDLE: UpdateStatus = {
+  configured: true,
+  current: '0.1.0',
+  phase: 'idle',
+  latest: null,
+  rollback: null,
+  progress: null,
+  target: null,
+  error: null,
+  lastChecked: null,
+  lastInstall: null,
+};
+
+/** A fake updater: `status` is what every call returns unless a test replaces the functions. */
+export function updateBridge(status: UpdateStatus = UPDATE_IDLE): UpdateBridge {
+  return {
+    status: vi.fn(async () => status),
+    check: vi.fn(async () => status),
+    download: vi.fn(async () => status),
+    install: vi.fn(async () => status),
+    cancel: vi.fn(async () => status),
+  };
+}
+
 export function installBridge(
   license: LicenseBridge = licenseBridge(),
   getInfo: () => Promise<AppInfo> = async () => appInfo,
   project: ProjectBridge = projectBridge(),
   work: WorkBridge = workBridge(),
+  update: UpdateBridge = updateBridge(),
 ): ForgeBridge {
   const bridge: ForgeBridge = {
     app: {
@@ -821,6 +840,7 @@ export function installBridge(
     license,
     project,
     work,
+    update,
   };
   Object.defineProperty(window, 'forge', { value: bridge, configurable: true });
   return bridge;

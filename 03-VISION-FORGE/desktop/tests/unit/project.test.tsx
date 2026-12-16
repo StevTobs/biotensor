@@ -343,9 +343,6 @@ describe('Create Project dialog', () => {
     await user.type(screen.getByTestId('project-name-input'), 'Private');
     await user.click(screen.getByTestId('project-create-submit'));
     await screen.findByTestId('home-project-open');
-    const { checkUpdate, ...rest } = license;
-    for (const fn of Object.values(rest)) expect(vi.mocked(fn)).not.toHaveBeenCalled();
-    // Home's update check (BT-06.03.10) sends no arguments at all, so nothing about the project
-    for (const args of checkUpdate.mock.calls) expect(args).toEqual([]);
+    for (const fn of Object.values(license)) expect(vi.mocked(fn)).not.toHaveBeenCalled();
   });
 });

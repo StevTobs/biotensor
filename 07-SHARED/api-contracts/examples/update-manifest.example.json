@@ -1,30 +1,33 @@
 {
-  "schema_version": 1,
-  "type": "bt.update-manifest",
+  "format_version": 1,
   "product": "vision-forge",
   "channel": "stable",
-  "platform": "windows-x64",
-  "current_version": "1.0.0",
-  "update_available": true,
-  "mandatory": false,
+  "issued_at": "2026-12-20T03:00:00Z",
   "latest": {
-    "version": "1.1.0",
-    "channel": "stable",
-    "released_at": "2027-02-01T03:00:00Z",
-    "release_notes": "SAMPLE (ตัวอย่าง ไม่ใช่รุ่นจริง): แก้ปัญหาการ export ONNX",
-    "min_supported_version": "1.0.0",
-    "files": [
-      {
-        "platform": "windows-x64",
-        "file_name": "BIOTENSOR-Vision-Forge-1.1.0-Sample.exe",
-        "sha256": "abababababababababababababababababababababababababababababababab",
-        "size": 123456
-      }
-    ],
-    "download_page": "https://biotensor.example/download/"
+    "version": "0.2.0",
+    "released_at": "2026-12-20T03:00:00Z",
+    "notes": { "th": "ตัวอย่างบันทึกรุ่น (ข้อมูลตัวอย่าง)", "en": "Example release notes (sample data)" },
+    "installer": {
+      "url": "https://github.com/StevTobs/biotensor/releases/download/forge-v0.2.0/BIOTENSOR-Vision-Forge-Setup-0.2.0.exe",
+      "size": 171000000,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
   },
-  "issued_at": "2027-02-02T00:00:00Z",
-  "expires_at": "2027-02-03T00:00:00Z",
-  "key_id": "lease-20270101-abcdef",
-  "signature": "SAMPLE-placeholder-not-a-real-signaturexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  "previous": [
+    {
+      "version": "0.1.0",
+      "released_at": "2026-12-14T03:00:00Z",
+      "notes": { "th": "รุ่นแรก (ข้อมูลตัวอย่าง)", "en": "First release (sample data)" },
+      "installer": {
+        "url": "https://github.com/StevTobs/biotensor/releases/download/forge-v0.1.0/BIOTENSOR-Vision-Forge-Setup-0.1.0.exe",
+        "size": 170000000,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    }
+  ],
+  "signature": {
+    "alg": "Ed25519",
+    "key_id": "update-YYYYMMDD-example",
+    "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  }
 }

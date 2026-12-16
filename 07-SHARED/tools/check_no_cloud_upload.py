@@ -41,6 +41,9 @@ ALLOWLIST: dict[str, str] = {
         "Operator load-test tool: sends synthetic requests to a License Server URL the operator gives. Not shipped.",
     "02-LICENSE-MANAGER/test-client/src/bt_license_test_client/cli.py":
         "Developer test client for the License Server (activation / lease calls). Not shipped.",
+    "03-VISION-FORGE/desktop/electron/main/updater.ts":
+        "Download only (BT-06.03.10): GETs the signed forge-update.json and the installer over HTTPS; sends only the "
+        "app version in the User-Agent. No project data, images or licence.",
     "03-VISION-FORGE/engine/biotensor_engine/export/backends/tflite_backend.py":
         "Imports requests only to replace onnx2tf's sample-image download with a function that raises: blocks egress.",
     "03-VISION-FORGE/engine/biotensor_engine/export/examples/rest_client.py":

@@ -178,10 +178,8 @@ test('the renderer cannot reach other engine methods or send extra data', async 
   const keys = await page.evaluate(() => Object.keys(window.forge!.license).sort());
   expect(keys).toEqual([
     'activate',
-    'checkUpdate',
     'checkWorkflow',
     'deactivate',
-    'installDownloadedUpdate',
     'licenses',
     'refresh',
     'signIn',

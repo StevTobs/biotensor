@@ -18,7 +18,7 @@
 | Schema | ทิศทาง | วิธีตรวจ |
 |---|---|---|
 | [license-lease.schema.json](license-lease.schema.json) | License Server → Forge / Runtime | Ed25519 บน canonical JSON (RFC 8785) · SDK `LicenseClient` ตรวจให้ |
-| [update-manifest.schema.json](update-manifest.schema.json) | Update Server → Forge / Runtime | Ed25519 บน `BT-UPDATE-MANIFEST-V1\n` + canonical JSON · SDK `check_update()` / `verify_update_manifest()` / `verify_installer()` |
+| [license-update-manifest.schema.json](license-update-manifest.schema.json) | Update Server → Forge / Runtime | Ed25519 บน `BT-UPDATE-MANIFEST-V1\n` + canonical JSON · SDK `check_update()` / `verify_update_manifest()` / `verify_installer()` |
 | [model-package.schema.json](model-package.schema.json) | Forge → Runtime (`.btpkg`) | ดู [MODEL_EXPORT_CONTRACT.md](../../04-VISION-RUNTIME/docs/MODEL_EXPORT_CONTRACT.md) |
 | [telemetry-batch.schema.json](telemetry-batch.schema.json) | Forge / Runtime → License Server (เฉพาะเมื่อยินยอม) | ค่าในรายการที่กำหนดเท่านั้น ดู [TELEMETRY.md](../../02-LICENSE-MANAGER/docs/TELEMETRY.md) |
 

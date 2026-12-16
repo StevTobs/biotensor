@@ -24,6 +24,7 @@ import type {
   WorkMethods,
   AnnotationFormat,
   FlowGraph,
+  UpdateStatus,
 } from '../../shared/ipc';
 
 const IPC = {
@@ -63,9 +64,13 @@ const IPC = {
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
-  updateInstallDownloaded: 'forge:update:install-downloaded',
   aiInstallOffline: 'forge:ai:install-offline',
   projectRollbackUpgrade: 'forge:project:rollback-upgrade',
+  updateStatus: 'forge:update:status',
+  updateCheck: 'forge:update:check',
+  updateDownload: 'forge:update:download',
+  updateInstall: 'forge:update:install',
+  updateCancel: 'forge:update:cancel',
 } as const satisfies typeof import('../../shared/ipc').IPC;
 
 function call<M extends LicenseMethod>(
@@ -107,11 +112,6 @@ const bridge: ForgeBridge = {
     startTrial: () => call('license.startTrial', {}),
     deactivate: () => call('license.deactivate', {}),
     checkWorkflow: (nodes: { kind: string }[]) => call('license.checkWorkflow', { nodes }),
-    checkUpdate: (channel?: 'stable' | 'beta') => call('license.checkUpdate', channel ? { channel } : {}),
-    installDownloadedUpdate: () =>
-      ipcRenderer.invoke(IPC.updateInstallDownloaded) as Promise<
-        ForgeResult<{ started: true; version: string }>
-      >,
   }),
   project: Object.freeze({
     defaultLocation: () => ipcRenderer.invoke(IPC.projectDefaultLocation) as Promise<ForgeResult<string>>,
@@ -182,6 +182,17 @@ const bridge: ForgeBridge = {
         job_id: string;
         images: number;
       }> | null>,
+  }),
+  update: Object.freeze({
+    status: () => ipcRenderer.invoke(IPC.updateStatus) as Promise<UpdateStatus>,
+    check: () => ipcRenderer.invoke(IPC.updateCheck) as Promise<UpdateStatus>,
+    download: (kind: 'update' | 'rollback') =>
+      ipcRenderer.invoke(
+        IPC.updateDownload,
+        kind === 'rollback' ? 'rollback' : 'update',
+      ) as Promise<UpdateStatus>,
+    install: () => ipcRenderer.invoke(IPC.updateInstall) as Promise<UpdateStatus>,
+    cancel: () => ipcRenderer.invoke(IPC.updateCancel) as Promise<UpdateStatus>,
   }),
 };
 

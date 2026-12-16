@@ -33,7 +33,7 @@ info:
     CHANGELOG 0.13.0 (BT-06.01.09 support tickets): customer /support/tickets (create, list, read, reply; text only)
     and staff /admin/tickets (list, read with internal notes, reply or note, status / priority / assignee). Additive.
     CHANGELOG 0.12.0 (BT-06.01.07 version management, BT-06.01.08 update server): /admin/releases (list, create
-    draft, patch, publish, withdraw); GET /updates/{product} returns a signed manifest (update-manifest.schema.json);
+    draft, patch, publish, withdraw); GET /updates/{product} returns a signed manifest (license-update-manifest.schema.json);
     /releases (same shape) now also lists stable releases published in the admin console. Additive.
     CHANGELOG 0.11.0 (BT-06.01.06 download statistics): GET /admin/downloads/stats and
     GET /admin/reports/downloads.csv (aggregates only, no personal data). Additive.
@@ -540,7 +540,7 @@ paths:
       summary: Signed update manifest for Vision Forge / Runtime (BT-06.01.08); no sign-in, 600 / hour / IP
       description: Offers the newest published release for the channel (beta also sees stable) and platform that is
         newer than `current`. Withdrawn and draft releases are never offered. Verify the signature as described in
-        update-manifest.schema.json; the installer itself still needs a signed-in, verified user (POST /downloads).
+        license-update-manifest.schema.json; the installer itself still needs a signed-in, verified user (POST /downloads).
       security: []
       parameters:
         - { name: product, in: path, required: true, schema: { enum: [vision-forge, vision-runtime] } }
@@ -552,7 +552,7 @@ paths:
           description: Signed manifest
           content:
             application/json:
-              schema: { $ref: 'update-manifest.schema.json' }
+              schema: { $ref: 'license-update-manifest.schema.json' }
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '429': { $ref: '#/components/responses/Problem' }

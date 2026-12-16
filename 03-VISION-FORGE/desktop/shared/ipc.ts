@@ -42,9 +42,13 @@ export const IPC = {
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
-  updateInstallDownloaded: 'forge:update:install-downloaded',
   aiInstallOffline: 'forge:ai:install-offline',
   projectRollbackUpgrade: 'forge:project:rollback-upgrade',
+  updateStatus: 'forge:update:status',
+  updateCheck: 'forge:update:check',
+  updateDownload: 'forge:update:download',
+  updateInstall: 'forge:update:install',
+  updateCancel: 'forge:update:cancel',
 } as const;
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC];
@@ -108,6 +112,46 @@ export interface ForgeBridge {
   readonly license: LicenseBridge;
   readonly project: ProjectBridge;
   readonly work: WorkBridge;
+  readonly update: UpdateBridge;
+}
+
+// ---------------------------------------------------------------- auto update (BT-06.03.10–12)
+
+export type UpdatePhase =
+  'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'installing' | 'error';
+
+export interface ReleaseView {
+  version: string;
+  releasedAt: string;
+  notes: { th: string; en: string };
+  size: number;
+}
+
+export interface UpdateStatus {
+  /** false when this build has no update source / key (updates then come from the website only). */
+  configured: boolean;
+  current: string;
+  phase: UpdatePhase;
+  /** A verified newer release, if any. */
+  latest: ReleaseView | null;
+  /** The newest signed release older than the running one: what a rollback installs. */
+  rollback: ReleaseView | null;
+  progress: { done: number; total: number } | null;
+  /** What is downloading or ready to install. */
+  target: 'update' | 'rollback' | null;
+  error: { code: string; message: string } | null;
+  lastChecked: string | null;
+  /** The install started before the last restart, and whether it worked. */
+  lastInstall: { kind: 'update' | 'rollback'; from: string; to: string; ok: boolean } | null;
+}
+
+export interface UpdateBridge {
+  status(): Promise<UpdateStatus>;
+  check(): Promise<UpdateStatus>;
+  download(kind: 'update' | 'rollback'): Promise<UpdateStatus>;
+  /** Restarts into the downloaded version: the app closes, the installer runs and opens the new version. */
+  install(): Promise<UpdateStatus>;
+  cancel(): Promise<UpdateStatus>;
 }
 
 // ---------------------------------------------------------------- licensing (BT-04.01.02)
@@ -199,29 +243,6 @@ export interface LicenseMethods {
   'license.startTrial': { params: { label?: string }; result: LicenseStatus };
   'license.deactivate': { params: Record<string, never>; result: LicenseStatus };
   'license.checkWorkflow': { params: { nodes: WorkflowNode[] }; result: WorkflowCheck };
-  'license.checkUpdate': { params: { channel?: UpdateChannel }; result: UpdateCheck };
-}
-
-// ---------------------------------------------------------------- updates (BT-06.03.10 / 06.03.11)
-
-export type UpdateChannel = 'stable' | 'beta';
-
-/** An update offer whose signature, expiry and version were verified by the engine host before it got here. */
-export interface UpdateOffer {
-  version: string;
-  channel: UpdateChannel;
-  released_at: string | null;
-  release_notes: string;
-  min_supported_version: string | null;
-  download_page: string;
-  mandatory: boolean;
-  files: { platform: string; file_name: string; sha256: string; size: number }[];
-}
-
-export interface UpdateCheck {
-  update_available: boolean;
-  current_version: string;
-  latest: UpdateOffer | null;
 }
 
 export type LicenseMethod = keyof LicenseMethods;
@@ -236,9 +257,6 @@ export interface LicenseBridge {
   startTrial(): Promise<ForgeResult<LicenseStatus>>;
   deactivate(): Promise<ForgeResult<LicenseStatus>>;
   checkWorkflow(nodes: WorkflowNode[]): Promise<ForgeResult<WorkflowCheck>>;
-  checkUpdate(channel?: UpdateChannel): Promise<ForgeResult<UpdateCheck>>;
-  /** Asks for the downloaded installer, checks it against the verified offer, then starts it and quits. */
-  installDownloadedUpdate(): Promise<ForgeResult<{ started: true; version: string }>>;
 }
 
 // ---------------------------------------------------------------- projects (BT-04.01.04)
@@ -351,8 +369,8 @@ export interface OpenProjectInfo extends ProjectSummary {
   task_included: boolean;
   /** BT-04.01.11: what was cleaned up after the app last ended abnormally, or null. */
   recovered?: { interrupted_runs: number; temp_files: number } | null;
-  /** BT-06.03.13: set once, when a project made by an older Vision Forge was upgraded on open. */
-  upgraded?: { from_version: number; to_version: number; backup: string } | null;
+  /** BT-06.03.13: the Project was upgraded from an older schema on open; `backup` is the copy kept beside it. */
+  migrated?: { from: number; to: number; backup: string } | null;
   /** BT-06.03.12: a Project from a newer version that can go back to its pre-upgrade copy. */
   rollback?: { file: string; schema_version: number } | null;
   /** Set on the result of rollbackUpgrade(): the newer database was kept as `kept`. */

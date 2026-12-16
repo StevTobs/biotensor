@@ -13,7 +13,32 @@ from bt_forge_host.rpc import RpcError
 
 from .test_project_open import make
 from .test_project_service import State, err, service, status
-from .test_project_upgrade import _as_v2, _meta, _tables
+
+REAL = ps.migration_sql
+V2 = """
+CREATE TABLE sample_note (id INTEGER PRIMARY KEY, text TEXT NOT NULL);
+INSERT INTO sample_note (text) VALUES ('added by the 0002 migration (sample)');
+"""
+
+
+def _meta(folder: Path) -> dict[str, str]:
+    with sqlite3.connect(folder / ps.DB_NAME) as c:
+        return dict(c.execute("SELECT key, value FROM meta"))
+
+
+def _tables(db: Path) -> set[str]:
+    with sqlite3.connect(db) as c:
+        return {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+def _as_v2(monkeypatch) -> None:
+    """Pretend this build is schema 2 with migration 2 (projects made before this call are schema 1)."""
+    monkeypatch.setattr(ps, "SCHEMA_VERSION", 2)
+    monkeypatch.setattr(ps, "migration_sql", lambda v: REAL(v) if v == 1 else V2)
+
+
+def _backups(folder: Path) -> list[Path]:
+    return sorted(folder.glob(f"{ps.DB_NAME}.*.bak"))
 
 
 def _upgraded_then_downgraded(tmp_path: Path, monkeypatch) -> Path:
@@ -35,7 +60,7 @@ def test_older_version_offers_and_performs_rollback(tmp_path, monkeypatch):
     opened = svc.open({"path": str(folder)})
     assert opened["read_only"] is True and opened["read_only_reason"] == "newer_schema"
     assert opened["rollback"]["schema_version"] == 1
-    assert opened["rollback"]["file"].startswith("upgrade-backups/project-v1-")
+    assert opened["rollback"]["file"] == ps.migration_backup_name(1)
 
     out = svc.rollback_upgrade({})
     assert out["read_only"] is False and out["schema_version"] == 1 and out["rollback"] is None
@@ -43,7 +68,7 @@ def test_older_version_offers_and_performs_rollback(tmp_path, monkeypatch):
     assert _meta(folder)["schema_version"] == "1"
     assert "sample_note" not in _tables(folder / ps.DB_NAME)
     kept = folder / out["rolled_back"]["kept"]
-    assert kept.is_file() and "-before-rollback-" in kept.name
+    assert kept.is_file() and ".before-rollback-" in kept.name
     with sqlite3.connect(kept) as c:  # the newer version's database, with its later work, is kept
         assert dict(c.execute("SELECT key, value FROM meta"))["schema_version"] == "2"
         assert c.execute("SELECT name FROM project").fetchone()[0] == "Renamed in newer version (sample)"
@@ -61,12 +86,12 @@ def test_kept_copy_is_not_offered_as_a_rollback_target(tmp_path, monkeypatch):
     service().open({"path": str(folder)})  # upgraded again by the newer build
     monkeypatch.setattr(ps, "SCHEMA_VERSION", 1)
     again = service().open({"path": str(folder)})
-    assert "-before-rollback-" not in again["rollback"]["file"]
+    assert again["rollback"]["file"] == ps.migration_backup_name(1)
 
 
 def test_no_rollback_without_a_pre_upgrade_copy(tmp_path, monkeypatch):
     folder = _upgraded_then_downgraded(tmp_path, monkeypatch)
-    for p in (folder / ps.UPGRADE_BACKUP_DIR).iterdir():
+    for p in _backups(folder):
         p.unlink()
     svc = service()
     assert svc.open({"path": str(folder)})["rollback"] is None
@@ -77,7 +102,7 @@ def test_no_rollback_without_a_pre_upgrade_copy(tmp_path, monkeypatch):
 
 def test_damaged_copy_is_not_offered(tmp_path, monkeypatch):
     folder = _upgraded_then_downgraded(tmp_path, monkeypatch)
-    for p in (folder / ps.UPGRADE_BACKUP_DIR).iterdir():
+    for p in _backups(folder):
         p.write_bytes(b"not a database (sample)")
     assert service().open({"path": str(folder)})["rollback"] is None
 
@@ -126,4 +151,4 @@ def test_rollback_without_space_changes_nothing(tmp_path, monkeypatch):
         svc.rollback_upgrade({})
     assert err(e) == ps.DISK_FULL
     assert _meta(folder)["schema_version"] == "2"
-    assert not any("-before-rollback-" in p.name for p in (folder / ps.UPGRADE_BACKUP_DIR).iterdir())
+    assert not any(".before-rollback-" in p.name for p in _backups(folder))

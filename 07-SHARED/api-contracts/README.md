@@ -8,7 +8,8 @@ Source of truth ของการเชื่อมต่อระหว่า�
 | `error-codes.json` | ทุกระบบ: รหัสข้อผิดพลาด `BT-XXX-0000` (ซิงก์กับ License Server ด้วย test) | version 1 |
 | `license-lease.schema.json` | License Server → Forge / Runtime (ไฟล์ลงลายเซ็น) | schema_version 1 |
 | `model-package.schema.json` | Forge → Runtime (`manifest.json` ใน `.btpkg`) | format_version 1.x |
-| `update-manifest.schema.json` | License Server → Forge / Runtime (`GET /v1/updates/{product}`, ลงลายเซ็น Ed25519) | schema_version 1 |
+| `update-manifest.schema.json` | Forge / Runtime ← GitHub Releases (ไฟล์ลงลายเซ็น, BT-06.03.10–12) | format_version 1 |
+| `license-update-manifest.schema.json` | License Server → client SDK `check_update()` (`GET /v1/updates/{product}`, ลงลายเซ็น Ed25519) ตอนนี้ Vision Forge ใช้ `update-manifest.schema.json` จาก GitHub Releases แทน | schema_version 1 |
 | `telemetry-batch.schema.json` | Forge / Runtime → License Server (`POST /v1/telemetry`, เฉพาะเมื่อผู้ใช้ยินยอม) | schema_version 1 |
 | `examples/` | ตัวอย่างข้อมูล (**ข้อมูลตัวอย่าง ไม่ใช่ค่าจริง**) | |
 

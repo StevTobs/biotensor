@@ -66,7 +66,7 @@ The task types you can use depend on your License (see section 3).
 The app uses the internet only for:
 
 - Signing in and License checks with the BIOTENSOR License Server (no Dataset, images or paths are sent)
-- Update checks (only the app version, channel and platform are sent)
+- Update checks (only requests for `forge-update.json` and the installer from GitHub Releases; no Project data)
 - Downloading PyTorch and pretrained weights from download.pytorch.org when you install the AI Engine
 
 ---
@@ -99,7 +99,7 @@ The Home page has these cards:
 - **Recent Projects** (section 4.3)
 - **Workflow steps**: shortcuts to Dataset → Annotation → Training → Evaluation → Workflow → Export, each marked "Ready" / "Not ready"
 - **Your License**: edition, status, expiry date and the capabilities marked "(included)" / "(not included)". If something is not included, a "Need more features · Contact Sales" button appears
-- **System status**: Engine Host, AI Engine (Train / Export), the "Check Hardware" link, running jobs, app version and "Updates"
+- **System status**: Engine Host, AI Engine (Train / Export), the "Check Hardware" link, running jobs and app version (updates are in **Settings** → **Updates**)
 
 ### 2.3 Status bar
 
@@ -268,11 +268,10 @@ If the folder name already exists, the app names it `name (2)`, `name (3)` and s
 
 When you open a Project made by an older Vision Forge that uses a different data format, the app:
 
-1. Copies `project.db` to the Project's `upgrade-backups/` folder first
-2. Upgrades the data; if this fails or power is lost, the Project stays as it was
-3. Shows "Project upgraded from data version X to Y" on the Home page, with the location of the copy
+1. Writes a copy `project.db.schema-v<N>.bak` in the Project folder first
+2. Runs all upgrade steps in one transaction; if this fails or power is lost, the Project stays as it was (BT-ENG-2015)
 
-If there is not enough disk space, the upgrade does not start. Projects opened read-only are not upgraded. An upgraded Project opens read-only in the older app.
+If there is not enough disk space, the upgrade does not start (BT-ENG-2004). Projects opened read-only are not upgraded. An upgraded Project opens read-only in the older app, and Home offers **Go back to the pre-upgrade copy**, which restores `project.db.schema-v<N>.bak` and keeps the current database as `project.db.before-rollback-<time>.bak` (BT-ENG-2016 = no usable copy).
 
 ---
 
@@ -643,23 +642,26 @@ Home → **System status** → **Install AI Engine**. The app picks the NVIDIA G
 
 ### 14.4 Updating the app
 
-Home → **System status** → **Updates** (checked every time you open Home)
+**Settings** → **Updates** panel (the app checks by itself 30 s after start and once a day; click **Check for updates** to check now)
 
 | Message | Meaning |
 |---|---|
-| Up to date | Nothing to do |
-| New version vX.Y.Z is available | A newer version exists (it may say the current version is no longer supported) |
-| Cannot check for updates now | Offline or server not responding; keep working as usual |
-| Failed signature verification | The update information is ignored; no install button is shown |
+| You have the latest version | Nothing to do |
+| Version X.Y.Z is available | A newer version exists and can be downloaded in the background |
+| Cannot reach the update source (BT-UPD-0102) | Offline; keep working as usual |
+| The update is not signed by BIOTENSOR (BT-UPD-0104) | Nothing is installed, for your safety |
+| Automatic updates are not set up in this build (BT-UPD-0101) | This build cannot update itself; install the new version from the website once |
 
-To update:
+How it works:
 
-1. Click **Open the download page** (BIOTENSOR website; sign in with an account whose email is verified) and download the installer.
-2. Click **Install the downloaded file** and choose the file.
-3. The app checks its size and checksum against the information BIOTENSOR signed. If they match, the app closes and the installer starts; if not, nothing is installed.
-4. Projects and settings are kept after updating.
+1. The app reads a signed `forge-update.json` from GitHub Releases and verifies its Ed25519 signature with a key built into the app before trusting it.
+2. It downloads the installer in the background to `%APPDATA%\BIOTENSOR Vision Forge\updates\` and checks its size and SHA-256; a mismatching file is deleted (BT-UPD-0106).
+3. Click **Restart to install v…**. Running work (such as training) stops; the app installs silently and reopens.
+4. The AI Engine, Projects, licence and settings are kept. On the next start the panel says whether the update worked.
 
-This version does not download updates automatically. To go back to an older version, install the older installer over the current one, then press **Go back to the pre-upgrade copy** on Home for any Project the newer version upgraded.
+Only the manifest and installer requests leave the computer; no Project data is sent. To go back to the previous version, use the same panel (download the newest older signed release, then **Restart to roll back to v…**), then press **Go back to the pre-upgrade copy** on Home for any Project the newer version upgraded (see 4.8). All BT-UPD-01xx codes: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+> Automatic update has not yet been tested end to end with a real installer (install → update → roll back).
 
 ---
 

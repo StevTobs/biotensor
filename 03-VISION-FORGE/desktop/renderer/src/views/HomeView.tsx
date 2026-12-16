@@ -19,7 +19,6 @@ import {
 } from '../license/messages';
 import { CreateProjectDialog } from '../project/CreateProjectDialog';
 import { AiEngineSetup } from './AiEngineSetup';
-import { UpdateStatus } from './UpdateStatus';
 import { openErrorMessage, readOnlyMessage, taskLabel } from '../project/project';
 import { useOptionalProject, type ProjectContextValue } from '../project/ProjectContext';
 import { ROUTES, hrefFor, routeDescription, routeLabel, type RouteId } from '../routes';
@@ -258,10 +257,6 @@ export function HomeView({ license, info }: { license: LicenseContextValue | nul
           </dd>
           <dt>{tr('รุ่นโปรแกรม', 'App version')}</dt>
           <dd className="bt-num">{info ? `v${info.version}` : '-'}</dd>
-          <dt>{tr('อัปเดต', 'Updates')}</dt>
-          <dd data-testid="home-update">
-            {status?.configured && !license?.engineError ? <UpdateStatus /> : '-'}
-          </dd>
         </dl>
       </section>
     </div>
@@ -328,8 +323,8 @@ function RollbackOffer({
     if (
       !window.confirm(
         tr(
-          `ย้อน Project กลับเป็นสำเนาก่อนอัปเกรด (${copy})?\n\nงานที่ทำในรุ่นใหม่หลังอัปเกรดจะไม่อยู่ใน Project ที่ย้อนกลับ แต่ฐานข้อมูลปัจจุบันจะถูกเก็บไว้ในโฟลเดอร์ upgrade-backups`,
-          `Put the Project back to the copy from before the upgrade (${copy})?\n\nWork done in the newer version after the upgrade will not be in the restored Project, but the current database is kept in the upgrade-backups folder.`,
+          `ย้อน Project กลับเป็นสำเนาก่อนอัปเกรด (${copy})?\n\nงานที่ทำในรุ่นใหม่หลังอัปเกรดจะไม่อยู่ใน Project ที่ย้อนกลับ แต่ฐานข้อมูลปัจจุบันจะถูกเก็บเป็นไฟล์ project.db.before-rollback-*.bak ในโฟลเดอร์ Project`,
+          `Put the Project back to the copy from before the upgrade (${copy})?\n\nWork done in the newer version after the upgrade will not be in the restored Project, but the current database is kept as project.db.before-rollback-*.bak in the Project folder.`,
         ),
       )
     )
@@ -344,7 +339,7 @@ function RollbackOffer({
       setError(res.error);
       return;
     }
-    onDone(res.value.rolled_back?.kept ?? 'upgrade-backups');
+    onDone(res.value.rolled_back?.kept ?? 'project.db.before-rollback-*.bak');
     await project?.open(path);
   };
   return (
@@ -405,13 +400,12 @@ function OpenProjectCard({
           {tr(`ย้อนกลับแล้ว เก็บฐานข้อมูลเดิมไว้ที่ ${kept}`, `Rolled back. The previous database is kept in ${kept}`)}
         </p>
       )}
-      {project.upgraded && (
-        <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-upgraded">
-          <span aria-hidden="true">i</span>
+      {project.migrated && (
+        <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-migrated">
           <div>
             {tr(
-              `อัปเกรด Project จากรุ่นข้อมูล ${String(project.upgraded.from_version)} เป็น ${String(project.upgraded.to_version)} แล้ว สำเนาก่อนอัปเกรดอยู่ที่ ${project.upgraded.backup}`,
-              `Project upgraded from data version ${String(project.upgraded.from_version)} to ${String(project.upgraded.to_version)}. A copy from before the upgrade is in ${project.upgraded.backup}`,
+              `ปรับ Project ให้ใช้กับโปรแกรมรุ่นนี้แล้ว สำเนาก่อนปรับเก็บไว้ที่ ${project.migrated.backup} ในโฟลเดอร์ Project`,
+              `This Project was upgraded for this version. The copy from before is kept as ${project.migrated.backup} in the Project folder.`,
             )}
           </div>
         </div>

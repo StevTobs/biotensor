@@ -78,31 +78,7 @@ describe('Crash Recovery (BT-04.01.11)', () => {
   });
 });
 
-describe('Project upgrade (BT-06.03.13)', () => {
-  it('says the project was upgraded and where the copy is', async () => {
-    const project = projectBridge();
-    project.current.mockResolvedValue(
-      ok(
-        openProject({
-          upgraded: {
-            from_version: 1,
-            to_version: 2,
-            backup: 'upgrade-backups/project-v1-20261216T000000Z.db',
-          },
-        }),
-      ),
-    );
-    installBridge(licenseBridge(ACTIVE_LITE), undefined, project);
-    render(
-      <ProjectProvider>
-        <HomeView license={ctx} info={appInfo} />
-      </ProjectProvider>,
-    );
-    const note = await screen.findByTestId('home-project-upgraded');
-    expect(note).toHaveTextContent('1 เป็น 2');
-    expect(note).toHaveTextContent('upgrade-backups/project-v1-');
-  });
-
+describe('Project upgrade error (BT-06.03.13)', () => {
   it('explains a failed upgrade without blaming the user', async () => {
     const { openErrorMessage } = await import('../../renderer/src/project/project');
     expect(openErrorMessage({ code: 'BT-ENG-2015', message: 'x' })).toContain('ไม่ถูกแก้ไข');
@@ -114,7 +90,7 @@ describe('Project rollback (BT-06.03.12)', () => {
     openProject({
       read_only: true,
       read_only_reason: 'newer_schema',
-      rollback: { file: 'upgrade-backups/project-v1-20261216T000000Z.db', schema_version: 1 },
+      rollback: { file: 'project.db.schema-v1.bak', schema_version: 1 },
     });
 
   function renderHome() {
@@ -137,7 +113,7 @@ describe('Project rollback (BT-06.03.12)', () => {
     const project = renderHome();
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await userEvent.click(await screen.findByTestId('home-project-rollback'));
-    expect(confirm.mock.calls[0]?.[0]).toContain('upgrade-backups');
+    expect(confirm.mock.calls[0]?.[0]).toContain('project.db.schema-v1.bak');
     expect(project.rollbackUpgrade).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId('home-project-rolled-back')).toHaveTextContent('before-rollback');
     await waitFor(() => expect(project.open).toHaveBeenCalled());

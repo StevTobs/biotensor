@@ -243,7 +243,7 @@ def test_update_check_without_signing_key_is_503(api):
 
 def test_real_manifests_match_the_shared_schema(api):
     schema = json.loads((Path(__file__).resolve().parents[3] / "07-SHARED" / "api-contracts"
-                         / "update-manifest.schema.json").read_text(encoding="utf-8"))
+                         / "license-update-manifest.schema.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=FormatChecker())
     csrf = api.admin_login("bt_admin")
     _publish(api, csrf, _create(api, csrf, version="1.1.0", min_supported_version="1.0.0", release_notes="n (sample)"))

@@ -40,10 +40,6 @@ from .workflow import WorkflowService
 APP_VERSION_MAX = 40
 
 
-def _arch() -> str:
-    return "arm64" if platform.machine().lower() in ("aarch64", "arm64") else "x64"
-
-
 def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
                    on_shutdown: list[Callable[[], None]] | None = None,
                    ai_python: Path | None = None, ai_dir: Path | None = None,
@@ -57,8 +53,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
             return LicenseClient(base_url=config.license_base_url, product=PRODUCT, app_version=app_version,
                                  store=store, pinned_keys=config.pinned_keys, timeout=10.0)
 
-    service = LicenseService(config, factory, app_version,
-                             "windows-x64" if sys.platform == "win32" else f"linux-{_arch()}")
+    service = LicenseService(config, factory)
     projects = ProjectService(app_version, service.current_status, recent=RecentProjects(data_dir))
     jobs = Jobs()
     dataset = DatasetService(projects, jobs)

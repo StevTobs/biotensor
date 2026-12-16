@@ -892,3 +892,7 @@
   margin-top: 12px;
   overflow-x: auto;
 }
+
+.dataset__task-note {
+  grid-template-columns: 1fr;
+}

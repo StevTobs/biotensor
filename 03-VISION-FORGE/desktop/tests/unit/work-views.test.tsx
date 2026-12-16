@@ -151,6 +151,17 @@ describe('Dataset page', () => {
     expect(await screen.findByTestId('dataset-undo')).toBeDisabled();
   });
 
+  it('sends Detection / Segmentation Projects to the Annotation page', async () => {
+    setup(workBridge(fakeWork()));
+    const { unmount } = render(<DatasetView project={openProject({ task: 'detection' })} />);
+    expect(await screen.findByTestId('dataset-task-note')).toHaveTextContent('วาดกรอบรอบวัตถุ');
+    expect(screen.getByTestId('dataset-go-annotation')).toHaveAttribute('href', '#/annotation');
+    expect(screen.queryByText(/กำลังพัฒนา/)).toBeNull();
+    unmount();
+    render(<DatasetView project={openProject({ task: 'instance-segmentation' })} />);
+    expect(await screen.findByTestId('dataset-task-note')).toHaveTextContent('Polygon');
+  });
+
   it('opens the system picker through the bridge (no paths from the page)', async () => {
     const work = setup();
     render(<DatasetView project={openProject({ task: 'classification' })} />);

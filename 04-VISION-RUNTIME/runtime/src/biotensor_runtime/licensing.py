@@ -34,6 +34,10 @@ class RuntimeConfig:
     pinned_keys: dict[str, str] = field(default_factory=dict)  # licence server public keys
     trusted_package_keys: dict[str, str] = field(default_factory=dict)  # Forge signing keys this site trusts
     require_trusted_packages: bool = False
+    # D-10 (not decided): Runtime Free needs no activation (FEATURE_MATRIX §3). If the owner decides otherwise,
+    # set runtime.free_requires_activation = true in the config: no model is loaded until this computer holds a
+    # valid vision-runtime lease.
+    free_requires_activation: bool = False
 
     @classmethod
     def load(cls, path: Path | None) -> RuntimeConfig:
@@ -45,17 +49,22 @@ class RuntimeConfig:
             raise RuntimeFailure(RuntimeErrorCode.INVALID_REQUEST, "The configuration file could not be read.") from None
         lic = data.get("license", {}) or {}
         pk = data.get("packages", {}) or {}
+        rt = data.get("runtime", {}) or {}
         return cls(
             license_base_url=str(lic.get("base_url", "")),
             pinned_keys=dict(lic.get("pinned_keys", {}) or {}),
             trusted_package_keys=dict(pk.get("trusted_keys", {}) or {}),
             require_trusted_packages=bool(pk.get("require_trusted", False)),
+            free_requires_activation=rt.get("free_requires_activation") is True,
         )
 
 
 class Licensing:
+    free_requires_activation = False  # D-10 default; set from the config in __init__
+
     def __init__(self, config: RuntimeConfig, data_dir: Path, client: LicenseClient | None = None) -> None:
         self.client = client
+        self.free_requires_activation = config.free_requires_activation
         if client is None and config.license_base_url and config.pinned_keys:
             self.client = LicenseClient(
                 base_url=config.license_base_url,
@@ -85,11 +94,28 @@ class Licensing:
         if not self.has(feature):
             raise RuntimeFailure(RuntimeErrorCode.NOT_ENTITLED, f"{FEATURE_TEXT.get(feature, feature)} needs Vision Runtime Pro.", 403)
 
+    def activated(self) -> bool:
+        """A valid vision-runtime lease (any edition) on this computer, checked offline."""
+        if self.client is None:
+            return False
+        try:
+            return self.client.status().state.usable
+        except Exception:  # noqa: BLE001 - a broken store counts as not activated
+            return False
+
+    def require_activation(self) -> None:
+        """Only when the config asks for it (D-10); Runtime Free otherwise needs nothing."""
+        if self.free_requires_activation and not self.activated():
+            raise RuntimeFailure(
+                RuntimeErrorCode.NOT_ENTITLED, "This installation needs an activated Vision Runtime licence before it can run models.", 403
+            )
+
     def summary(self) -> dict[str, Any]:
         st: dict[str, Any] = {
             "edition": self.edition(),
             "entitlements": self.entitlements(),
             "licensing_configured": self.client is not None,
+            "free_requires_activation": self.free_requires_activation,
         }
         if self.client is not None:
             s = self.client.status()

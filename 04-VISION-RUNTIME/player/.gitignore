@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-electron/
+
+# local licence server config
+config/runtime.config.local.json
+
+# installer build output
+release/

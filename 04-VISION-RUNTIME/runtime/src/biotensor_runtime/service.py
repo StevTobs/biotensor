@@ -23,6 +23,7 @@ class ModelService:
 
     def load(self, path: Path, *, model_id: str | None = None, prefer: str | None = None) -> LoadedModel:
         with self._lock:
+            self.licensing.require_activation()
             if model_id and model_id in self.models:
                 raise RuntimeFailure(RuntimeErrorCode.INVALID_REQUEST, f"Model id '{model_id}' is already in use.", 409)
             if self.models and not self.licensing.has("runtime.inference.multi_model"):

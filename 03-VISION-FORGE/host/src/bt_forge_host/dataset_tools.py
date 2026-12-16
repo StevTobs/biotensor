@@ -71,10 +71,28 @@ def _connect(folder: Path) -> sqlite3.Connection:
 # ---------------------------------------------------------------------- pure helpers
 
 
+def write_jpeg(path: Path, frame: Any, quality: int) -> bool:
+    """Save an OpenCV (BGR) frame as JPEG at ``path``.
+
+    cv2.imwrite opens files with the Windows ANSI code page, so it fails for folder names the code page cannot
+    spell (a Thai Project name on English Windows). Encoding in memory and writing with Python works for any path.
+    """
+    import cv2
+
+    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    if not ok:
+        return False
+    try:
+        path.write_bytes(buf.tobytes())
+    except OSError:
+        return False
+    return True
+
+
 def dhash(img: Image.Image) -> str:
     """64-bit difference hash: similar pictures (re-encoded, resized, the next video frame) give close hashes."""
     g = ImageOps.grayscale(img).resize((9, 8), Image.Resampling.BILINEAR)
-    px = list(g.getdata())
+    px = g.tobytes()  # mode "L": one byte per pixel, row by row (getdata() is deprecated in Pillow 12)
     bits = 0
     for row in range(8):
         for col in range(8):
@@ -643,7 +661,7 @@ class DatasetTools:
                         if not ok:
                             break
                         frame_file = tmp_dir / f"f{vi}-{index}.jpg"
-                        if not cv2.imwrite(str(frame_file), frame, [cv2.IMWRITE_JPEG_QUALITY, 95]):
+                        if not write_jpeg(frame_file, frame, 95):
                             raise JobFailed(NOTHING_TO_IMPORT, "a frame could not be written")
                         before = counts.get("imported", 0)
                         sub = {"imported": 0, "duplicates": 0, "corrupted": 0}

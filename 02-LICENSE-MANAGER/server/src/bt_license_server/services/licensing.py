@@ -69,22 +69,41 @@ def _check_custom(ctx: AppContext, edition: str, custom: dict[str, Any] | None) 
 
 def issue_license(ctx: AppContext, session: Session, *, actor: User, organization_id: uuid.UUID, product: str,
                   edition: str, term: str, seats: int, starts_at: datetime | None, order_reference: str | None,
-                  custom_entitlements: dict[str, Any] | None, ip: str | None) -> License:
+                  custom_entitlements: dict[str, Any] | None, ip: str | None,
+                  expires_at: datetime | None = None) -> License:
     if term == "trial":
         raise ProblemError(errors.TERM_NOT_ALLOWED, "Trials are started by the customer")
     _check_edition(ctx, product, edition, term)
     if session.get(Organization, organization_id) is None:
         raise ProblemError(errors.NOT_FOUND, "organization not found")
     start = trunc(starts_at or ctx.now())
+    if term == "fixed":
+        if expires_at is None:
+            raise ProblemError(errors.VALIDATION, "expires_at is required for a fixed-term licence")
+        end: datetime | None = trunc(expires_at)
+        _check_fixed_end(ctx, start, end)
+    elif expires_at is not None:
+        raise ProblemError(errors.VALIDATION, "expires_at is set by the term; send it only for a fixed-term licence")
+    else:
+        end = start + policy.ANNUAL_TERM if term == "annual" else None
     lic = License(organization_id=organization_id, product=product, edition=edition, term=term, seats=seats,
-                  status="active", starts_at=start, expires_at=start + policy.ANNUAL_TERM if term == "annual" else None,
+                  status="active", starts_at=start, expires_at=end,
                   custom_entitlements=_check_custom(ctx, edition, custom_entitlements),
                   catalog_version=ctx.catalog.version, order_reference=order_reference, created_by=actor.id)
     session.add(lic)
     session.flush()
     audit(session, "license.issue", "license", lic.id, actor=actor.id, ip=ip, product=product, edition=edition,
-          term=term, seats=seats, order_reference=order_reference)
+          term=term, seats=seats, order_reference=order_reference, expires_at=iso(end))
     return lic
+
+
+def _check_fixed_end(ctx: AppContext, start: datetime, end: datetime) -> None:
+    """Fixed term (Education): the end date is chosen by staff, after today and within FIXED_TERM_MAX of the start."""
+    if end <= start or end <= ctx.now():
+        raise ProblemError(errors.VALIDATION, "expires_at must be after the start date and in the future")
+    if end - start > policy.FIXED_TERM_MAX:
+        raise ProblemError(errors.VALIDATION,
+                           f"A fixed-term licence cannot be longer than {policy.FIXED_TERM_MAX.days} days")
 
 
 def start_trial(ctx: AppContext, session: Session, user: User, ip: str | None) -> License:
@@ -443,6 +462,12 @@ def admin_update(ctx: AppContext, session: Session, *, actor: User, roles: set[s
             raise ProblemError(errors.TERM_NOT_ALLOWED, "Lifetime licences have no expiry date")
         if lic.term == "annual" and new_exp is None:
             raise ProblemError(errors.VALIDATION, "Annual licences need an expiry date")
+        if lic.term == "fixed" and new_exp is None:
+            raise ProblemError(errors.VALIDATION, "Fixed-term licences need an expiry date")
+        if lic.term == "fixed" and new_exp is not None and lic.starts_at is not None \
+                and trunc(new_exp) - lic.starts_at > policy.FIXED_TERM_MAX:
+            raise ProblemError(errors.VALIDATION,
+                               f"A fixed-term licence cannot be longer than {policy.FIXED_TERM_MAX.days} days")
         if new_exp is not None and lic.starts_at is not None and new_exp <= lic.starts_at:
             raise ProblemError(errors.VALIDATION, "expires_at must be after starts_at")
         lic.expires_at = trunc(new_exp) if new_exp is not None else None

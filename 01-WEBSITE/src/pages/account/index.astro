@@ -233,12 +233,17 @@ import '../../styles/account.css';
     lite: 'Lite',
     professional: 'Professional',
     enterprise: 'Enterprise',
+    education: 'Education',
     'runtime-pro': 'Pro',
   };
   const termText: Record<string, Text> = {
     trial: { en: 'Trial', th: 'ทดลองใช้' },
     annual: { en: 'Annual', th: 'รายปี' },
     lifetime: { en: 'Lifetime', th: 'ตลอดอายุการใช้งาน' },
+    fixed: {
+      en: 'Education: for learning only, not for commercial use',
+      th: 'เพื่อการศึกษา ห้ามใช้เชิงพาณิชย์',
+    },
   };
   const statusText: Record<License['status'], Text> = {
     active: { en: 'Active', th: 'ใช้งานได้' },

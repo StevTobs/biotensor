@@ -36,8 +36,9 @@ export type WebSession = {
 export type License = {
   license_id: string;
   product: 'vision-forge' | 'vision-runtime';
-  edition: 'lite' | 'professional' | 'enterprise' | 'runtime-pro';
-  term?: 'trial' | 'annual' | 'lifetime';
+  edition: 'lite' | 'professional' | 'enterprise' | 'education' | 'runtime-pro';
+  /** API 0.7.0+: `fixed` = Education, end date set by BIOTENSOR staff. */
+  term?: 'trial' | 'annual' | 'lifetime' | 'fixed';
   status:
     | 'pending'
     | 'not_started'

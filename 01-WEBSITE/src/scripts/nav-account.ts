@@ -12,12 +12,14 @@ const editionName: Record<License['edition'], string> = {
   lite: 'Lite',
   professional: 'Professional',
   enterprise: 'Enterprise',
+  education: 'Education',
   'runtime-pro': 'Runtime Pro',
 };
 const termText: Record<string, Text> = {
   trial: { en: 'Trial', th: 'ทดลองใช้' },
   annual: { en: 'Annual', th: 'รายปี' },
   lifetime: { en: 'Lifetime', th: 'ตลอดอายุ' },
+  fixed: { en: 'Education', th: 'เพื่อการศึกษา' },
 };
 const statusText: Partial<Record<License['status'], Text>> = {
   pending: { en: 'Pending', th: 'รออนุมัติ' },
@@ -37,8 +39,9 @@ const rank: Record<License['status'], number> = {
 const editionRank: Record<License['edition'], number> = {
   enterprise: 0,
   professional: 1,
-  'runtime-pro': 2,
-  lite: 3,
+  education: 2,
+  'runtime-pro': 3,
+  lite: 4,
 };
 
 /** The one license that best describes the account: the highest usable edition. */

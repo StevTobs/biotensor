@@ -5,7 +5,7 @@
 import { useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { useLicense } from './LicenseContext';
-import { editionLabel, errorMessage, formatDate, stateMessage } from './messages';
+import { educationNotice, editionLabel, errorMessage, formatDate, stateMessage } from './messages';
 
 export function LicensePanel() {
   const { status, refresh, apply } = useLicense();
@@ -60,7 +60,15 @@ export function LicensePanel() {
         <dt>{tr('สถานะ', 'Status')}</dt>
         <dd data-testid="license-panel-state">{msg.short}</dd>
         <dt>{tr('รุ่น', 'Edition')}</dt>
-        <dd>Vision Forge {editionLabel(status.edition)}</dd>
+        <dd>
+          Vision Forge {editionLabel(status.edition)}
+          {educationNotice(status.edition) ? (
+            <span className="bt-caption" data-testid="license-panel-education">
+              {' · '}
+              {educationNotice(status.edition)}
+            </span>
+          ) : null}
+        </dd>
         <dt>{tr('License หมดอายุ', 'License expires')}</dt>
         <dd>
           {status.license_expires_at ? formatDate(status.license_expires_at) : tr('ไม่มีวันหมดอายุ', 'Never')}

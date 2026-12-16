@@ -132,11 +132,18 @@ class LicenseService:
             return self._not_configured()
         return self.dto(self._call(self.client.status))
 
-    def refresh(self, _params: dict[str, Any]) -> dict[str, Any]:
-        """Refresh when due; a network failure keeps the current lease (SDK ensure_fresh)."""
+    def refresh(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Refresh when due; a network failure keeps the current lease (SDK ensure_fresh).
+
+        force=true (the "Check License now" button) asks the server even when no refresh is due, so a change
+        made by BIOTENSOR staff shows at once; its errors (offline, seat reset, revoked) go back to the UI.
+        """
         if self._factory is None:
             return self._not_configured()
-        return self.dto(self._call(self.client.ensure_fresh))
+        force = params.get("force", False)
+        if not isinstance(force, bool):
+            raise _bad("force must be true or false")
+        return self.dto(self._call(self.client.check_now if force else self.client.ensure_fresh))
 
     def sign_in(self, params: dict[str, Any]) -> dict[str, Any]:
         email, password = params.get("email"), params.get("password")

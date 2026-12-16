@@ -57,6 +57,12 @@ export function sanitizeLicenseParams(method: LicenseMethod, raw: unknown): Reco
       if (typeof id !== 'string' || !UUID.test(id)) return null;
       return { license_id: id };
     }
+    case 'license.refresh': {
+      const force = params['force'];
+      if (force === undefined) return {};
+      if (typeof force !== 'boolean') return null;
+      return { force };
+    }
     case 'license.checkWorkflow': {
       const nodes = params['nodes'];
       if (!Array.isArray(nodes) || nodes.length > MAX_NODES) return null;

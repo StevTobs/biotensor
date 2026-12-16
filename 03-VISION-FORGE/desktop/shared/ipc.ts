@@ -233,7 +233,7 @@ export type ForgeResult<T> = { ok: true; value: T } | { ok: false; error: ForgeE
 
 export interface LicenseMethods {
   'license.status': { params: Record<string, never>; result: LicenseStatus };
-  'license.refresh': { params: Record<string, never>; result: LicenseStatus };
+  'license.refresh': { params: { force?: boolean }; result: LicenseStatus };
   'license.signIn': { params: { email: string; password: string }; result: { licenses: LicenseSummary[] } };
   'license.licenses': { params: Record<string, never>; result: { licenses: LicenseSummary[] } };
   'license.signOut': { params: Record<string, never>; result: { signed_in: false } };
@@ -247,7 +247,7 @@ export type LicenseMethod = keyof LicenseMethods;
 
 export interface LicenseBridge {
   status(): Promise<ForgeResult<LicenseStatus>>;
-  refresh(): Promise<ForgeResult<LicenseStatus>>;
+  refresh(force?: boolean): Promise<ForgeResult<LicenseStatus>>;
   signIn(email: string, password: string): Promise<ForgeResult<{ licenses: LicenseSummary[] }>>;
   licenses(): Promise<ForgeResult<{ licenses: LicenseSummary[] }>>;
   signOut(): Promise<ForgeResult<{ signed_in: false }>>;

@@ -21,7 +21,7 @@ export function LicensePanel() {
     setBusy('refresh');
     setNote(null);
     try {
-      const e = await refresh();
+      const e = await refresh(true);
       setNote(
         e
           ? { tone: 'danger', text: errorMessage(e) }

@@ -266,6 +266,38 @@ def test_scenario_4_revocation_reaches_client_at_next_refresh(api, pinned):
     assert client.status().state == State.REVOKED
 
 
+def test_check_now_shows_a_staff_change_before_the_next_refresh_is_due(api, pinned):
+    """ "Check License now": a trial extended by BIOTENSOR staff shows at once, not at the next refresh."""
+    client, st, lic, _ = forge_trial(api, pinned, trial_days=7)
+    before = st.license_expires_at
+    csrf = api.admin_login("bt_admin")
+    assert api.c.patch(f"/v1/admin/licenses/{lic['license_id']}", headers=csrf, json={"trial_days": 30}).status_code == 200
+    assert client.ensure_fresh().license_expires_at == before  # not due yet: the scheduled check stays offline
+    st = client.check_now()
+    assert st.state == State.ACTIVE and st.license_expires_at - before == timedelta(days=23)
+
+
+def test_check_now_reports_a_seat_reset_by_staff(api, pinned):
+    client, _, _, _ = forge_trial(api, pinned)
+    activation_id = client.store.load()["lease"]["activation_id"]
+    csrf = api.admin_login("bt_admin")
+    assert api.c.post(f"/v1/admin/activations/{activation_id}/reset", headers=csrf).status_code == 204
+    assert client.status().state == State.ACTIVE  # offline view: not known yet
+    with pytest.raises(LicenseError) as e:
+        client.check_now()
+    assert e.value.code == "BT-LIC-4412"
+    assert not client.status().state.usable
+
+
+def test_check_now_offline_keeps_the_lease(api, pinned):
+    client, *_ = forge_trial(api, pinned)
+    client.http = httpx.Client(transport=httpx.MockTransport(lambda r: (_ for _ in ()).throw(httpx.ConnectError("down"))),
+                               base_url="http://offline.invalid")
+    with pytest.raises(NetworkError):
+        client.check_now()
+    assert client.status().state == State.ACTIVE
+
+
 def test_scenario_14_validation_failure_codes_are_exposed(api, pinned):
     email = api.register()
     client = make_client(api, pinned)

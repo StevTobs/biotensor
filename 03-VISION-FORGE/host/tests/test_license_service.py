@@ -266,6 +266,51 @@ def test_revocation_reaches_computer_at_next_refresh(lite, ctx):
     assert st["state"] == "revoked" and not st["usable"]
 
 
+def test_check_now_shows_a_staff_change_at_once(lite, ctx):
+    """ "Check License now" (force=true) asks the server even when no refresh is due."""
+    _pc, svc, _ = lite
+    before = svc.status({})["license_expires_at"]
+    with ctx.db.session() as s:
+        for lic in s.execute(select(License)).scalars():
+            lic.status = "revoked"
+    assert svc.refresh({})["state"] == "active"  # scheduled check: not due, stays offline
+    with pytest.raises(RpcError) as e:
+        svc.refresh({"force": True})
+    assert err(e) == "BT-LIC-4405"
+    st = svc.status({})
+    assert st["state"] == "revoked" and not st["usable"] and st["license_expires_at"] == before
+
+
+def test_check_now_picks_up_a_trial_extended_by_staff(lite, ctx):
+    _pc, svc, _ = lite
+    before = datetime.fromisoformat(svc.status({})["license_expires_at"])
+    with ctx.db.session() as s:
+        actor = s.execute(select(User)).scalars().first()
+        for lic in s.execute(select(License).where(License.term == "trial")).scalars():
+            licensing.admin_update(ctx, s, actor=actor, roles={"bt_admin"}, license_id=lic.id,
+                                   changes={"trial_days": 30}, ip=None)
+    assert datetime.fromisoformat(svc.refresh({})["license_expires_at"]) == before  # not due yet
+    st = svc.refresh({"force": True})
+    assert st["state"] == "active"
+    assert datetime.fromisoformat(st["license_expires_at"]) - before == timedelta(days=30 - ctx.catalog.trial_days())
+
+
+def test_check_now_offline_keeps_working(lite):
+    pc, svc, _ = lite
+    pc.network = Offline()
+    with pytest.raises(RpcError) as e:
+        svc.refresh({"force": True})
+    assert err(e) == NETWORK_UNAVAILABLE
+    assert svc.status({})["usable"]
+
+
+def test_check_now_rejects_a_bad_force_value(lite):
+    _pc, svc, _ = lite
+    with pytest.raises(RpcError) as e:
+        svc.refresh({"force": "yes"})
+    assert e.value.code == INVALID_PARAMS
+
+
 def test_tampered_lease_is_invalid(lite):
     pc, svc, _ = lite
     data = pc.store.load()

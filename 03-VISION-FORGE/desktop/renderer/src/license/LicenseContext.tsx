@@ -13,8 +13,11 @@ export interface LicenseContextValue {
   /** The engine could not answer (not started, crashed, timed out). */
   engineError: ForgeError | null;
   loading: boolean;
-  /** Re-reads the status; contacts the server only when a refresh is due. Returns the error, if any. */
-  refresh: () => Promise<ForgeError | null>;
+  /**
+   * Re-reads the status; contacts the server only when a refresh is due, or always with force=true
+   * ("Check License now"). Returns the error, if any.
+   */
+  refresh: (force?: boolean) => Promise<ForgeError | null>;
   /** Stores a status returned by an action (activate, deactivate...). */
   apply: (status: LicenseStatus) => void;
 }
@@ -42,26 +45,33 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     return result.error;
   }, []);
 
-  const refresh = useCallback(async (): Promise<ForgeError | null> => {
-    const bridge = window.forge;
-    if (!bridge) {
-      setEngineError(NO_BRIDGE);
-      setLoading(false);
-      return NO_BRIDGE;
-    }
-    try {
-      // Local status first (instant, offline), then a refresh that goes online only when it is due.
-      const local = handle(await bridge.license.status());
-      if (local) return local;
-      setLoading(false);
-      return handle(await bridge.license.refresh());
-    } catch {
-      setEngineError(NO_BRIDGE);
-      return NO_BRIDGE;
-    } finally {
-      setLoading(false);
-    }
-  }, [handle]);
+  const refresh = useCallback(
+    async (force = false): Promise<ForgeError | null> => {
+      const bridge = window.forge;
+      if (!bridge) {
+        setEngineError(NO_BRIDGE);
+        setLoading(false);
+        return NO_BRIDGE;
+      }
+      try {
+        // Local status first (instant, offline), then a refresh that goes online only when it is due.
+        const local = handle(await bridge.license.status());
+        if (local) return local;
+        setLoading(false);
+        const err = handle(await bridge.license.refresh(force));
+        // A forced check can end in an error that still changed the licence on this computer (seat reset,
+        // revoked): show the stored status as it is now, and return the error for the message.
+        if (err && force && !isEngineError(err)) handle(await bridge.license.status());
+        return err;
+      } catch {
+        setEngineError(NO_BRIDGE);
+        return NO_BRIDGE;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [handle],
+  );
 
   useEffect(() => {
     // First check right after mount, then on a schedule (state is set from the async results only).

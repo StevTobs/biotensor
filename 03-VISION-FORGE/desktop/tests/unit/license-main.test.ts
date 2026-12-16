@@ -75,6 +75,13 @@ describe('licence call validation (main process)', () => {
     expect(sanitizeLicenseParams('license.deactivate', undefined)).toEqual({});
     expect(sanitizeLicenseParams('license.refresh', 'x')).toBeNull();
   });
+
+  it('passes only a boolean force flag for "Check License now"', () => {
+    expect(sanitizeLicenseParams('license.refresh', {})).toEqual({});
+    expect(sanitizeLicenseParams('license.refresh', { force: true })).toEqual({ force: true });
+    expect(sanitizeLicenseParams('license.refresh', { force: false, extra: 1 })).toEqual({ force: false });
+    expect(sanitizeLicenseParams('license.refresh', { force: 'yes' })).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------- launch plan

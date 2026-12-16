@@ -27,7 +27,7 @@ concurrency:
 jobs:
   dmg:
     name: Vision Forge macOS dmg (BT-06.03.16)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     defaults:
       run:

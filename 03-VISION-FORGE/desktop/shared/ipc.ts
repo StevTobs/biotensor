@@ -904,6 +904,8 @@ export interface VideoTestResult {
   frames: {
     frame: number;
     time_s: number;
+    /** tested frame n of this test: bt-image://preview/<job id>/<n> (BT-04.06.11) */
+    index?: number;
     label?: { class: string | null; score: number };
     objects?: { class: string | null; score: number; box: [number, number, number, number] }[];
     error?: string;

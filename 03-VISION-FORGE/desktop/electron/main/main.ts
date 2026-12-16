@@ -63,6 +63,7 @@ import {
   isExportName,
   isWorkMethod,
   parseImageUrl,
+  parsePreviewUrl,
   parseRange,
   videoMimeFor,
   sanitizeWorkParams,
@@ -160,12 +161,18 @@ if (!app.requestSingleInstanceLock()) {
     });
   }
 
-  /** bt-image://thumb|full/<id>: the engine host resolves the id to a file inside the open project. */
+  /**
+   * bt-image://thumb|full/<id>: the engine host resolves the id to a file inside the open project.
+   * bt-image://preview/<job>/<n>: a frame kept from a video test (BT-04.06.11).
+   */
   function serveImageProtocol(): void {
     protocol.handle('bt-image', async (request) => {
       const parsed = parseImageUrl(request.url);
-      if (!parsed || !engine) return new Response('Not found', { status: 404 });
-      const res = await engine.call('dataset.imageFile', { id: parsed.id, kind: parsed.kind }, 10_000);
+      const frame = parsed ? null : parsePreviewUrl(request.url);
+      if ((!parsed && !frame) || !engine) return new Response('Not found', { status: 404 });
+      const res = parsed
+        ? await engine.call('dataset.imageFile', { id: parsed.id, kind: parsed.kind }, 10_000)
+        : await engine.call('export.previewFile', { job_id: frame?.jobId, index: frame?.index }, 10_000);
       const file =
         res.ok && typeof (res.value as { path?: unknown }).path === 'string'
           ? (res.value as { path: string }).path

@@ -46,11 +46,11 @@ function makePictures(folder: string, shape: 'circle' | 'square', count: number,
 }
 
 /** A 3-second synthetic WebM (VP8, playable in the app): circles, written with OpenCV from the engine host venv. */
-function makeVideo(file: string): void {
+function makeVideo(file: string, codec = 'VP80'): void {
   const hostPy = path.resolve(APP_DIR, '..', 'host', '.venv', 'Scripts', 'python.exe');
   const script = [
     'import sys, cv2, numpy as np',
-    'w = cv2.VideoWriter(sys.argv[1], cv2.VideoWriter_fourcc(*"VP80"), 10, (96, 96))',
+    `w = cv2.VideoWriter(sys.argv[1], cv2.VideoWriter_fourcc(*"${codec}"), 10, (96, 96))`,
     'for i in range(30):',
     '    f = np.full((96, 96, 3), 30, np.uint8); cv2.circle(f, (30 + i, 48), 20, (230, 200, 90), -1); w.write(f)',
     'w.release()',
@@ -192,7 +192,22 @@ test('import, label, train, evaluate, export and test a model in the real app', 
     .poll(() => player.evaluate((v: HTMLVideoElement) => v.duration), { timeout: 30_000 })
     .toBeGreaterThan(2);
   await expect(page.getByTestId('export-video-label')).toContainText(/circle|square/);
+  await expect(page.getByText(/^(Time \(s\)|เวลา \(วินาที\))$/)).toHaveCount(0); // no per-frame table
   await page.screenshot({ path: path.join(SHOTS, 'core-export.png'), fullPage: true });
+  // an AVI cannot play in the app: the tested frames (kept by the host) are shown with their result instead
+  const avi = path.join(work, 'check', 'clip.avi');
+  makeVideo(avi, 'MJPG');
+  await answerDialog(app, [avi]);
+  await page.getByTestId('export-video-run').first().click();
+  const frames = page.getByTestId('export-video-frames');
+  await expect(frames.locator('img')).toHaveAttribute('src', /^bt-image:\/\/preview\/[0-9a-f-]{36}\/0$/, {
+    timeout: 120_000,
+  });
+  await expect
+    .poll(() => frames.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth), { timeout: 30_000 })
+    .toBe(96);
+  await expect(page.getByTestId('export-video-label')).toContainText(/circle|square/);
+  await page.screenshot({ path: path.join(SHOTS, 'core-export-avi.png'), fullPage: true });
 
   // The export is on disk inside the Project
   const projects = path.join(profile, 'projects');

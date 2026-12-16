@@ -48,8 +48,8 @@ CREATE TABLE licenses (
     id              uuid PRIMARY KEY,
     organization_id uuid NOT NULL REFERENCES organizations(id),
     product         text NOT NULL CHECK (product IN ('vision-forge', 'vision-runtime')),
-    edition         text NOT NULL CHECK (edition IN ('lite', 'professional', 'enterprise', 'runtime-pro')),
-    term            text NOT NULL CHECK (term IN ('trial', 'annual', 'lifetime')),
+    edition         text NOT NULL CHECK (edition IN ('lite', 'professional', 'enterprise', 'education', 'runtime-pro')),
+    term            text NOT NULL CHECK (term IN ('trial', 'annual', 'lifetime', 'fixed')),  -- fixed = Education, end date set by staff
     seats           integer NOT NULL CHECK (seats >= 1),
     status          text NOT NULL DEFAULT 'active' CHECK (status IN ('pending', 'active', 'suspended', 'revoked')),
     starts_at       timestamptz,                         -- NULL until first activation when the term starts on activation (D-02)

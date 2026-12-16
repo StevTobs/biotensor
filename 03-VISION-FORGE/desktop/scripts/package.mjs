@@ -13,7 +13,16 @@
 // PyTorch itself is NOT bundled: it is downloaded from the official PyTorch index when the user installs the
 // AI engine from the Home page. That keeps the installer small enough to download.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -84,9 +93,32 @@ const req = path.join(desktop, 'release', 'host-requirements.txt');
 run('uv', ['export', '--frozen', '--no-dev', '--no-emit-project', '--no-hashes', '-o', req], {
   cwd: hostDir,
 });
-run('uv', ['pip', 'install', '--no-config', '--python', py, '-r', req], { cwd: hostDir });
-run('uv', ['pip', 'install', '--no-config', '--no-deps', '--python', py, hostDir]);
+// --refresh: the host and bt-license-client are local folders whose version number rarely changes, and uv
+// otherwise reuses a wheel it built earlier from older sources (a release once shipped a License client
+// without check_now, so "ตรวจ License ทันที" crashed).
+run('uv', ['pip', 'install', '--no-config', '--refresh', '--python', py, '-r', req], { cwd: hostDir });
+run('uv', ['pip', 'install', '--no-config', '--refresh', '--no-deps', '--python', py, hostDir]);
 run(py, ['-I', '-c', 'import bt_forge_host.__main__, bt_license_client, PIL; print("host ok")']);
+
+step('bundled sources match the repository');
+const SAME_AS_SOURCE = {
+  bt_forge_host: path.join(hostDir, 'src', 'bt_forge_host'),
+  bt_license_client: path.join(forge, '..', '02-LICENSE-MANAGER', 'client-sdk', 'src', 'bt_license_client'),
+};
+const sitePackages = run(py, [
+  '-I',
+  '-c',
+  'import sysconfig; print(sysconfig.get_paths()["purelib"])',
+]).trim();
+for (const [pkg, src] of Object.entries(SAME_AS_SOURCE)) {
+  const files = readdirSync(src, { recursive: true }).filter((f) => String(f).endsWith('.py'));
+  const stale = files.filter((f) => {
+    const bundled = path.join(sitePackages, pkg, String(f));
+    return !existsSync(bundled) || !readFileSync(bundled).equals(readFileSync(path.join(src, String(f))));
+  });
+  if (stale.length) throw new Error(`bundled ${pkg} differs from the repository: ${stale.join(', ')}`);
+  console.log(`${pkg}: ${String(files.length)} files match`);
+}
 
 step('uv (AI engine installer)');
 const uvExe = run(WIN ? 'where' : 'which', ['uv'])

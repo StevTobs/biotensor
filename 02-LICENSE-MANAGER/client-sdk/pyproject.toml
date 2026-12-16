@@ -12,5 +12,10 @@ dependencies = [
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# Rebuild when the sources change, not only pyproject.toml: this package is installed from a local folder and
+# its version number rarely changes, so uv would otherwise reuse a wheel built from older code.
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/bt_license_client"]

@@ -6,6 +6,7 @@ import type { LicenseContextValue } from '../../renderer/src/license/LicenseCont
 import { DatasetView } from '../../renderer/src/views/DatasetView';
 import { EvaluationView } from '../../renderer/src/views/EvaluationView';
 import { ExportView } from '../../renderer/src/views/ExportView';
+import { frameAt } from '../../renderer/src/views/ModelTests';
 import { TrainingView } from '../../renderer/src/views/TrainingView';
 import {
   fakeWork,
@@ -202,6 +203,97 @@ describe('Evaluation and export pages', () => {
     render(<ExportView project={openProject({ task: 'classification' })} license={ctx(ACTIVE)} />);
     await userEvent.click(await screen.findByTestId('export-run'));
     await waitFor(() => expect(work.state.calls.some((c) => c.method === 'export.run')).toBe(true));
+  });
+
+  it('shows the tested picture with the predicted Class on it', async () => {
+    const fake = fakeWork({
+      runs: [RUN],
+      exports: [
+        {
+          name: 'm1',
+          task: 'classification',
+          architecture: 'mobilenet_v3_large',
+          classes: ['cat', 'dog'],
+          created_at: null,
+        },
+      ],
+    });
+    fake.jobs.set('predict-job', {
+      id: 'predict-job',
+      kind: 'predict',
+      status: 'completed',
+      progress: 1,
+      detail: {},
+      result: {
+        predictions: [
+          { class_id: 1, name: 'dog', score: 0.544 },
+          { class_id: 0, name: 'cat', score: 0.456 },
+        ],
+      },
+      error: null,
+    });
+    setup(workBridge(fake));
+    render(<ExportView project={openProject({ task: 'classification' })} license={ctx(ACTIVE)} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'ทดสอบกับรูปภาพ' }));
+    const preview = await screen.findByTestId('export-preview');
+    expect(preview.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/png/);
+    expect(await screen.findByTestId('export-preview-label')).toHaveTextContent(/dog\s*54\.4%/);
+  });
+
+  it('plays the tested part of a video with the Class of the moment on it', async () => {
+    const fake = fakeWork({
+      runs: [RUN],
+      exports: [
+        {
+          name: 'm1',
+          task: 'classification',
+          architecture: 'mobilenet_v3_large',
+          classes: ['cat', 'dog'],
+          created_at: null,
+        },
+      ],
+    });
+    fake.jobs.set('video-job', {
+      id: 'video-job',
+      kind: 'predict_video',
+      status: 'completed',
+      progress: 1,
+      detail: {},
+      result: {
+        video: 'pets.mp4',
+        fps: 30,
+        total_frames: 3000,
+        threshold: 0.5,
+        seconds: 20,
+        counts: { cat: 1, dog: 1 },
+        frames: [
+          { frame: 0, time_s: 0, label: { class: 'cat', score: 0.91 } },
+          { frame: 300, time_s: 10, label: { class: 'dog', score: 0.8 } },
+        ],
+      },
+      error: null,
+    });
+    const work = setup(workBridge(fake));
+    render(<ExportView project={openProject({ task: 'classification' })} license={ctx(ACTIVE)} />);
+    await userEvent.click(await screen.findByTestId('export-video-run'));
+    await waitFor(() =>
+      expect(work.predictVideo).toHaveBeenCalledWith('m1', { frames: 60, threshold: 0.5, seconds: 20 }),
+    );
+    const player = await screen.findByTestId('export-video-player');
+    expect(player.querySelector('video')?.getAttribute('src')).toMatch(/^bt-video:\/\/clip\//);
+    expect(await screen.findByTestId('export-video-label')).toHaveTextContent(/cat\s*91\.0%/);
+  });
+
+  it('frameAt picks the latest tested frame at the playhead', () => {
+    const frames = [
+      { frame: 0, time_s: 0, label: { class: 'a', score: 1 } },
+      { frame: 30, time_s: 1, label: { class: 'b', score: 1 } },
+      { frame: 60, time_s: 2, label: { class: 'c', score: 1 } },
+    ];
+    expect(frameAt(frames, 0)?.label?.class).toBe('a');
+    expect(frameAt(frames, 1.5)?.label?.class).toBe('b');
+    expect(frameAt(frames, 99)?.label?.class).toBe('c');
+    expect(frameAt([], 1)).toBeNull();
   });
 
   it('does not offer export without the export feature', async () => {

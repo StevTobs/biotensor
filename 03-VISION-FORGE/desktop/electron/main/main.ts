@@ -5,7 +5,8 @@
  * CSP, every navigation / new window / permission refused unless explicitly allowed, IPC sender checked.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, promises as fs } from 'node:fs';
+import { createReadStream, existsSync, promises as fs } from 'node:fs';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import * as path from 'node:path';
 import {
@@ -14,6 +15,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeImage,
   net,
   protocol,
   session,
@@ -61,6 +63,8 @@ import {
   isExportName,
   isWorkMethod,
   parseImageUrl,
+  parseRange,
+  videoMimeFor,
   sanitizeWorkParams,
 } from './work-params';
 
@@ -96,7 +100,12 @@ protocol.registerSchemesAsPrivileged([
   },
   // Pictures of the open project for <img>; served from the project folder by main (BT-04.03).
   { scheme: 'bt-image', privileges: { standard: true, secure: true } },
+  // The video picked for a model test, played back with the results on it (BT-04.06.11).
+  { scheme: 'bt-video', privileges: { standard: true, secure: true, stream: true } },
 ]);
+
+/** Videos the user picked for a model test, by one-time token; only these can be played. */
+const testVideos = new Map<string, string>();
 
 if (!app.requestSingleInstanceLock()) {
   // A second copy only brings the first one to the front (see 'second-instance').
@@ -173,6 +182,35 @@ if (!app.requestSingleInstanceLock()) {
             'Cache-Control': 'private, max-age=3600',
           },
         });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    });
+  }
+
+  /** bt-video://clip/<token>: the video the user picked for a model test, with Range support for seeking. */
+  function serveVideoProtocol(): void {
+    protocol.handle('bt-video', async (request) => {
+      const m = /^bt-video:\/\/clip\/([0-9a-f-]{36})$/.exec(request.url);
+      const file = m ? testVideos.get(m[1] ?? '') : undefined;
+      const mime = file ? videoMimeFor(file) : null;
+      if (!file || !mime) return new Response('Not found', { status: 404 });
+      try {
+        const size = (await fs.stat(file)).size;
+        const range = parseRange(request.headers.get('Range'), size);
+        if (range === 'invalid')
+          return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${String(size)}` } });
+        const [start, end] = range ?? [0, size - 1];
+        const stream = createReadStream(file, { start, end });
+        const headers: Record<string, string> = {
+          'Content-Type': mime,
+          'Content-Length': String(end - start + 1),
+          'Accept-Ranges': 'bytes',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
+        };
+        if (range) headers['Content-Range'] = `bytes ${String(start)}-${String(end)}/${String(size)}`;
+        return new Response(Readable.toWeb(stream) as ReadableStream, { status: range ? 206 : 200, headers });
       } catch {
         return new Response('Not found', { status: 404 });
       }
@@ -626,7 +664,9 @@ if (!app.requestSingleInstanceLock()) {
       });
       const file = picked.filePaths[0];
       if (picked.canceled || !file) return null;
-      return engine.call('export.predict', { name, image: file }, 30_000);
+      const res = await engine.call('export.predict', { name, image: file }, 30_000);
+      // A small preview of the tested picture stays in this app (data: URL); nothing leaves the computer.
+      return res.ok ? { ok: true, value: { ...(res.value as object), preview: picturePreview(file) } } : res;
     });
     ipcMain.handle(
       IPC.workImportVideo,
@@ -696,9 +736,15 @@ if (!app.requestSingleInstanceLock()) {
       IPC.workPredictVideo,
       async (event, name: unknown, opts: unknown): Promise<ForgeResult<unknown> | null> => {
         if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
-        const o = (opts ?? {}) as { frames?: unknown; threshold?: unknown };
+        const o = (opts ?? {}) as { frames?: unknown; threshold?: unknown; seconds?: unknown };
         const frames = o.frames;
         const threshold = o.threshold;
+        const seconds = o.seconds ?? null;
+        if (
+          seconds !== null &&
+          (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 600)
+        )
+          return null;
         if (!isExportName(name)) return null;
         if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 1 || frames > 300)
           return null;
@@ -716,7 +762,16 @@ if (!app.requestSingleInstanceLock()) {
         });
         const file = picked.filePaths[0];
         if (picked.canceled || !file) return null;
-        return engine.call('export.predictVideo', { name, video: file, frames, threshold }, 30_000);
+        const res = await engine.call(
+          'export.predictVideo',
+          { name, video: file, frames, threshold, ...(seconds ? { seconds } : {}) },
+          30_000,
+        );
+        if (!res.ok) return res;
+        if (testVideos.size >= 20) testVideos.delete(testVideos.keys().next().value as string);
+        const token = randomUUID();
+        testVideos.set(token, file);
+        return { ok: true, value: { ...(res.value as object), preview: `bt-video://clip/${token}` } };
       },
     );
     // Camera frames are written to the app's temp folder only for the engine to read, then removed.
@@ -965,6 +1020,7 @@ if (!app.requestSingleInstanceLock()) {
     hardenSession();
     serveAppProtocol();
     serveImageProtocol();
+    serveVideoProtocol();
     engine = createEngine();
     updater = await createUpdater();
     registerIpc();
@@ -972,4 +1028,14 @@ if (!app.requestSingleInstanceLock()) {
     await createMainWindow();
     log('info', 'app_started', { version: app.getVersion(), host: APP_HOST });
   });
+}
+
+/** Picture preview for the model test: up to 640 px wide, plus the original size so result boxes line up.
+ *  null when Electron cannot decode the format (e.g. some TIFF / WebP files). */
+function picturePreview(file: string): { url: string; width: number; height: number } | null {
+  const img = nativeImage.createFromPath(file);
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize();
+  const small = width > 640 ? img.resize({ width: 640, quality: 'good' }) : img;
+  return { url: small.toDataURL(), width, height };
 }

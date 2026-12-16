@@ -745,11 +745,18 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       },
     ),
     importImages: vi.fn(async () => ok({ job_id: 'import-job' })),
-    predict: vi.fn(async () => ok({ job_id: 'predict-job' })),
+    predict: vi.fn(async () =>
+      ok({ job_id: 'predict-job', preview: { url: 'data:image/png;base64,AA==', width: 200, height: 100 } }),
+    ),
     reveal: vi.fn(async () => true),
     importVideo: vi.fn(async () => ok({ job_id: 'video-job' })),
     importAnnotations: vi.fn(async () => ok({ job_id: 'annotations-job' })),
-    predictVideo: vi.fn(() => Promise.resolve({ ok: true as const, value: { job_id: 'video-job' } })),
+    predictVideo: vi.fn(() =>
+      Promise.resolve({
+        ok: true as const,
+        value: { job_id: 'video-job', preview: 'bt-video://clip/00000000-0000-0000-0000-000000000000' },
+      }),
+    ),
     predictFrame: vi.fn(() => Promise.resolve({ ok: true as const, value: { job_id: 'frame-job' } })),
     runWorkflowOnFolder: vi.fn(() =>
       Promise.resolve({ ok: true as const, value: { job_id: 'wf-job', images: 2 } }),

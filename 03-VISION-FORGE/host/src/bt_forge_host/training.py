@@ -41,6 +41,7 @@ QUEUE_FEATURE = "forge.training.queue"
 VIDEO_UNREADABLE = "BT-ENG-2115"
 VIDEO_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm")
 MAX_VIDEO_FRAMES = 300
+MAX_VIDEO_SECONDS = 600
 LABEL_TIMEOUT = 6 * 3600
 
 EXPORT_FEATURE = "forge.export.native"
@@ -836,6 +837,11 @@ class TrainingService:
         threshold = params.get("threshold", 0.5)
         if not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0.05 <= threshold <= 0.99:
             raise RpcError(INVALID_PARAMS, "threshold must be 0.05-0.99")
+        # Optional: only the first N seconds (the preview clip the app plays back with the results on it).
+        seconds = params.get("seconds")
+        if seconds is not None and (not isinstance(seconds, int) or isinstance(seconds, bool)
+                                    or not 1 <= seconds <= MAX_VIDEO_SECONDS):
+            raise RpcError(INVALID_PARAMS, f"seconds must be 1-{MAX_VIDEO_SECONDS}")
         folder = current.path
 
         def work(j: Job) -> dict[str, Any] | None:
@@ -852,7 +858,8 @@ class TrainingService:
                     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
                     if total <= 0:
                         raise JobFailed(VIDEO_UNREADABLE, "the video has no frames")
-                    picks = sorted({int(i * total / frames) for i in range(frames)})
+                    span = min(total, max(1, int(seconds * fps))) if seconds else total
+                    picks = sorted({int(i * span / frames) for i in range(frames)})
                     items = []
                     for n, index in enumerate(picks):
                         if j.cancel.is_set():
@@ -893,7 +900,8 @@ class TrainingService:
                         entry["error"] = r["error"]
                     out_frames.append(entry)
                 return {"video": Path(video).name, "fps": round(fps, 2), "total_frames": total,
-                        "frames": out_frames, "counts": counts, "threshold": threshold}
+                        "frames": out_frames, "counts": counts, "threshold": threshold,
+                        "seconds": seconds}
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
 

@@ -29,6 +29,7 @@ from typing import Any
 
 from .dataset_tools import write_jpeg
 from .jobs import Job, JobFailed, Jobs
+from .project_paths import inside
 from .project_service import TASK_FEATURES, ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
 
@@ -702,7 +703,10 @@ class TrainingService:
             raise app_error(MODEL_NOT_FOUND, "the model files of this run are missing") from None
         slug = _SLUG.sub("-", current.summary["name"]).strip("-._")[:32] or "model"
         name = f"{slug}-model{model_id}-{datetime.now(UTC).strftime('%Y%m%d-%H%M%S')}"
-        request = {"checkpoint": str(current.path / weights), "output_dir": str(current.path / "exports"),
+        checkpoint = inside(current.path, weights)
+        if checkpoint is None:
+            raise app_error(MODEL_NOT_FOUND, "the model files of this run are missing")
+        request = {"checkpoint": str(checkpoint), "output_dir": str(current.path / "exports"),
                    "name": name, "task": current.summary["task"], "architecture": arch, "classes": classes,
                    "input": input_cfg}
         req_file = run_dir / f"export-{name}.json"

@@ -31,6 +31,7 @@ from typing import Any, NamedTuple
 from bt_license_client import LicenseStatus
 
 from .project_lock import LockedByOther, ProjectLock
+from .project_paths import unsafe_stored_paths
 from .recent_projects import RecentProjects
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
 
@@ -687,6 +688,10 @@ class ProjectService:
                 if version <= SCHEMA_VERSION:
                     check = conn.execute("PRAGMA quick_check").fetchone()[0]
                     if check != "ok":
+                        raise ValueError
+                    bad = unsafe_stored_paths(conn)
+                    if bad:  # a path that leaves the project folder: crafted or damaged (BT-06.02.33 F-1)
+                        log("project refused: stored path leaves the project folder", columns=bad)
                         raise ValueError
                 rows = conn.execute("SELECT id, name, task, created_at, updated_at FROM project").fetchall()
             except (sqlite3.DatabaseError, ValueError, TypeError):

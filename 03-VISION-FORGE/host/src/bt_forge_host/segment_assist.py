@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .dataset import IMAGE_NOT_FOUND
+from .project_paths import inside
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error
 from .shapes import SHAPE_TASKS, TASK_NOT_SHAPES
@@ -134,8 +135,11 @@ class SegmentAssistService:
         import numpy as np
         from PIL import Image
 
+        image_file = inside(current.path, rel)
+        if image_file is None:
+            raise app_error(IMAGE_NOT_FOUND, "the image cannot be read")
         try:
-            with Image.open(current.path / rel) as im:
+            with Image.open(image_file) as im:
                 rgb = np.asarray(im.convert("RGB"))
         except OSError as exc:
             raise app_error(IMAGE_NOT_FOUND, "the image cannot be read") from exc

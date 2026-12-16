@@ -17,6 +17,7 @@ from bt_forge_host.ai_setup import (
     AI_SETUP_UNAVAILABLE,
     TORCH_INDEX,
     AiSetupService,
+    follow_base_python,
     venv_python,
 )
 from bt_forge_host.jobs import JobFailed, Jobs
@@ -320,3 +321,29 @@ def test_offline_pack_param_is_validated(tmp_path: Path, value: Any) -> None:
     with pytest.raises(RpcError) as e:
         fake.service(jobs).install({"offline_pack": value})
     assert e.value.data is None or "code" not in (e.value.data or {})
+
+
+def _venv_cfg(venv: Path, home: str, version: str) -> Path:
+    venv.mkdir(parents=True, exist_ok=True)
+    cfg = venv / "pyvenv.cfg"
+    cfg.write_text(f"home = {home}\nimplementation = CPython\nversion_info = {version}\n"
+                   "include-system-site-packages = false\n", encoding="utf-8")
+    return cfg
+
+
+def test_engine_follows_the_app_to_a_new_install_folder(tmp_path: Path) -> None:
+    """Installed per-user, then the new version for all users: the old Python folder is gone."""
+    here = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    cfg = _venv_cfg(tmp_path / ".venv", r"C:\Users\x\AppData\Local\Programs\Forge\resources\python", here)
+    base = tmp_path / "Program Files" / "Forge" / "resources" / "python" / "python.exe"
+    assert follow_base_python(tmp_path / ".venv", base)
+    text = cfg.read_text(encoding="utf-8")
+    assert f"home = {base.parent}\n" in text and f"version_info = {here}" in text
+    assert follow_base_python(tmp_path / ".venv", base)  # already right: nothing to do
+
+
+def test_engine_built_for_another_python_needs_a_reinstall(tmp_path: Path) -> None:
+    cfg = _venv_cfg(tmp_path / ".venv", r"C:\old\python", "3.9.1")
+    assert not follow_base_python(tmp_path / ".venv", tmp_path / "python" / "python.exe")
+    assert r"home = C:\old\python" in cfg.read_text(encoding="utf-8")  # left as it was
+    assert not follow_base_python(tmp_path / "missing", tmp_path / "python" / "python.exe")

@@ -61,6 +61,32 @@ def nvidia_present() -> bool:
     return sys.platform == "win32" and system32.is_file()
 
 
+def follow_base_python(venv: Path, base_python: Path) -> bool:
+    """The AI engine venv runs on the app's bundled Python. When the app is installed in another folder (per-user
+    -> all users, a moved install), the venv still points at the old one: point it at the current Python when the
+    version is the same. False = the venv cannot run here (the app then offers to install the AI engine again)."""
+    cfg = venv / "pyvenv.cfg"
+    try:
+        lines = cfg.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    values = {k.strip(): val.strip() for k, val in (line.split("=", 1) for line in lines if "=" in line)}
+    want = str(base_python.parent)
+    if values.get("home") == want:
+        return True
+    version = values.get("version_info") or values.get("version") or ""
+    if version.split(".")[:2] != [str(sys.version_info.major), str(sys.version_info.minor)]:
+        return False
+    out = [f"home = {want}" if line.split("=", 1)[0].strip() == "home" else line for line in lines]
+    try:
+        tmp = cfg.with_name("pyvenv.cfg.new")
+        tmp.write_text("\n".join(out) + "\n", encoding="utf-8")
+        os.replace(tmp, cfg)
+    except OSError:
+        return False
+    return True
+
+
 def venv_python(venv: Path) -> Path:
     return venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
@@ -166,6 +192,13 @@ class AiSetupService:
         self.disk_free = disk_free
         self.has_gpu = has_gpu
         self._lock = threading.Lock()
+        self._base_ok = self._follow_base_python()
+
+    def _follow_base_python(self) -> bool:
+        v = self.venv
+        if not (v and self.configured() and (v / "bt-ready").is_file()):
+            return True
+        return follow_base_python(v, self.base_python)
 
     @property
     def venv(self) -> Path | None:
@@ -177,7 +210,7 @@ class AiSetupService:
 
     def installed(self) -> bool:
         v = self.venv
-        return bool(v and venv_python(v).is_file() and (v / "bt-ready").is_file())
+        return bool(v and venv_python(v).is_file() and (v / "bt-ready").is_file() and self._base_ok)
 
     def status(self, _params: dict[str, Any]) -> dict[str, Any]:
         return {"can_install": self.configured(), "installed": self.installed(),
@@ -261,6 +294,7 @@ class AiSetupService:
             if self.venv.exists():
                 self.venv.rename(old)
             staging.rename(self.venv)
+            self._base_ok = True
             shutil.rmtree(old, ignore_errors=True)
             shutil.rmtree(cache, ignore_errors=True)
         except _Cancelled:

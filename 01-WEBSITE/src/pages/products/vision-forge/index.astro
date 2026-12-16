@@ -8,7 +8,7 @@ import '../../../styles/pages.css';
 
 <Layout
   title="Vision Forge"
-  description="Vision Forge is a planned no-code desktop workspace to prepare data, train, evaluate, and export Computer Vision models. Coming soon."
+  description="Vision Forge is a no-code desktop workspace to prepare data, train, evaluate, and export Computer Vision models. Early Access for Windows."
 >
   <section class="page-hero">
     <div class="container">
@@ -28,8 +28,16 @@ import '../../../styles/pages.css';
       >
         One workflow for teams turning image datasets into evaluated Computer
         Vision models ready for deployment.
-      </p><ProductAvailability status="Coming Soon" /><p class="hero-note">
-        <Text text={common.planned} />
+      </p><ProductAvailability status="Early Access" /><p class="hero-note">
+        <Text
+          text={{
+            en: 'Early Access · Windows 64-bit · Download after you sign up and verify your email.',
+            th: 'เปิดให้ทดลองใช้ · Windows 64-bit · ดาวน์โหลดได้หลังสมัครและยืนยันอีเมล',
+          }}
+        />
+        <a href="/download/"
+          ><Text text={{ en: 'Download Center', th: 'ศูนย์ดาวน์โหลด' }} /></a
+        >
       </p>
     </div>
   </section>

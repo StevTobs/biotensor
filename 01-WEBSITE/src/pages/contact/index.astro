@@ -2,7 +2,12 @@
 import Layout from '../../layouts/Layout.astro';
 import Text from '../../components/LocalizedText.astro';
 import PageHero from '../../components/PageHero.astro';
-import { contactPage, salesEmail } from '../../content/site';
+import {
+  contactPage,
+  salesEmail,
+  salesEmailLabel,
+  salesMailto,
+} from '../../content/site';
 import '../../styles/home.css';
 import '../../styles/pages.css';
 ---
@@ -23,10 +28,15 @@ import '../../styles/pages.css';
           <p class="eyebrow">Sales channel</p>
           <h2 id="channel-title">Contact Sales</h2>
           {
-            salesEmail ? (
-              <a class="button button-primary" href={`mailto:${salesEmail}`}>
-                {salesEmail}
-              </a>
+            salesEmail && salesMailto ? (
+              <>
+                <p class="contact-email">
+                  <a class="button button-primary" href={salesMailto}>
+                    <Text text={salesEmailLabel} />
+                  </a>
+                  <span class="contact-address">{salesEmail}</span>
+                </p>
+              </>
             ) : (
               <p class="contact-status contact-status-light">
                 <Text text={contactPage.pending} />

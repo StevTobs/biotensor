@@ -4,6 +4,10 @@
     python -m biotensor_engine.cli train   --manifest <run>/manifest.json --weights-dir <dir>
     python -m biotensor_engine.cli export  --request <file.json>
     python -m biotensor_engine.cli predict --artifact <dir> --image <file> [--top 5]
+    python -m biotensor_engine.cli targets
+    python -m biotensor_engine.cli convert --request <file.json>
+    python -m biotensor_engine.cli package --request <file.json>
+    python -m biotensor_engine.cli verify  --package <file.btpkg> [--trusted-keys <file.json>] [--require-trusted]
     python -m biotensor_engine.cli benchmark [--device auto] [--architecture X] [--image-size 224] [--batch 32]
 
 stdout carries only JSON lines (events and the final result); logs and library noise go to stderr.
@@ -101,6 +105,96 @@ def cmd_export(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None])
         production_registry(),
     )
     emit({"event": "result", "artifact": result.artifact_dir.name, "report": result.report})
+
+
+def cmd_targets(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """Deployment formats this computer can convert to (BT-05.01.02-06)."""
+    from biotensor_engine.export.backends import available_targets
+
+    emit({"event": "result", "targets": available_targets()})
+
+
+def cmd_convert(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """Convert a native export to one deployment format (BT-05.01.02-11).
+
+    Request: {"artifact": <native export dir>, "target": "onnx", "precision": "fp32", "device": "cpu",
+    "opset": 17, "calibration": [<picture>...], "reference": [<picture>...],
+    "accuracy": {"root": <project dir>, "items": [<manifest item>...], "max_drop": 0.01}}
+    """
+    from biotensor_engine.export.accuracy import AccuracyRequest
+    from biotensor_engine.export.convert import ConvertOptions, ConvertRequest, convert
+    from biotensor_engine.models.catalog import production_registry
+
+    req = _read_json(Path(args.request))
+    acc = req.get("accuracy")
+    accuracy = None
+    if isinstance(acc, dict):
+        accuracy = AccuracyRequest(root=Path(acc["root"]), items=list(acc.get("items", [])),
+                                   max_drop=float(acc.get("max_drop", 0.01)))
+    emit({"event": "progress", "stage": "converting"})
+    result = convert(
+        ConvertRequest(
+            native_dir=Path(req["artifact"]),
+            target=str(req.get("target", "onnx")),
+            precision=str(req.get("precision", "fp32")),
+            device=str(req.get("device", "cpu")),
+            opset=int(req.get("opset", 17)),
+            calibration_images=[Path(p) for p in req.get("calibration", [])],
+            reference_images=[Path(p) for p in req.get("reference", [])],
+        ),
+        production_registry(),
+        ConvertOptions(accuracy=accuracy),
+    )
+    emit({"event": "result", "variant": result.variant_dir.name, "report": result.report})
+
+
+def cmd_package(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """Build a model package from converted models (BT-05.01.12-17).
+
+    Request: {"artifact": <native export dir>, "variants": ["onnx-fp32", ...], "output_dir": <dir>,
+    "file_name": "line-a-v1", "name": "...", "version": "1.0.0", "description": "...", "edition": "professional",
+    "commercial_use": null, "class_colors": {"0": "#RRGGBB"}, "score_threshold": 0.5, "max_detections": 100,
+    "evaluation": {...}, "provenance": {...}, "include_examples": true, "signing_key": <pem path>|null,
+    "runtime_requires": []}
+    """
+    from biotensor_engine.export.package import PackageRequest, build_package
+    from biotensor_engine.models.catalog import production_registry
+
+    req = _read_json(Path(args.request))
+    emit({"event": "progress", "stage": "packaging"})
+    result = build_package(
+        PackageRequest(
+            native_dir=Path(req["artifact"]),
+            variants=list(req.get("variants", [])),
+            output_dir=Path(req["output_dir"]),
+            file_name=str(req["file_name"]),
+            name=str(req.get("name") or req["file_name"]),
+            version=str(req.get("version", "1.0.0")),
+            description=str(req.get("description", "")),
+            edition=str(req.get("edition", "professional")),
+            commercial_use=req.get("commercial_use"),
+            class_colors={int(k): str(v) for k, v in (req.get("class_colors") or {}).items()},
+            score_threshold=float(req.get("score_threshold", 0.5)),
+            max_detections=int(req.get("max_detections", 100)),
+            evaluation=req.get("evaluation"),
+            provenance=req.get("provenance"),
+            include_examples=bool(req.get("include_examples", True)),
+            signing_key=Path(req["signing_key"]) if req.get("signing_key") else None,
+            runtime_requires=list(req.get("runtime_requires", [])),
+        ),
+        production_registry(),
+    )
+    m = result.manifest
+    emit({"event": "result", "package": result.path.name, "bytes": result.path.stat().st_size, "package_id": m["package_id"],
+          "models": [{k: x[k] for k in ("path", "format", "precision")} for x in m["models"]], "signed": "signature" in m})
+
+
+def cmd_verify(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """Check a .btpkg the way Vision Runtime does (BT-05.01.17)."""
+    from biotensor_engine.export.package import verify_package
+
+    keys = _read_json(Path(args.trusted_keys)) if args.trusted_keys else {}
+    emit({"event": "result", **verify_package(Path(args.package), keys, args.require_trusted)})
 
 
 def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
@@ -300,6 +394,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--weights-dir")
     p = sub.add_parser("export")
     p.add_argument("--request", required=True)
+    sub.add_parser("targets")
+    p = sub.add_parser("package")
+    p.add_argument("--request", required=True)
+    p = sub.add_parser("verify")
+    p.add_argument("--package", required=True)
+    p.add_argument("--trusted-keys")
+    p.add_argument("--require-trusted", action="store_true")
+    p = sub.add_parser("convert")
+    p.add_argument("--request", required=True)
     p = sub.add_parser("predict")
     p.add_argument("--artifact", required=True)
     p.add_argument("--image", required=True)
@@ -327,13 +430,17 @@ def main(argv: list[str] | None = None) -> int:
 
     emit = _emitter(_protocol_stream())
     commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict,
+                "targets": cmd_targets, "convert": cmd_convert, "package": cmd_package, "verify": cmd_verify,
                 "label": cmd_label, "speed": cmd_speed, "benchmark": cmd_benchmark}
     from biotensor_engine.errors import EngineError, TrainErrorCode
 
     try:
         commands[args.cmd](args, emit)
     except EngineError as e:
-        emit({"event": "error", "code": e.code.value, "message": e.message})
+        error: dict[str, Any] = {"event": "error", "code": e.code.value, "message": e.message}
+        if e.report is not None:  # failed checks, so the user sees why (no paths inside)
+            error["report"] = e.report
+        emit(error)
         return 1
     except (BrokenPipeError, KeyboardInterrupt):
         return 1

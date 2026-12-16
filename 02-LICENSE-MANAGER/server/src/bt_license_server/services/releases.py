@@ -5,7 +5,8 @@ A release row is the record of an installer that was built, signed and uploaded 
 Published releases appear in GET /v1/releases (download page) and in the update manifest; withdrawing one
 removes it from both and refuses new download links. Nothing is deleted: the audit trail must show what was out.
 
-The installer files themselves are not stored here (they live under BT_LICENSE_DOWNLOAD_BASE_URL).
+The installer files themselves are not stored here: they sit in the gateway's download folder (BT_LICENSE_DOWNLOAD_FILES_DIR),
+and file_name / size must match the file there or the release is not offered (BT-03.01.51).
 """
 from __future__ import annotations
 

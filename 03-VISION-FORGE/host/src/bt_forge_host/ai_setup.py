@@ -241,8 +241,11 @@ class AiSetupService:
             wheels = sorted(self.wheels.glob("biotensor_engine-*.whl"))
             if not wheels:
                 raise JobFailed(AI_SETUP_FAILED, "the engine package is missing", reason="engine")
+            # The shared model-package library (07-SHARED, not on PyPI) ships next to the engine wheel.
+            shared = sorted(self.wheels.glob("biotensor_package-*.whl"))[-1:]
             self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
-                         *(source if pack else ["--index-url", PYPI]), str(wheels[-1])], job, env=env)
+                         *(source if pack else ["--index-url", PYPI]), *map(str, shared), str(wheels[-1])],
+                        job, env=env)
             self._step(job, "verify", 0.8)
             check = "import torch, torchvision, biotensor_engine.cli"
             if kind == "cuda":  # the CUDA build really was installed (it still falls back to CPU without a GPU)

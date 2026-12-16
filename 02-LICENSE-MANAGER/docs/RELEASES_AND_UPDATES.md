@@ -1,7 +1,9 @@
 # เวอร์ชันโปรแกรมและ Update Server (BT-06.01.07, BT-06.01.08)
 
 ทั้งสองงานอยู่ใน License Manager (ตาราง `releases`, migration 0008) ไม่มี service ใหม่ ตัวติดตั้งจริงยังเก็บที่
-`BT_LICENSE_DOWNLOAD_BASE_URL/<product>/<version>/` เหมือนเดิม ตาราง `releases` เก็บเฉพาะข้อมูลของเวอร์ชันและ SHA-256
+โฟลเดอร์ดาวน์โหลดของ gateway (`BT_LICENSE_DOWNLOAD_FILES_DIR/<product>/<version>/<file_name>`, BT-03.01.51) ตาราง
+`releases` เก็บเฉพาะข้อมูลของเวอร์ชันและ SHA-256 เวอร์ชันที่ publish แล้วจะแสดงเมื่อไฟล์อยู่บนเซิร์ฟเวอร์และขนาดตรงกับ
+`size` เท่านั้น
 
 ## วงจรของเวอร์ชัน (BT-06.01.07)
 

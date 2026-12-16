@@ -18,7 +18,8 @@ def _download(api, auth, version: str = "0.1.0", redeem: bool = True) -> None:
     assert r.status_code == 201, r.text
     if redeem:
         token = r.json()["url"].rsplit("/", 1)[1]
-        assert api.c.get(f"/v1/downloads/{token}", follow_redirects=False).status_code in (302, 303, 307)
+        r = api.c.get(f"/v1/downloads/{token}", follow_redirects=False)  # gateway sends the file (BT-03.01.51)
+        assert r.status_code == 200 and "X-Accel-Redirect" in r.headers
 
 
 def test_counts_unique_users_and_link_conversion(api, sample_release):

@@ -186,8 +186,13 @@ try {
       links.add(new URL(href, base + route).href);
     }
   }
-  // Only the owner-confirmed address may appear as a mailto link (legal pages).
-  assert.deepEqual([...mailtos], ['mailto:biotensor838@gmail.com']);
+  // Only the owner-confirmed address may appear as a mailto link (legal + Contact Sales, 2026-12-16).
+  for (const href of mailtos)
+    assert.ok(
+      /^mailto:biotensor838@gmail\.com(\?subject=[^&]+)?$/.test(href),
+      'Unexpected mailto: ' + href,
+    );
+  assert.ok(mailtos.size > 0);
   for (const href of links) {
     const url = new URL(href);
     assert.equal(url.origin, base, 'Unexpected external link');
@@ -216,32 +221,44 @@ try {
       'https://www.biotensor.tech' + route,
     );
   }
-  for (const route of [
-    '/products/',
-    '/products/vision-forge/',
-    '/products/tgts/',
-  ]) {
+  // Vision Forge is Early Access since 0.1.0 was released (2026-12-15); everything else is Coming Soon.
+  const expectedAvailability = {
+    '/products/': ['Early Access', 'Coming Soon', 'Coming Soon', 'Coming Soon'],
+    '/products/vision-forge/': ['Early Access'],
+    '/products/tgts/': ['Coming Soon'],
+  };
+  for (const [route, expected] of Object.entries(expectedAvailability)) {
     await page.goto(base + route);
     const statuses = await page
       .locator('.availability')
       .evaluateAll((els) => els.map((el) => el.dataset.availability));
-    assert.ok(statuses.length > 0, route);
-    assert.ok(
-      statuses.every((s) => s === 'Coming Soon'),
-      route,
-    );
+    assert.deepEqual(statuses, expected, route);
   }
+  const earlyAccessRoutes = new Set([
+    '/',
+    '/products/',
+    '/products/vision-forge/',
+    '/download/',
+  ]);
   for (const route of routes) {
     await page.goto(base + route);
     assert.equal(
       await page
         .locator(
-          '.status-available, .status-early-access, .status-pilot, [data-availability="Available"], [data-availability="Early Access"]',
+          '.status-available, .status-pilot, [data-availability="Available"]',
         )
         .count(),
       0,
-      route + ' shows a status other than Coming Soon',
+      route + ' shows Available or Pilot',
     );
+    if (!earlyAccessRoutes.has(route))
+      assert.equal(
+        await page
+          .locator('.status-early-access, [data-availability="Early Access"]')
+          .count(),
+        0,
+        route + ' shows Early Access',
+      );
     const noindex = await page
       .locator('meta[name=robots][content=noindex]')
       .count();
@@ -274,10 +291,10 @@ try {
   await page.goto(base + '/contact/');
   assert.match(
     await page.locator('#contact').innerText(),
-    /not available|ยังไม่เปิดรับ/,
+    /biotensor838@gmail\.com/,
   );
   results.checks.push(
-    'All internal links on 24 routes, no non-Coming-Soon statuses, legal drafts and account pages noindex, token pages no-referrer and token removed from URL, no-API fallback on download/account, sitemap, robots, 404, canonical URLs, product statuses, contact fallback',
+    'All internal links on 24 routes, only Vision Forge is Early Access (no Available / Pilot), legal drafts and account pages noindex, token pages no-referrer and token removed from URL, no-API fallback on download/account, sitemap, robots, 404, canonical URLs, product statuses, sales email',
   );
   await page.goto(base);
   assert.equal(await page.locator('.product-card').count(), 4);
@@ -285,11 +302,11 @@ try {
     await page
       .locator('.availability')
       .evaluateAll((els) => els.map((el) => el.dataset.availability)),
-    Array(4).fill('Coming Soon'),
+    ['Early Access', 'Coming Soon', 'Coming Soon', 'Coming Soon'],
   );
   assert.match(
     await page.locator('#contact').innerText(),
-    /not available|ยังไม่เปิดรับ/,
+    /biotensor838@gmail\.com/,
   );
   await page.locator('.home-hero a[href="#products"]').click();
   assert.equal(new URL(page.url()).hash, '#products');

@@ -13,6 +13,7 @@ DETR-like): ``pred_logits`` [B, Q, C + 1] (last column = no object), ``pred_boxe
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Mapping
 from typing import Any
@@ -78,6 +79,15 @@ class Detector(nn.Module):
         self.num_classes = num_classes
         self.masks = masks
 
+    # Conversion hints (BT-05.01.02): pred_masks holds probabilities, and the traceable graph takes one image.
+    mask_is_probability = True
+    export_batch_size = 1
+    int8_node_scope = "/backbone/"
+
+    def export_module(self, precision: str = "fp32") -> nn.Module:
+        """Traceable one-image graph; ``fp16`` runs backbone and heads in half precision (BT-05.01.07)."""
+        return ExportableDetector(self, half=precision == "fp16")
+
     def detect(self, x: torch.Tensor) -> list[dict[str, torch.Tensor]]:
         """Raw torchvision detections (labels 1..C, boxes xyxy in input pixels, masks [N, 1, H, W])."""
         out: list[dict[str, torch.Tensor]] = self.net(list(x))
@@ -118,6 +128,126 @@ class Detector(nn.Module):
         if masks is not None:
             out["pred_masks"] = masks
         return out
+
+
+class _Half(nn.Module):
+    """Runs a sub-module in float16 and returns float32 (inputs / outputs: tensor, list, tuple or dict)."""
+
+    def __init__(self, inner: nn.Module) -> None:
+        super().__init__()
+        self.inner = inner.half()
+        self.out_channels = getattr(inner, "out_channels", None)
+
+    @staticmethod
+    def _cast(v: Any, dtype: torch.dtype) -> Any:
+        if isinstance(v, torch.Tensor):
+            return v.to(dtype) if v.is_floating_point() else v
+        if isinstance(v, dict):
+            return type(v)((k, _Half._cast(x, dtype)) for k, x in v.items())
+        if isinstance(v, list | tuple):
+            return type(v)(_Half._cast(x, dtype) for x in v)
+        return v
+
+    def forward(self, *args: Any) -> Any:
+        return self._cast(self.inner(*self._cast(args, torch.float16)), torch.float32)
+
+
+class ExportableDetector(nn.Module):
+    """One-image graph of a Detector for ONNX tracing (BT-05.01.02).
+
+    ``Detector.pack`` uses Python loops and ``int()`` on the number of detections, which a tracer freezes
+    into constants. This module computes the same outputs with tensor operations only, so the count stays
+    dynamic in the graph. Input [1, 3, H, W]; outputs are identical to ``Detector.forward`` for one image.
+    """
+
+    def __init__(self, detector: Detector, half: bool = False) -> None:
+        super().__init__()
+        # a copy whenever the graph is changed below, so the caller's model is never modified
+        self.net = copy.deepcopy(detector.net) if half or detector.masks else detector.net
+        self.num_classes = detector.num_classes
+        self.masks = detector.masks
+        if self.masks:
+            # torchvision pastes masks with a scripted Python loop (an ONNX Loop that OpenVINO cannot convert);
+            # keep the 28x28 masks here and paste them with tensor operations in forward (paste_masks).
+            self.net.transform.postprocess = _postprocess_keep_masks
+        if half:
+            # compute-heavy parts in FP16; anchors, box decoding, NMS, ROI sampling and mask pasting stay FP32
+            n = self.net
+            n.backbone = _Half(n.backbone)
+            n.rpn.head = _Half(n.rpn.head)
+            n.roi_heads.box_head = _Half(n.roi_heads.box_head)
+            n.roi_heads.box_predictor = _Half(n.roi_heads.box_predictor)
+            if getattr(n.roi_heads, "mask_head", None) is not None:
+                n.roi_heads.mask_head = _Half(n.roi_heads.mask_head)
+                n.roi_heads.mask_predictor = _Half(n.roi_heads.mask_predictor)
+
+    def forward(self, x: torch.Tensor) -> dict[str, torch.Tensor]:
+        h, w = x.shape[-2], x.shape[-1]
+        d = self.net([x[0]])[0]
+        q, c = MAX_DETECTIONS, self.num_classes
+        s = d["scores"][:q].clamp(1e-6, 1 - 1e-6)
+        n = s.shape[0]
+        labels = (d["labels"][:q] - 1).clamp(0, c - 1)
+        hit = labels.unsqueeze(1) == torch.arange(c, device=x.device).unsqueeze(0)  # [n, c]
+        cls = torch.where(hit, torch.log(s).unsqueeze(1), torch.full_like(hit, NO_OBJECT_LOGIT, dtype=s.dtype))
+        rows = torch.cat([cls, torch.log1p(-s).unsqueeze(1)], dim=1)
+        empty_row = torch.cat([torch.full((q, c), NO_OBJECT_LOGIT, device=x.device), torch.zeros((q, 1), device=x.device)], 1)
+        logits = torch.cat([rows, empty_row[n:]], dim=0)
+        xyxy = d["boxes"][:q]
+        cxcywh = torch.stack(
+            [(xyxy[:, 0] + xyxy[:, 2]) / 2 / w, (xyxy[:, 1] + xyxy[:, 3]) / 2 / h,
+             (xyxy[:, 2] - xyxy[:, 0]) / w, (xyxy[:, 3] - xyxy[:, 1]) / h], dim=1)
+        boxes = torch.cat([cxcywh, torch.zeros((q, 4), device=x.device)[n:]], dim=0)
+        out = {"pred_logits": logits.unsqueeze(0), "pred_boxes": boxes.unsqueeze(0)}
+        if self.masks:
+            mh, mw = max(1, int(h) // MASK_STRIDE), max(1, int(w) // MASK_STRIDE)
+            full = paste_masks(d["masks"][:q], xyxy, int(h), int(w))
+            m = F.interpolate(full.unsqueeze(1), size=(mh, mw), mode="bilinear", align_corners=False)[:, 0]
+            out["pred_masks"] = torch.cat([m, torch.zeros((q, mh, mw), device=x.device)[n:]], dim=0).unsqueeze(0)
+        return out
+
+
+def _postprocess_keep_masks(result: list[dict[str, torch.Tensor]], image_shapes: list[tuple[int, int]],
+                            original_image_sizes: list[tuple[int, int]]) -> list[dict[str, torch.Tensor]]:
+    """torchvision's GeneralizedRCNNTransform.postprocess without pasting the masks (boxes are still rescaled)."""
+    from torchvision.models.detection.transform import resize_boxes
+
+    for pred, im_s, o_im_s in zip(result, image_shapes, original_image_sizes, strict=True):
+        pred["boxes"] = resize_boxes(pred["boxes"], im_s, o_im_s)
+    return result
+
+
+def paste_masks(masks: torch.Tensor, boxes: torch.Tensor, h: int, w: int) -> torch.Tensor:
+    """Loop-free equivalent of torchvision.models.detection.roi_heads.paste_masks_in_image (padding 1).
+
+    torchvision pads each M x M mask by one pixel, widens its box by (M+2)/M, truncates the box to whole pixels,
+    resizes the mask to the box (bilinear, align_corners=False) and copies it into an empty picture. Bilinear
+    resizing to a w-pixel box samples padded-mask coordinate (j+0.5)*(M+2)/w-0.5 for pixel j, clamped to the edge;
+    grid_sample with border padding computes exactly that from u = (2j+1)/w-1. Outside the box the picture is 0.
+    masks [n, 1, M, M] (probabilities), boxes [n, 4] xyxy in pixels; returns [n, h, w].
+    """
+    m = masks.shape[-1]
+    padded = F.pad(masks, (1, 1, 1, 1))
+    scale = (m + 2) / m
+    w_half = (boxes[:, 2] - boxes[:, 0]) * 0.5 * scale
+    h_half = (boxes[:, 3] - boxes[:, 1]) * 0.5 * scale
+    x_c = (boxes[:, 2] + boxes[:, 0]) * 0.5
+    y_c = (boxes[:, 3] + boxes[:, 1]) * 0.5
+    x0, x1 = (x_c - w_half).to(torch.int64), (x_c + w_half).to(torch.int64)  # truncation, as torchvision
+    y0, y1 = (y_c - h_half).to(torch.int64), (y_c + h_half).to(torch.int64)
+    bw = (x1 - x0 + 1).clamp(min=1).to(masks.dtype)
+    bh = (y1 - y0 + 1).clamp(min=1).to(masks.dtype)
+    px = torch.arange(w, device=masks.device, dtype=torch.int64)
+    py = torch.arange(h, device=masks.device, dtype=torch.int64)
+    u = (2 * (px.unsqueeze(0) - x0.unsqueeze(1)).to(masks.dtype) + 1) / bw.unsqueeze(1) - 1  # [n, w]
+    v = (2 * (py.unsqueeze(0) - y0.unsqueeze(1)).to(masks.dtype) + 1) / bh.unsqueeze(1) - 1  # [n, h]
+    n = masks.shape[0]
+    grid = torch.stack([u.unsqueeze(1).expand(n, h, w), v.unsqueeze(2).expand(n, h, w)], dim=-1)
+    pasted = F.grid_sample(padded, grid, mode="bilinear", padding_mode="border", align_corners=False)[:, 0]
+    inside_x = (px.unsqueeze(0) >= x0.unsqueeze(1)) & (px.unsqueeze(0) <= x1.unsqueeze(1))  # [n, w]
+    inside_y = (py.unsqueeze(0) >= y0.unsqueeze(1)) & (py.unsqueeze(0) <= y1.unsqueeze(1))  # [n, h]
+    inside = inside_y.unsqueeze(2) & inside_x.unsqueeze(1)
+    return torch.where(inside, pasted, torch.zeros_like(pasted))
 
 
 def build_detector(config: Mapping[str, Any], masks: bool,

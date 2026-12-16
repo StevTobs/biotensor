@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+# Model packages and model files are never committed (customer / proprietary data)
+*.btpkg
+*.onnx
+*.engine
+*.tflite
+*.hef

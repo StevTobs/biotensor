@@ -35,6 +35,9 @@ def _browser(p):
 def server(tmp_path):
     env = Env(tmp_path)
     env.env["BT_LICENSE_ADMIN_STATIC_DIR"] = str(Path(__file__).resolve().parents[2] / "admin-dashboard")
+    empty = tmp_path / "releases.empty.json"  # console releases only; the packaged catalog lists the real 0.1.0
+    empty.write_text('{"version": 1, "releases": []}', encoding="utf-8")
+    env.env["BT_LICENSE_RELEASES_FILE"] = str(empty)
     env.admin("migrate")
     env.admin("keys", "init")
     out = env.admin("create-staff", "--email", "ops@example.com", "--name", "Sample Ops", "--role", "bt_admin",

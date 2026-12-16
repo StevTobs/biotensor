@@ -1,0 +1,8 @@
+# ติดตั้งบน production แล้ว 2026-12-15 เป็น /etc/cron.d/biotensor-backup-prune: ลบสำเนาสำรองที่อายุเกิน 30 วัน ทุกวัน 04:00 UTC (DECISION_REQUIRED E-4)
+# ติดตั้งเมื่อเจ้าของอนุมัติ: cp เป็น /etc/cron.d/biotensor-backup-prune (root, 644)
+# ลบเฉพาะ: dump ฐานข้อมูล (bt-license-*.dump) และ tar ของ /opt/biotensor (opt-biotensor-*.tgz)
+# ไม่ลบ: key backup ที่เข้ารหัส (*.gpg), /opt/biotensor-secrets, volume ของ Docker
+# ทดลองก่อน (ไม่ลบ): find /opt/biotensor-backups -type f \( -name 'bt-license-*.dump' -o -name 'opt-biotensor-*.tgz' \) -mtime +30 -print
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+0 4 * * * root find /opt/biotensor-backups -type f \( -name 'bt-license-*.dump' -o -name 'opt-biotensor-*.tgz' \) -mtime +30 -print -delete >> /var/log/biotensor-backup-prune.log 2>&1

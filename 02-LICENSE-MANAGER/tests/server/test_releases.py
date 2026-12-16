@@ -20,6 +20,14 @@ REL = "/v1/admin/releases"
 SHA = "ab" * 32
 
 
+@pytest.fixture(autouse=True)
+def _empty_catalog(ctx, tmp_path: Path) -> None:
+    """Only console releases in these tests: the packaged catalog lists the real 0.1.0 installer (BT-03.01.51)."""
+    path = tmp_path / "releases.empty.json"
+    path.write_text(json.dumps({"version": 1, "releases": []}), encoding="utf-8")
+    object.__setattr__(ctx.settings, "releases_file", path)
+
+
 def _file(platform: str = "windows-x64") -> dict:
     return {"platform": platform, "file_name": f"BIOTENSOR-Sample-{platform}.exe", "sha256": SHA, "size": 123_456}
 
@@ -63,8 +71,11 @@ def test_lifecycle_draft_publish_withdraw(api):
     assert pub["status"] == "published" and pub["published_at"]
     assert _publish(api, csrf, pub) == pub  # repeated publish: same answer, no second audit
     listed = api.c.get("/v1/releases").json()["releases"]
+    f = _file()
     assert listed == [{"product": "vision-forge", "version": "1.0.0", "released_at": pub["published_at"][:10],
-                       "platforms": ["windows-x64"]}]
+                       "platforms": ["windows-x64"],
+                       "files": [{"platform": f["platform"], "name": f["file_name"], "size": f["size"],
+                                  "sha256": f["sha256"]}]}]
     r = api.c.post(f"{REL}/{rel['release_id']}/withdraw", headers=csrf, json={"row_version": pub["row_version"],
                                                                              "reason": "crash on start (sample)"})
     assert r.status_code == 200 and r.json()["status"] == "withdrawn"

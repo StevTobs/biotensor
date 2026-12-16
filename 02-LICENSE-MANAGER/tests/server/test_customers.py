@@ -178,7 +178,8 @@ def test_detail_summarises_licences_activations_downloads(api, sample_release):
     link = api.c.post("/v1/downloads", headers=auth, json={"product": "vision-forge", "version": "0.1.0"})
     assert link.status_code == 201
     token = link.json()["url"].rsplit("/", 1)[1]
-    assert api.c.get(f"/v1/downloads/{token}", follow_redirects=False).status_code in (302, 303, 307)
+    r = api.c.get(f"/v1/downloads/{token}", follow_redirects=False)  # gateway sends the file (BT-03.01.51)
+    assert r.status_code == 200 and "X-Accel-Redirect" in r.headers
     org = api.org_id(auth)
     api.admin_login("bt_support")
     d = api.c.get(f"{URL}/{org}").json()

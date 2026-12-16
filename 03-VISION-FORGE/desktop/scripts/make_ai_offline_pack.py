@@ -38,6 +38,7 @@ from bt_forge_host.ai_setup import (
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent.parent / "engine"
+SHARED_PACKAGE = HERE.parent.parent.parent / "07-SHARED" / "shared-sdk" / "btpkg"
 WEIGHTS_JSON = ENGINE / "biotensor_engine" / "models" / "weights.json"
 PIP = "pip==25.3"
 TARGET = ["--platform", "win_amd64", "--python-version", "3.12", "--only-binary=:all:"]
@@ -47,8 +48,13 @@ def engine_requirements() -> list[str]:
     """The engine's own runtime dependencies other than torch / torchvision (those come from the PyTorch index)."""
     import tomllib
 
-    deps = tomllib.loads((ENGINE / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
-    return [d.split("#")[0].strip() for d in deps if not d.startswith(("torch", "torchvision"))]
+    def deps(pyproject: Path) -> list[str]:
+        return tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["dependencies"]
+
+    # biotensor-package (07-SHARED) is not on PyPI: its wheel ships next to the engine wheel, so only its own
+    # dependencies go into the pack.
+    names = deps(ENGINE / "pyproject.toml") + deps(SHARED_PACKAGE / "pyproject.toml")
+    return [d.split("#")[0].strip() for d in names if not d.startswith(("torch", "torchvision", "biotensor-"))]
 
 
 def download(args: list[str], dest: Path) -> None:

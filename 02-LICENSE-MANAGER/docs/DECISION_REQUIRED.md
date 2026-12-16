@@ -56,6 +56,12 @@
 
 ทำแล้ว: `close-account`, `retention`, `export-user` (คู่มือ: [PRIVACY_OPERATIONS.md](PRIVACY_OPERATIONS.md)) ยังไม่ได้รันบน production
 
+**เจ้าของอนุมัติ "ใช้ตามที่เสนอ" (2026-12-14):** E-1 90 วัน · E-2 1 ปี · E-3 ทางเลือก ก. (ยอมรับ ตรงกับข้อความเว็บ) · E-4 เก็บ backup ฐานข้อมูล 30 วัน · E-5 ทำแล้ว (`PATCH /v1/me`, PR #16) · E-6 journald `MaxRetentionSec=365day` · E-7 ติดตั้ง cron หลังดูผล `--dry-run`
+
+ผล `retention --dry-run` บน production (2026-12-14): ทุกรายการเป็น 0 (ยังไม่มีบัญชีที่ปิด ไม่มีบันทึกอายุเกิน 1 ปี) · backup ที่อายุเกิน 30 วัน: 0 ไฟล์
+
+**ติดตั้งบน production แล้ว 2026-12-15 (เจ้าของอนุมัติ):** `/etc/cron.d/biotensor-license-retention` (E-7, ทุกวัน 03:30 UTC — รันครั้งแรกด้วยมือแล้ว ไม่มีข้อมูลถูกลบ) · `/etc/cron.d/biotensor-backup-prune` (E-4, 04:00 UTC) · journald `MaxRetentionSec=365day` + Docker `log-driver: journald` (E-6 — container ทุกตัวสร้างใหม่ เว็บหยุดราว 20 วินาที) · สำรองก่อนติดตั้ง `20261215T172326Z`
+
 | # | เรื่อง | ค่าที่ใช้ไปก่อน | ต้องตัดสินใจ |
 |---|---|---|---|
 | E-1 | ลบ/ทำให้ระบุตัวตนไม่ได้หลังปิดบัญชี | 90 วัน (`CLOSED_ACCOUNT_RETENTION`) ตรงกับเว็บ | ยืนยัน 90 วัน — เหตุที่ไม่ลบทันที: ให้เวลาเปลี่ยนใจ/ตรวจข้อโต้แย้ง และ backup ฐานข้อมูลเก่าหมดอายุไปพร้อมกัน |
@@ -64,7 +70,7 @@
 | E-4 | สำเนา backup ฐานข้อมูล | `/opt/biotensor-backups` ไม่มีการลบอัตโนมัติ — ข้อมูลที่ลบแล้วยังอยู่ใน backup เก่า | เสนอ: เก็บ backup ฐานข้อมูล 30 วัน แล้วลบ (key backup ที่เข้ารหัสเก็บต่อ) |
 | E-5 | คำขอแก้ไขข้อมูล (Privacy ข้อ 7) | ยังไม่มีเครื่องมือ ผู้ใช้แก้ชื่อเองไม่ได้ เจ้าหน้าที่ต้องแก้ในฐานข้อมูลด้วยมือ | เสนอ: `PATCH /v1/me` (ชื่อ, การรับข่าวสาร) + หน้าแก้ในเว็บ เป็นงานถัดไป |
 | E-6 | log ของ Docker / nginx | ยังไม่จำกัดอายุ (json-file ค่าเริ่มต้น) | เลือก journald `MaxRetentionSec=365day` (แนะนำ) หรือ json-file จำกัดขนาด — ต้อง recreate container (gateway หยุดไม่กี่วินาที) |
-| E-7 | cron ลบตามระยะเวลา | ยังไม่ติดตั้ง (`deployment/privacy-retention.cron.example`) | อนุมัติให้ติดตั้งหลัง deploy และหลังรัน `--dry-run` บน production ให้ดูผลก่อน |
+| E-7 | cron ลบตามระยะเวลา | ติดตั้งแล้ว 2026-12-15 (`deployment/privacy-retention.cron.example`) | อนุมัติให้ติดตั้งหลัง deploy และหลังรัน `--dry-run` บน production ให้ดูผลก่อน |
 
 ### ข้อความบนเว็บที่ไม่ตรงกับระบบ (ส่ง BT-02)
 
@@ -95,5 +101,5 @@
 | F-1 | ระยะที่ admin ตั้งได้ | **เจ้าของตัดสิน 2026-12-14:** ไม่จำกัด แต่ไม่ควรเกิน 30 วัน → เกิน 30 วันต้องใส่เหตุผล (server ตรวจ, เก็บใน audit, Dashboard เตือน) · เพดานกันพิมพ์ผิด 365 วัน | – |
 | F-2 | trial ที่ออกไปแล้วตอน 90 วันแต่ยังไม่เริ่มนับ | **เจ้าของตัดสิน 2026-12-14: ไม่เก็บ 90 วัน** → production 2 รายการปรับเป็นค่าเริ่มต้น 7 วันแล้ว (สำรอง DB ก่อน, audit `license.update` เหตุผล "owner decision 2026-12-14") | – |
 | F-3 | trial ที่เริ่มนับแล้ว | ไม่แตะ (`expires_at` เดิม) | – |
-| F-4 | เอกสาร 00-MASTER ยังเขียน 90 วัน: FEATURE_MATRIX.md, LICENSE_ARCHITECTURE.md, PRODUCT_PORTFOLIO.md, BIOTENSOR_MASTER_BLUEPRINT.md, DEVELOPMENT_STANDARD.md, Checklist ("Lite ฟรี 90 วัน") | BT-03 ไม่แก้ (นอกโฟลเดอร์งาน) | เจ้าของเลือกผู้แก้ (แนะนำ: agent เอกสารกลาง / เจ้าของ) ห้าม agent ติ๊ก Checklist เอง |
+| F-4 | เอกสาร 00-MASTER ยังเขียน 90 วัน: FEATURE_MATRIX.md, LICENSE_ARCHITECTURE.md, PRODUCT_PORTFOLIO.md, BIOTENSOR_MASTER_BLUEPRINT.md, DEVELOPMENT_STANDARD.md, Checklist ("Lite ฟรี 90 วัน") | **แก้แล้ว 2026-12-16** (เจ้าของสั่ง BT-03) — Checklist แก้เฉพาะชื่อรายการ ไม่ได้ติ๊ก | — |
 | F-5 | `catalog_version` | คงที่ 1 (เปลี่ยนแค่ระยะ trial ไม่ใช่ entitlement) | – |

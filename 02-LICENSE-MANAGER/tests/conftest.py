@@ -43,7 +43,7 @@ def postgres_url() -> str | None:
 def make_ctx(tmp_path: Path, url: str | None = None, **overrides: Any) -> AppContext:
     url = url or f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
     settings = Settings(env="test", database_url=url, keys_dir=tmp_path / "keys", cookie_secure=False,
-                        download_base_url="https://downloads.example.invalid", admin_static_dir=None,
+                        download_internal_path="/_protected_downloads", admin_static_dir=None,
                         design_system_dir=None, **overrides)
     if not url.startswith("sqlite"):
         migrate.downgrade(url, "base")  # shared PostgreSQL test database: start every test from an empty schema
@@ -75,7 +75,8 @@ def ctx(tmp_path: Path) -> AppContext:
 @pytest.fixture
 def sample_release(ctx: AppContext, tmp_path: Path) -> dict[str, str]:
     """A SAMPLE release (test data only, no installer exists) so download tests have something to link to."""
-    release = {"product": "vision-forge", "version": "0.1.0", "released_at": "2026-12-01", "platforms": ["windows-x64"]}
+    release = {"product": "vision-forge", "version": "0.1.0", "released_at": "2026-12-01", "platforms": ["windows-x64"],
+               "files": [{"platform": "windows-x64", "name": "Sample-Setup-0.1.0.exe", "size": 4, "sha256": "0" * 64}]}
     path = tmp_path / "releases.sample.json"
     path.write_text(json.dumps({"version": 1, "releases": [release]}), encoding="utf-8")
     object.__setattr__(ctx.settings, "releases_file", path)

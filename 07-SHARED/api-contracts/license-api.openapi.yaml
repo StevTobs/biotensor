@@ -550,7 +550,7 @@ paths:
         - { name: product, in: path, required: true, schema: { enum: [vision-forge, vision-runtime] } }
         - { name: current, in: query, required: true, schema: { $ref: '#/components/schemas/SemVer' } }
         - { name: channel, in: query, schema: { enum: [stable, beta], default: stable } }
-        - { name: platform, in: query, schema: { enum: [windows-x64, linux-x64, linux-arm64], default: windows-x64 } }
+        - { name: platform, in: query, schema: { enum: [windows-x64, macos-arm64, linux-x64, linux-arm64], default: windows-x64 } }
       responses:
         '200':
           description: Signed manifest
@@ -607,6 +607,11 @@ paths:
               properties:
                 product: { enum: [vision-forge, vision-runtime] }
                 version: { type: string, pattern: '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' }
+                platform:
+                  enum: [windows-x64, macos-arm64, linux-x64, linux-arm64]
+                  description: >-
+                    Which installer of the release (one of its `files[].platform`). Left out = the
+                    windows-x64 file (clients from before Mac was offered). No file for it = 404 BT-LIC-4404.
       responses:
         '201':
           description: Link created
@@ -1750,7 +1755,7 @@ components:
       required: [platform, file_name, sha256, size]
       additionalProperties: false
       properties:
-        platform: { enum: [windows-x64, linux-x64, linux-arm64] }
+        platform: { enum: [windows-x64, macos-arm64, linux-x64, linux-arm64] }
         file_name: { type: string, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$' }
         sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
         size: { type: integer, minimum: 1 }

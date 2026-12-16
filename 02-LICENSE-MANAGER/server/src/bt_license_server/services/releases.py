@@ -27,7 +27,7 @@ from ..signing import canonical_json
 
 PRODUCTS = ("vision-forge", "vision-runtime")
 CHANNELS = ("stable", "beta")
-PLATFORMS = ("windows-x64", "linux-x64", "linux-arm64")
+PLATFORMS = ("windows-x64", "macos-arm64", "linux-x64", "linux-arm64")
 SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$")
 MANIFEST_TTL = timedelta(hours=24)
 MANIFEST_CONTEXT = b"BT-UPDATE-MANIFEST-V1\n"  # domain separation: a manifest signature is never a valid lease signature

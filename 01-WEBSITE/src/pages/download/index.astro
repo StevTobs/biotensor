@@ -23,8 +23,8 @@ import '../../styles/account.css';
         />
       </h1><p class="lead">
         <T
-          en="Vision Forge is available as Early Access for Windows 64-bit. Vision Runtime has not been released yet; it will appear here when its installer is ready. A verified BIOTENSOR account is required to download."
-          th="Vision Forge เปิดให้ทดลองใช้แบบ Early Access สำหรับ Windows 64-bit ส่วน Vision Runtime ยังไม่เปิดตัว จะแสดงที่หน้านี้เมื่อตัวติดตั้งพร้อม ต้องมีบัญชี BIOTENSOR ที่ยืนยันอีเมลแล้วจึงดาวน์โหลดได้"
+          en="Vision Forge is available as Early Access for Windows 64-bit, with a preview for Mac (Apple silicon). Vision Runtime has not been released yet; it will appear here when its installer is ready. A verified BIOTENSOR account is required to download."
+          th="Vision Forge เปิดให้ทดลองใช้แบบ Early Access สำหรับ Windows 64-bit และรุ่นทดลองสำหรับ Mac (Apple silicon) ส่วน Vision Runtime ยังไม่เปิดตัว จะแสดงที่หน้านี้เมื่อตัวติดตั้งพร้อม ต้องมีบัญชี BIOTENSOR ที่ยืนยันอีเมลแล้วจึงดาวน์โหลดได้"
         />
       </p>
     </div>
@@ -197,7 +197,17 @@ import '../../styles/account.css';
 
   const platformName: Record<string, string> = {
     'windows-x64': 'Windows 64-bit',
+    'macos-arm64': 'macOS (Apple silicon)',
     'linux-x64': 'Linux 64-bit',
+  };
+  /** Button text per installer; one button per file so each platform gets its own installer. */
+  const platformButton: Record<string, { en: string; th: string }> = {
+    'windows-x64': {
+      en: 'Download for Windows',
+      th: 'ดาวน์โหลดสำหรับ Windows',
+    },
+    'macos-arm64': { en: 'Download for Mac', th: 'ดาวน์โหลดสำหรับ Mac' },
+    'linux-x64': { en: 'Download for Linux', th: 'ดาวน์โหลดสำหรับ Linux' },
   };
   function sizeText(bytes: number): string {
     if (!Number.isFinite(bytes) || bytes <= 0) return '';
@@ -243,34 +253,58 @@ import '../../styles/account.css';
             p.append(label, ' ', code);
             return p;
           });
-        const button = el(
-          'button',
-          { en: 'Download', th: 'ดาวน์โหลด' },
-          'button button-primary',
-        );
-        button.type = 'button';
-        button.addEventListener('click', () =>
-          buttonBusy(button, async () => {
-            showMessage(message, null);
-            actions.replaceChildren();
-            const result = await api<{ url: string; expires_at: string }>(
-              '/downloads',
-              {
-                method: 'POST',
-                body: { product: release.product, version: release.version },
-              },
-            );
-            if (result.ok && result.data?.url) {
-              // One-time link, valid 10 minutes: open it now, never store it.
-              location.assign(result.data.url);
-              return;
-            }
-            if (!result.ok) showDownloadError(result);
-          }).catch(() => undefined),
-        );
+        const download = (platform: string | null) => {
+          const button = el(
+            'button',
+            (platform && platformButton[platform]) || {
+              en: 'Download',
+              th: 'ดาวน์โหลด',
+            },
+            'button button-primary',
+          );
+          button.type = 'button';
+          if (platform) button.dataset.platform = platform;
+          button.addEventListener('click', () =>
+            buttonBusy(button, async () => {
+              showMessage(message, null);
+              actions.replaceChildren();
+              const result = await api<{ url: string; expires_at: string }>(
+                '/downloads',
+                {
+                  method: 'POST',
+                  body: {
+                    product: release.product,
+                    version: release.version,
+                    ...(platform ? { platform } : {}),
+                  },
+                },
+              );
+              if (result.ok && result.data?.url) {
+                // One-time link, valid 10 minutes: open it now, never store it.
+                location.assign(result.data.url);
+                return;
+              }
+              if (!result.ok) showDownloadError(result);
+            }).catch(() => undefined),
+          );
+          return button;
+        };
         const row = el('div', undefined, 'account-actions');
-        row.append(button);
-        item.append(title, meta, ...checks, row);
+        if (files.length) row.append(...files.map((f) => download(f.platform)));
+        else row.append(download(null));
+        const notes = files.some((f) => f.platform === 'macos-arm64')
+          ? [
+              el(
+                'p',
+                {
+                  en: 'Mac (Apple silicon, preview): the app is not notarized by Apple yet. The first time, open the dmg, drag the app to Applications, open it once, then go to System Settings > Privacy & Security and choose "Open Anyway".',
+                  th: 'Mac (Apple silicon, รุ่นทดลอง): โปรแกรมยังไม่ผ่านการรับรอง (notarize) จาก Apple ครั้งแรกให้เปิดไฟล์ dmg ลากโปรแกรมไปที่ Applications เปิดหนึ่งครั้ง แล้วไปที่ System Settings > Privacy & Security เลือก "Open Anyway"',
+                },
+                'license-meta',
+              ),
+            ]
+          : [];
+        item.append(title, meta, ...checks, row, ...notes);
         return item;
       }),
     );

@@ -840,7 +840,7 @@ async function loadTelemetry(qs) {
 
 // ------------------------------------------------------------------ application versions (BT-06.01.07)
 
-const PLATFORMS = ["windows-x64", "linux-x64", "linux-arm64"];
+const PLATFORMS = ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"];
 const RELEASE_TH = { draft: "ร่าง", published: "เผยแพร่แล้ว", withdrawn: "ถอนแล้ว" };
 
 loaders.releases = async () => {

@@ -12,7 +12,7 @@
     "type": { "const": "bt.update-manifest" },
     "product": { "enum": ["vision-forge", "vision-runtime"] },
     "channel": { "enum": ["stable", "beta"] },
-    "platform": { "enum": ["windows-x64", "linux-x64", "linux-arm64"] },
+    "platform": { "enum": ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"] },
     "current_version": { "$ref": "#/$defs/semver" },
     "update_available": { "type": "boolean" },
     "mandatory": { "type": "boolean", "description": "true when current_version is older than latest.min_supported_version" },
@@ -38,7 +38,7 @@
                 "additionalProperties": false,
                 "required": ["platform", "file_name", "sha256", "size"],
                 "properties": {
-                  "platform": { "enum": ["windows-x64", "linux-x64", "linux-arm64"] },
+                  "platform": { "enum": ["windows-x64", "macos-arm64", "linux-x64", "linux-arm64"] },
                   "file_name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$", "maxLength": 200 },
                   "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
                   "size": { "type": "integer", "minimum": 1 }

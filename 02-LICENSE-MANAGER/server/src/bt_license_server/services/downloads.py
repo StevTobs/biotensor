@@ -73,8 +73,9 @@ def published(ctx: AppContext, session: Session | None = None) -> list[dict[str,
 
     A version that exists in the console but is not published there (draft or withdrawn) is hidden even if the
     file lists it, so a withdrawal takes effect at once. A release is listed only with at least one valid file.
-    When BT_LICENSE_DOWNLOAD_FILES_DIR is set (the same folder the gateway serves, mounted read-only), a release
-    whose file is missing or has another size is hidden, so the site never offers a link to nothing.
+    When BT_LICENSE_DOWNLOAD_FILES_DIR is set (the same folder the gateway serves, mounted read-only), a file
+    that is missing or has another size is left out (and a release with none left is hidden), so the site never
+    offers a link to nothing.
     """
     if session is None:
         with ctx.db.session() as s:
@@ -91,9 +92,11 @@ def published(ctx: AppContext, session: Session | None = None) -> list[dict[str,
                                         "files": files, "channel": r.channel}
     out = []
     for r in rows.values():
-        files = r["files"]
-        if not files or not all(_on_disk(ctx, r["product"], r["version"], f) for f in files):
+        # each installer is offered only once it is on disk with the right size; no installer = no release
+        files = [f for f in r["files"] or [] if _on_disk(ctx, r["product"], r["version"], f)]
+        if not files:
             continue
+        r = {**r, "files": files}
         out.append({**r, "platforms": sorted({f["platform"] for f in files})})
     return out
 
@@ -113,20 +116,35 @@ def _release(ctx: AppContext, session: Session, product: str, version: str) -> d
     return next((r for r in published(ctx, session) if r["product"] == product and r["version"] == version), None)
 
 
-def create_link(ctx: AppContext, session: Session, user: User, product: str, version: str, ip: str | None) -> dict:
+DEFAULT_PLATFORM = "windows-x64"
+
+
+def _file_for(release: dict[str, Any], platform: str | None) -> dict[str, Any] | None:
+    """The installer for ``platform``; None (old clients, old links) = Windows, else the release's first file."""
+    files = release["files"]
+    if platform is None:
+        return next((f for f in files if f["platform"] == DEFAULT_PLATFORM), files[0] if files else None)
+    return next((f for f in files if f["platform"] == platform), None)
+
+
+def create_link(ctx: AppContext, session: Session, user: User, product: str, version: str, ip: str | None,
+                platform: str | None = None) -> dict:
     if user.email_verified_at is None:
         raise ProblemError(errors.EMAIL_NOT_VERIFIED)
     if product not in PRODUCTS or not _VERSION.match(version):
         raise ProblemError(errors.VALIDATION, "unknown product or version")
-    if _release(ctx, session, product, version) is None:
-        raise ProblemError(errors.RELEASE_NOT_AVAILABLE)  # no installer yet: never hand out a link to nothing
+    release = _release(ctx, session, product, version)
+    f = _file_for(release, platform) if release else None
+    if f is None:
+        raise ProblemError(errors.RELEASE_NOT_AVAILABLE)  # no installer (for this platform): never link to nothing
     if not ctx.settings.download_internal_path:
         raise ProblemError(errors.UNAVAILABLE, "Downloads are not configured")
     token = new_token()
     expires = ctx.now() + policy.DOWNLOAD_TOKEN_TTL
     session.add(DownloadToken(token_hash=token_hash(token), user_id=user.id, product=product, version=version,
-                              expires_at=expires))
-    audit(session, "download.link", "user", user.id, actor=user.id, ip=ip, product=product, version=version)
+                              platform=f["platform"], expires_at=expires))
+    audit(session, "download.link", "user", user.id, actor=user.id, ip=ip, product=product, version=version,
+          platform=f["platform"])
     return {"url": f"{ctx.settings.api_url}/v1/downloads/{token}", "expires_at": expires.isoformat()}
 
 
@@ -136,14 +154,16 @@ def redeem(ctx: AppContext, session: Session, token: str, ip: str | None) -> Ser
                           .where(DownloadToken.token_hash == token_hash(token), DownloadToken.used_at.is_(None),
                                  DownloadToken.expires_at > ctx.now())
                           .values(used_at=ctx.now())
-                          .returning(DownloadToken.user_id, DownloadToken.product, DownloadToken.version)).first()
+                          .returning(DownloadToken.user_id, DownloadToken.product, DownloadToken.version,
+                                     DownloadToken.platform)).first()
     if row is None:
         raise ProblemError(errors.TOKEN_INVALID)
     release = _release(ctx, session, row.product, row.version)
-    if release is None or not ctx.settings.download_internal_path:
+    f = _file_for(release, row.platform) if release else None
+    if f is None or not ctx.settings.download_internal_path:
         # Withdrawn after the link was made: roll back so the user is not charged a link for nothing.
         raise ProblemError(errors.RELEASE_NOT_AVAILABLE)
-    f = release["files"][0]   # one file per release today (windows-x64); more platforms need a platform on the link
     session.add(Download(user_id=row.user_id, product=row.product, version=row.version))
-    audit(session, "download.redeem", "user", row.user_id, ip=ip, product=row.product, version=row.version)
+    audit(session, "download.redeem", "user", row.user_id, ip=ip, product=row.product, version=row.version,
+          platform=f["platform"])
     return Served(row.product, row.version, f["name"], f["size"])

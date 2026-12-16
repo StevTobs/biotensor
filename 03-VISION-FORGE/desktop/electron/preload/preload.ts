@@ -25,6 +25,7 @@ import type {
   AnnotationFormat,
   FlowGraph,
   UpdateStatus,
+  PicturePreview,
 } from '../../shared/ipc';
 
 const IPC = {
@@ -149,7 +150,10 @@ const bridge: ForgeBridge = {
     importImages: (kind: 'files' | 'folder') =>
       ipcRenderer.invoke(IPC.workImport, kind) as Promise<ForgeResult<{ job_id: string }> | null>,
     predict: (name: string) =>
-      ipcRenderer.invoke(IPC.workPredict, name) as Promise<ForgeResult<{ job_id: string }> | null>,
+      ipcRenderer.invoke(IPC.workPredict, name) as Promise<ForgeResult<{
+        job_id: string;
+        preview: PicturePreview | null;
+      }> | null>,
     reveal: (name: string) => ipcRenderer.invoke(IPC.workReveal, name) as Promise<boolean>,
     importVideo: (opts: { every_seconds: number; max_frames: number }) =>
       ipcRenderer.invoke(IPC.workImportVideo, opts) as Promise<ForgeResult<{ job_id: string }> | null>,
@@ -162,9 +166,10 @@ const bridge: ForgeBridge = {
         job_id: string;
         folder: string;
       }> | null>,
-    predictVideo: (name: string, opts: { frames: number; threshold: number }) =>
+    predictVideo: (name: string, opts: { frames: number; threshold: number; seconds?: number }) =>
       ipcRenderer.invoke(IPC.workPredictVideo, name, { ...opts }) as Promise<ForgeResult<{
         job_id: string;
+        preview: string;
       }> | null>,
     predictFrame: (name: string, dataUrl: string) =>
       ipcRenderer.invoke(IPC.workPredictFrame, name, dataUrl) as Promise<ForgeResult<{

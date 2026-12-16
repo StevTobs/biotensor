@@ -244,11 +244,21 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
         </div>
       )}
       {!canLabel && (
-        <div className="bt-alert bt-alert--warning" role="status" data-testid="dataset-task-note">
-          {tr(
-            'รุ่นนี้ติดป้ายกำกับและ Train ได้เฉพาะ Project แบบ Classification ส่วน Detection / Segmentation กำลังพัฒนา (นำเข้ารูปไว้ก่อนได้)',
-            'This version can label and Train Classification Projects only. Detection / Segmentation are in development (you can import images now).',
-          )}
+        <div className="bt-alert dataset__task-note" role="status" data-testid="dataset-task-note">
+          <span>
+            {project.task === 'detection'
+              ? tr(
+                  'Project แบบ Object Detection: นำเข้ารูปและสร้าง Class ที่หน้านี้ แล้ววาดกรอบรอบวัตถุที่หน้า Annotation',
+                  'Object Detection Project: import pictures and create Classes here, then draw boxes around objects on the Annotation page',
+                )
+              : tr(
+                  'Project แบบ Segmentation: นำเข้ารูปและสร้าง Class ที่หน้านี้ แล้ววาดรูปร่างวัตถุ (Polygon) ที่หน้า Annotation',
+                  'Segmentation Project: import pictures and create Classes here, then draw object outlines (polygons) on the Annotation page',
+                )}{' '}
+            <a href={hrefFor('annotation')} data-testid="dataset-go-annotation">
+              {tr('ไปหน้า Annotation', 'Go to Annotation')}
+            </a>
+          </span>
         </div>
       )}
       {(error ?? listError) && (

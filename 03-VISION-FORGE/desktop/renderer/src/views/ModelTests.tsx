@@ -81,16 +81,24 @@ export function SpeedTest({ info, onDone }: { info: ExportInfo; onDone: () => vo
 export function VideoTest({ name }: { name: string }) {
   const tr = useT();
   const [jobId, setJobId] = useState<string | null>(null);
-  const [frames, setFrames] = useState(30);
+  const [frames, setFrames] = useState(60);
+  const [span, setSpan] = useState<number>(PREVIEW_SECONDS);
+  const [clip, setClip] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const job = useJob<VideoTestResult>(jobId);
 
   const start = async () => {
     setError(null);
-    const res = await window.forge?.work.predictVideo(name, { frames, threshold: 0.5 });
+    const res = await window.forge?.work.predictVideo(name, {
+      frames,
+      threshold: 0.5,
+      ...(span > 0 ? { seconds: span } : {}),
+    });
     if (!res) return;
-    if (res.ok) setJobId(res.value.job_id);
-    else setError(res.error);
+    if (res.ok) {
+      setJobId(res.value.job_id);
+      setClip(res.value.preview);
+    } else setError(res.error);
   };
   const r = job?.status === 'completed' ? job.result : null;
 
@@ -110,6 +118,23 @@ export function VideoTest({ name }: { name: string }) {
               {n}
             </option>
           ))}
+        </select>
+      </label>{' '}
+      <label className="bt-caption">
+        {tr('ช่วงที่ทดสอบ', 'Part tested')}{' '}
+        <select
+          className="bt-select bt-select--sm"
+          value={span}
+          data-testid="export-video-span"
+          onChange={(e) => {
+            setSpan(Number(e.target.value));
+          }}
+        >
+          <option value={PREVIEW_SECONDS}>
+            {tr(`${String(PREVIEW_SECONDS)} วินาทีแรก`, `First ${String(PREVIEW_SECONDS)} s`)}
+          </option>
+          <option value={60}>{tr('1 นาทีแรก', 'First minute')}</option>
+          <option value={0}>{tr('ทั้งวิดีโอ', 'Whole video')}</option>
         </select>
       </label>{' '}
       <button
@@ -136,6 +161,7 @@ export function VideoTest({ name }: { name: string }) {
           {workErrorMessage(job.error)}
         </p>
       )}
+      {r && clip && <VideoPlayback src={clip} result={r} />}
       {r && (
         <div data-testid="export-video-result">
           <p className="bt-caption">
@@ -177,6 +203,136 @@ export function VideoTest({ name }: { name: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+const PREVIEW_SECONDS = 20;
+
+type VideoFrameResult = VideoTestResult['frames'][number];
+
+/** The result in force at time t: the last tested frame at or before t (the first one before that). */
+export function frameAt(frames: VideoFrameResult[], t: number): VideoFrameResult | null {
+  let hit: VideoFrameResult | null = frames[0] ?? null;
+  for (const f of frames) {
+    if (f.time_s <= t + 1e-3) hit = f;
+    else break;
+  }
+  return hit;
+}
+
+/** Plays the tested video (the tested part only) with the model's result for the current moment drawn on it. */
+function VideoPlayback({ src, result }: { src: string; result: VideoTestResult }) {
+  const tr = useT();
+  const ref = useRef<HTMLVideoElement | null>(null);
+  const [t, setT] = useState(0);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const end = result.seconds ?? null;
+
+  useEffect(() => {
+    // smoother than timeupdate (~4 per second): follow the playhead every animation frame while playing
+    let raf = 0;
+    const tick = () => {
+      const v = ref.current;
+      if (v) {
+        if (end !== null && v.currentTime >= end) {
+          v.pause();
+          v.currentTime = end;
+        }
+        setT(v.currentTime);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
+  }, [end]);
+
+  if (failed)
+    return (
+      <p className="bt-caption" data-testid="export-video-noplay">
+        {tr(
+          'เล่นวิดีโอนี้ในโปรแกรมไม่ได้ (เล่นได้: MP4 H.264, WebM) · ผลทดสอบแต่ละเฟรมอยู่ในตารางด้านล่าง',
+          'This video cannot be played in the app (playable: MP4 H.264, WebM) · results per frame are in the table below',
+        )}
+      </p>
+    );
+  const cur = frameAt(result.frames, t);
+  const stroke = size ? Math.max(2, Math.round(Math.max(size.w, size.h) / 300)) : 2;
+  const font = size ? Math.max(12, Math.round(Math.max(size.w, size.h) / 30)) : 12;
+  return (
+    <figure className="export__clip" data-testid="export-video-player">
+      <div className="export__clip-frame">
+        <video
+          ref={ref}
+          src={src}
+          controls
+          muted
+          playsInline
+          autoPlay
+          onLoadedMetadata={(e) => {
+            setSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight });
+          }}
+          onError={() => {
+            setFailed(true);
+          }}
+          onPlay={(e) => {
+            if (end !== null && e.currentTarget.currentTime >= end - 0.05) e.currentTarget.currentTime = 0;
+          }}
+        />
+        {size && cur?.objects && (
+          <svg viewBox={`0 0 ${String(size.w)} ${String(size.h)}`} aria-hidden="true">
+            {cur.objects.slice(0, 20).map((o, i) => (
+              <g key={i}>
+                <rect
+                  x={o.box[0]}
+                  y={o.box[1]}
+                  width={o.box[2]}
+                  height={o.box[3]}
+                  fill="none"
+                  stroke="var(--bt-color-accent, #22d3ee)"
+                  strokeWidth={stroke}
+                />
+                <text
+                  x={o.box[0] + stroke}
+                  y={Math.max(font, o.box[1] - stroke)}
+                  fontSize={font}
+                  fill="var(--bt-color-accent, #22d3ee)"
+                  paintOrder="stroke"
+                  stroke="#000"
+                  strokeWidth={stroke}
+                >
+                  {o.class ?? '?'} {percent(o.score, 0)}
+                </text>
+              </g>
+            ))}
+          </svg>
+        )}
+        {cur && (cur.label || cur.error) && (
+          <span className="export__preview-label" data-testid="export-video-label">
+            {cur.error ? (
+              tr('อ่านเฟรมไม่ได้', 'Unreadable frame')
+            ) : (
+              <>
+                {cur.label?.class ?? '?'} <span className="bt-num">{percent(cur.label?.score ?? 0)}</span>
+              </>
+            )}
+          </span>
+        )}
+      </div>
+      <figcaption className="bt-caption">
+        {end !== null
+          ? tr(
+              `เล่นช่วง ${String(end)} วินาทีแรกที่ทดสอบ · ผลที่แสดงมาจากเฟรมที่ทดสอบล่าสุด ณ เวลานั้น`,
+              `Plays the first ${String(end)} s that were tested · the result shown is from the latest tested frame at that time`,
+            )
+          : tr(
+              'ผลที่แสดงมาจากเฟรมที่ทดสอบล่าสุด ณ เวลานั้น',
+              'The result shown is from the latest tested frame at that time',
+            )}
+      </figcaption>
+    </figure>
   );
 }
 

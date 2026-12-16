@@ -27,14 +27,26 @@ import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
 import { call, useLoad, workErrorMessage } from '../work/work';
 import {
+  BOX_HANDLES,
+  boxHandlePoint,
   copiedShapes,
   copyShapes,
   dragBox,
+  edited,
+  gripAt,
   hitTest,
+  insertPoint,
+  midpoint,
+  movePoint,
+  moveShape,
   paintLine,
+  removePoint,
+  resizeBox,
   rleDecode,
   rleEncode,
   toSaved,
+  type BoxHandle,
+  type Grip,
 } from './geometry';
 
 const BATCH = 200;
@@ -50,7 +62,9 @@ type Quality = WorkMethods['annotation.quality']['result'];
  * `assist` (licence feature forge.annotation.ai_assist) adds BT-04.04.13 Smart Select on Segmentation.
  */
 export function toolsFor(task: OpenProjectInfo['task'], assist = false): Tool[] {
-  if (task === 'detection') return ['select', 'box'];
+  // Detection trains on boxes; a polygon there is trained as its bounding box (tight outlines are quicker to
+  // draw around slanted or odd-shaped objects).
+  if (task === 'detection') return ['select', 'box', 'polygon'];
   return assist
     ? ['select', 'box', 'polygon', 'smart', 'brush', 'eraser']
     : ['select', 'box', 'polygon', 'brush', 'eraser'];
@@ -62,6 +76,29 @@ interface SmartCut {
   include: [number, number][];
   exclude: [number, number][];
   index: number;
+}
+
+/** Grab distance for handles, in screen pixels. */
+const GRIP_PX = 7;
+const CURSOR: Record<BoxHandle, string> = {
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+};
+
+/** A move / resize / point drag of the selected shape in progress. */
+interface Edit {
+  index: number;
+  grip: Grip | { kind: 'move' };
+  x: number;
+  y: number;
+  before: Shape[];
+  changed: boolean;
 }
 
 const hasPending = (ref: { current: unknown }): boolean => ref.current !== null;
@@ -112,6 +149,9 @@ export function ShapeEditor({
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const surface = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ x: number; y: number; mask?: Shape; erase?: boolean } | null>(null);
+  const edit = useRef<Edit | null>(null);
+  /** image pixels per screen pixel, for handle sizes and grab distance */
+  const [unit, setUnit] = useState(1);
 
   const maskOf = useCallback((s: Shape): Uint8Array | null => {
     if (s.kind !== 'mask' || !s.mask) return null;
@@ -186,9 +226,9 @@ export function ShapeEditor({
   );
 
   const commit = useCallback(
-    (next: Shape[]) => {
+    (next: Shape[], base: Shape[] = shapes) => {
       if (readOnly || imageId === null) return;
-      past.current = [...past.current.slice(-HISTORY_MAX + 1), shapes];
+      past.current = [...past.current.slice(-HISTORY_MAX + 1), base];
       future.current = [];
       setShapes(next);
       pending.current = { imageId, shapes: next };
@@ -223,6 +263,20 @@ export function ShapeEditor({
   }, [shapes, size, classes, selected, maskOf]);
   useEffect(draw, [draw]);
 
+  // Handle size follows the zoom: measure how many image pixels one screen pixel is.
+  useEffect(() => {
+    const el = surface.current;
+    if (!el || !size) return;
+    const measure = () => {
+      const w = el.getBoundingClientRect().width;
+      setUnit(w > 0 ? size.w / w : 1);
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [size, zoom, imageId]);
+
   const toImage = (e: PointerEvent<SVGSVGElement>): [number, number] => {
     const r = e.currentTarget.getBoundingClientRect();
     if (!size || r.width === 0 || r.height === 0) return [0, 0];
@@ -231,9 +285,39 @@ export function ShapeEditor({
     return [Math.min(Math.max(x, 0), size.w), Math.min(Math.max(y, 0), size.h)];
   };
 
+  /** Starts moving / resizing the selected shape when the pointer is on it; true = handled. */
+  const startEdit = (e: PointerEvent<SVGSVGElement>, x: number, y: number): boolean => {
+    if (readOnly || !size || selected === null || tool === 'brush' || tool === 'eraser') return false;
+    if (tool === 'polygon' && (draft.points?.length ?? 0) > 0) return false;
+    const shape = shapes[selected];
+    const grip = gripAt(shape, x, y, GRIP_PX * unit);
+    if (!shape || !grip) return false;
+    if (grip.kind === 'vertex' && (e.altKey || e.shiftKey) && shape.points) {
+      // Alt / Shift + click a point removes it (a polygon keeps at least 3 points).
+      const pts = removePoint(shape.points, grip.index);
+      if (pts !== shape.points)
+        commit(shapes.map((s2, i) => (i === selected ? edited({ ...s2, points: pts }) : s2)));
+      return true;
+    }
+    let next = shapes;
+    let g: Grip = grip;
+    if (grip.kind === 'midpoint' && shape.points) {
+      // Clicking an edge middle adds a point there and drags it.
+      next = shapes.map((s2, i) =>
+        i === selected ? { ...s2, points: insertPoint(shape.points ?? [], grip.index) } : s2,
+      );
+      g = { kind: 'vertex', index: grip.index + 1 };
+      setShapes(next);
+    }
+    e.currentTarget.setPointerCapture(e.pointerId);
+    edit.current = { index: selected, grip: g, x, y, before: shapes, changed: next !== shapes };
+    return true;
+  };
+
   const onDown = (e: PointerEvent<SVGSVGElement>) => {
     if (!size || e.button !== 0) return;
     const [x, y] = toImage(e);
+    if (startEdit(e, x, y)) return;
     if (tool === 'select') {
       const hit = hitTest(
         shapes,
@@ -247,6 +331,12 @@ export function ShapeEditor({
         size.w,
       );
       setSelected(hit < 0 ? null : hit);
+      // Drag a box / polygon to move it.
+      const target = shapes[hit];
+      if (hit >= 0 && !readOnly && target && target.kind !== 'mask') {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        edit.current = { index: hit, grip: { kind: 'move' }, x, y, before: shapes, changed: false };
+      }
       return;
     }
     if (readOnly || !activeClass) return;
@@ -315,6 +405,22 @@ export function ShapeEditor({
   };
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
+    const ed = edit.current;
+    if (ed && size) {
+      const [x, y] = toImage(e);
+      const orig = ed.before[ed.index];
+      const cur = shapes[ed.index];
+      if (!orig || !cur) return;
+      let shape: Shape = cur;
+      if (ed.grip.kind === 'move') shape = moveShape(orig, x - ed.x, y - ed.y, size.w, size.h);
+      else if (ed.grip.kind === 'box' && orig.box)
+        shape = { ...orig, box: resizeBox(orig.box, ed.grip.handle, x, y, size.w, size.h) };
+      else if (ed.grip.kind === 'vertex' && cur.points)
+        shape = { ...cur, points: movePoint(cur.points, ed.grip.index, x, y, size.w, size.h) };
+      ed.changed = true;
+      setShapes(shapes.map((s2, i) => (i === ed.index ? shape : s2)));
+      return;
+    }
     const d = drag.current;
     if (!d || !size) return;
     const [x, y] = toImage(e);
@@ -326,6 +432,22 @@ export function ShapeEditor({
   };
 
   const onUp = (e: PointerEvent<SVGSVGElement>) => {
+    const ed = edit.current;
+    if (ed) {
+      edit.current = null;
+      const shape = shapes[ed.index];
+      const box = shape?.kind === 'box' ? shape.box : undefined;
+      if (!ed.changed || !shape) return;
+      if (box && (box[2] < 2 || box[3] < 2)) {
+        setShapes(ed.before); // too small: keep the box as it was
+        return;
+      }
+      commit(
+        shapes.map((s2, i) => (i === ed.index ? edited(s2) : s2)),
+        ed.before,
+      );
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (!d || !size || !activeClass) return;
@@ -485,6 +607,16 @@ export function ShapeEditor({
     else setError(res.error);
   };
 
+  /** Select tool: arrow keys move the selected box / polygon (1 px, Shift 10 px). Otherwise they change picture. */
+  const nudge = (key: string, step: number): boolean => {
+    const shape = selected !== null ? shapes[selected] : undefined;
+    if (readOnly || tool !== 'select' || !size || !shape || shape.kind === 'mask') return false;
+    const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
+    const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
+    commit(shapes.map((s2, i) => (i === selected ? edited(moveShape(s2, dx, dy, size.w, size.h)) : s2)));
+    return true;
+  };
+
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
@@ -502,6 +634,9 @@ export function ShapeEditor({
         setClassId(c.id);
         setSelectedClass(c.id);
       }
+    } else if (e.key === 'Backspace' && (draft.points?.length ?? 0) > 0) {
+      // drawing a polygon: take back the last point
+      setDraft((d) => ({ points: (d.points ?? []).slice(0, -1) }));
     } else if (e.key === 'Delete' || e.key === 'Backspace') removeSelected();
     else if (e.key === 'Enter') closePolygon();
     else if (e.key === 'Escape') {
@@ -515,6 +650,7 @@ export function ShapeEditor({
     else if (k === 'e' && tools.includes('eraser')) setTool('eraser');
     else if (e.key === '+' || e.key === '=') setZoom((z) => ZOOMS.find((v) => v > z) ?? z);
     else if (e.key === '-') setZoom((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z);
+    else if (e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey ? 10 : 1)) e.preventDefault();
     else if (e.key === 'ArrowRight') setIndex(Math.min(at + 1, Math.max(items.length - 1, 0)));
     else if (e.key === 'ArrowLeft') setIndex(Math.max(at - 1, 0));
   };
@@ -811,6 +947,61 @@ export function ShapeEditor({
                       ))}
                     </g>
                   )}
+                  {!readOnly && sel?.kind === 'box' && sel.box && (
+                    <g data-testid="shape-handles">
+                      {BOX_HANDLES.map((h) => {
+                        const [hx, hy] = boxHandlePoint(sel.box ?? [0, 0, 0, 0], h);
+                        return (
+                          <rect
+                            key={h}
+                            x={hx - 4 * unit}
+                            y={hy - 4 * unit}
+                            width={8 * unit}
+                            height={8 * unit}
+                            fill="#fff"
+                            stroke={colorOf(sel.class_id)}
+                            vectorEffect="non-scaling-stroke"
+                            style={{ cursor: CURSOR[h] }}
+                            data-testid={`handle-${h}`}
+                          />
+                        );
+                      })}
+                    </g>
+                  )}
+                  {!readOnly && sel?.kind === 'polygon' && sel.points && (
+                    <g data-testid="shape-handles">
+                      {sel.points.map((p, i) => {
+                        const next = sel.points?.[(i + 1) % (sel.points.length || 1)] ?? p;
+                        const m = midpoint(p, next);
+                        return (
+                          <circle
+                            key={`m${String(i)}`}
+                            cx={m[0]}
+                            cy={m[1]}
+                            r={3 * unit}
+                            fill="none"
+                            stroke="#fff"
+                            vectorEffect="non-scaling-stroke"
+                            style={{ cursor: 'copy' }}
+                            data-testid="handle-mid"
+                          />
+                        );
+                      })}
+                      {sel.points.map((p, i) => (
+                        <circle
+                          key={`v${String(i)}`}
+                          cx={p[0]}
+                          cy={p[1]}
+                          r={4.5 * unit}
+                          fill="#fff"
+                          stroke={colorOf(sel.class_id)}
+                          vectorEffect="non-scaling-stroke"
+                          style={{ cursor: 'move' }}
+                          data-testid="handle-vertex"
+                        />
+                      ))}
+                    </g>
+                  )}
                   {draft.box && (
                     <rect
                       x={draft.box[0]}
@@ -838,6 +1029,31 @@ export function ShapeEditor({
             </div>
 
             <aside className="shape__side">
+              {!readOnly && tool !== 'smart' && (
+                <p className="bt-caption shape__hint" data-testid="shape-hint">
+                  {tool === 'polygon' && (draft.points?.length ?? 0) > 0
+                    ? tr(
+                        'คลิกเพิ่มจุด · ดับเบิลคลิกหรือ Enter เพื่อปิดรูป · Backspace ลบจุดล่าสุด · Esc ยกเลิก',
+                        'Click to add points · double-click or Enter to close · Backspace removes the last point · Esc cancels',
+                      )
+                    : sel?.kind === 'polygon'
+                      ? tr(
+                          'ลากจุดเพื่อปรับรูป · คลิกจุดกลางขอบเพื่อเพิ่มจุด · Alt + คลิกจุดเพื่อลบ · เครื่องมือเลือก: ลากเพื่อย้าย, ลูกศรเลื่อน (Shift ทีละ 10px)',
+                          'Drag a point to reshape · click an edge middle to add a point · Alt + click a point to remove it · Select tool: drag to move, arrows move (Shift: 10 px)',
+                        )
+                      : sel?.kind === 'box'
+                        ? tr(
+                            'ลากมุม / ขอบเพื่อปรับขนาด · เครื่องมือเลือก: ลากในกรอบเพื่อย้าย, ลูกศรเลื่อน (Shift ทีละ 10px)',
+                            'Drag a corner / edge to resize · Select tool: drag inside to move, arrows move (Shift: 10 px)',
+                          )
+                        : tool === 'select'
+                          ? tr(
+                              'คลิกกรอบหรือ Polygon เพื่อเลือกและแก้ไข',
+                              'Click a box or polygon to select and edit it',
+                            )
+                          : null}
+                </p>
+              )}
               <div className="annotate__classes" role="group" aria-label="Class">
                 {classes.map((c, i) => (
                   <button
@@ -959,8 +1175,8 @@ export function ShapeEditor({
             </button>
             <span className="work__hint">
               {tr(
-                'คีย์ลัด: 1–9 Class · Delete ลบ · Ctrl+C / Ctrl+V คัดลอก · Ctrl+Z / Ctrl+Y ย้อน / ทำซ้ำ · + / − ซูม · ← / → เปลี่ยนรูป',
-                'Keys: 1–9 Class · Delete remove · Ctrl+C / Ctrl+V copy · Ctrl+Z / Ctrl+Y undo / redo · + / − zoom · ← / → change image',
+                'คีย์ลัด: 1–9 Class · Delete ลบ · Ctrl+C / Ctrl+V คัดลอก · Ctrl+Z / Ctrl+Y ย้อน / ทำซ้ำ · + / − ซูม · ← / → เปลี่ยนรูป (เครื่องมือเลือก: ลูกศรเลื่อนกรอบ)',
+                'Keys: 1–9 Class · Delete remove · Ctrl+C / Ctrl+V copy · Ctrl+Z / Ctrl+Y undo / redo · + / − zoom · ← / → change image (Select tool: arrows move the shape)',
               )}
             </span>
           </div>

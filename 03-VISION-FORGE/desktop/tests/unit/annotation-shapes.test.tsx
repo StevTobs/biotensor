@@ -4,7 +4,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LicenseStatus, Shape } from '../../shared/ipc';
 import {
   dragBox,
+  edited,
+  gripAt,
   hitTest,
+  insertPoint,
+  movePoint,
+  moveShape,
+  removePoint,
+  resizeBox,
   paintCircle,
   paintLine,
   pointInPolygon,
@@ -65,6 +72,49 @@ describe('shape geometry', () => {
     expect(hitTest(shapes, 90, 90, new Map(), 100)).toBe(-1);
   });
 
+  it('resizes, moves and reshapes inside the picture', () => {
+    // resize by a corner, flip over the opposite edge, clip to the picture
+    expect(resizeBox([10, 10, 20, 20], 'se', 50, 40, 100, 80)).toEqual([10, 10, 40, 30]);
+    expect(resizeBox([10, 10, 20, 20], 'w', 40, 0, 100, 80)).toEqual([30, 10, 10, 20]);
+    expect(resizeBox([10, 10, 20, 20], 'n', 0, -50, 100, 80)).toEqual([10, 0, 20, 30]);
+    // moving stops at the picture edge, keeping the size
+    const box: Shape = { class_id: 1, kind: 'box', box: [10, 10, 20, 20] };
+    expect(moveShape(box, 500, -500, 100, 80).box).toEqual([80, 0, 20, 20]);
+    const tri: Shape = {
+      class_id: 1,
+      kind: 'polygon',
+      points: [
+        [10, 10],
+        [30, 10],
+        [20, 30],
+      ],
+    };
+    expect(moveShape(tri, -50, 5, 100, 80).points).toEqual([
+      [0, 15],
+      [20, 15],
+      [10, 35],
+    ]);
+    const pts = tri.points ?? [];
+    expect(movePoint(pts, 2, 200, -3, 100, 80)[2]).toEqual([100, 0]);
+    expect(insertPoint(pts, 0)).toEqual([
+      [10, 10],
+      [20, 10],
+      [30, 10],
+      [20, 30],
+    ]);
+    expect(removePoint(pts, 0)).toBe(pts); // a polygon keeps 3 points
+    expect(removePoint(insertPoint(pts, 0), 1)).toEqual(pts);
+    // what is under the pointer on the selected shape
+    expect(gripAt(box, 30.5, 30.5, 3)).toEqual({ kind: 'box', handle: 'se' });
+    expect(gripAt(box, 20, 10, 3)).toEqual({ kind: 'box', handle: 'n' });
+    expect(gripAt(box, 20, 20, 3)).toBeNull();
+    expect(gripAt(tri, 30, 11, 3)).toEqual({ kind: 'vertex', index: 1 });
+    expect(gripAt(tri, 25, 20, 3)).toEqual({ kind: 'midpoint', index: 1 });
+    // a corrected model suggestion counts as checked
+    expect(edited({ ...box, origin: 'model', review: 'none' }).review).toBe('accepted');
+    expect(edited({ ...box, origin: 'model', review: 'rejected' }).review).toBe('rejected');
+  });
+
   it('saves only the fields the engine host accepts', () => {
     expect(toSaved({ id: 3, class_id: 1, kind: 'box', box: [1, 2, 3, 4], points: [[0, 0]] })).toEqual({
       class_id: 1,
@@ -77,7 +127,7 @@ describe('shape geometry', () => {
   });
 
   it('offers boxes for Detection and polygons / masks for Segmentation', () => {
-    expect(toolsFor('detection')).toEqual(['select', 'box']);
+    expect(toolsFor('detection')).toEqual(['select', 'box', 'polygon']);
     expect(toolsFor('instance-segmentation')).toContain('brush');
     // BT-04.04.13 Smart Select only with the AI-assist licence feature, and never on Detection
     expect(toolsFor('instance-segmentation')).not.toContain('smart');
@@ -163,7 +213,7 @@ describe('Shape editor', () => {
   it('draws a box with the active class and auto-saves it', async () => {
     const work = setup('detection');
     await screen.findByTestId('shape-surface');
-    expect(screen.queryByTestId('tool-polygon')).toBeNull();
+    expect(screen.getByTestId('tool-polygon')).toBeInTheDocument();
     const svg = await surface();
     fireEvent.pointerDown(svg, { clientX: 20, clientY: 10, button: 0, pointerId: 1 });
     fireEvent.pointerMove(svg, { clientX: 80, clientY: 60, pointerId: 1 });
@@ -175,6 +225,130 @@ describe('Shape editor', () => {
       ]);
     });
     expect(screen.getByTestId('shape-save-status')).toHaveTextContent('บันทึกแล้ว');
+  });
+
+  it('resizes a drawn box by its handle, moves it and nudges it with the arrows', async () => {
+    const work = setup(
+      'detection',
+      new Map([
+        [
+          1,
+          [
+            {
+              id: 7,
+              class_id: 1,
+              kind: 'box' as const,
+              box: [20, 10, 60, 50] as [number, number, number, number],
+              origin: 'model' as const,
+              confidence: 0.6,
+              review: 'none' as const,
+            },
+          ],
+        ],
+      ]),
+    );
+    await screen.findAllByTestId('shape-box');
+    await userEvent.click(screen.getByTestId('tool-select'));
+    const svg = await surface();
+    // select it, then drag the bottom-right handle
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 30, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 50, clientY: 30, pointerId: 1 });
+    expect(await screen.findByTestId('handle-se')).toBeInTheDocument();
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 60, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 120, clientY: 90, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 120, clientY: 90, pointerId: 1 });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]).toMatchObject({ box: [20, 10, 100, 80], review: 'accepted' });
+    });
+    // drag inside to move it
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 40, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 60, clientY: 45, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 60, clientY: 45, pointerId: 1 });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]?.box).toEqual([30, 15, 100, 80]);
+    });
+    // arrows: 1 px, Shift 10 px
+    const stage = screen.getByTestId('annotation-stage');
+    fireEvent.keyDown(stage, { key: 'ArrowLeft' });
+    fireEvent.keyDown(stage, { key: 'ArrowDown', shiftKey: true });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]?.box).toEqual([29, 20, 100, 80]); // stops at the picture edge
+    });
+    // undo goes back one step at a time
+    fireEvent.keyDown(stage, { key: 'z', ctrlKey: true });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]?.box).toEqual([29, 15, 100, 80]);
+    });
+  }, 15_000);
+
+  it('edits polygon points: drag, add at an edge middle, Alt + click to remove', async () => {
+    const work = setup(
+      'instance-segmentation',
+      new Map([
+        [
+          1,
+          [
+            {
+              id: 3,
+              class_id: 1,
+              kind: 'polygon' as const,
+              points: [
+                [10, 10],
+                [90, 10],
+                [50, 80],
+              ] as [number, number][],
+            },
+          ],
+        ],
+      ]),
+    );
+    await screen.findAllByTestId('shape-polygon');
+    await userEvent.click(screen.getByTestId('tool-select'));
+    const svg = await surface();
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 30, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 50, clientY: 30, pointerId: 1 });
+    expect(await screen.findAllByTestId('handle-vertex')).toHaveLength(3);
+    // drag a point
+    fireEvent.pointerDown(svg, { clientX: 90, clientY: 10, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 150, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 150, clientY: 20, pointerId: 1 });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]?.points?.[1]).toEqual([150, 20]);
+    });
+    // add a point at the middle of the first edge (10,10)-(150,20) and drag it up
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 15, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(svg, { clientX: 80, clientY: 2, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 80, clientY: 2, pointerId: 1 });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]?.points).toEqual([
+        [10, 10],
+        [80, 2],
+        [150, 20],
+        [50, 80],
+      ]);
+    });
+    // Alt + click removes it again
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 2, button: 0, pointerId: 1, altKey: true });
+    fireEvent.pointerUp(svg, { clientX: 80, clientY: 2, pointerId: 1 });
+    await waitFor(() => {
+      expect(work.state.shapes?.get(1)?.[0]?.points).toHaveLength(3);
+    });
+  }, 15_000);
+
+  it('Backspace takes back the last polygon point while drawing', async () => {
+    setup('detection');
+    await screen.findByTestId('shape-surface');
+    await userEvent.click(screen.getByTestId('tool-polygon'));
+    const svg = await surface();
+    for (const [x, y] of [
+      [10, 10],
+      [60, 10],
+      [30, 50],
+    ])
+      fireEvent.pointerDown(svg, { clientX: x, clientY: y, button: 0, pointerId: 1 });
+    fireEvent.keyDown(screen.getByTestId('annotation-stage'), { key: 'Backspace' });
+    expect(screen.getByTestId('shape-draft').getAttribute('points')).toBe('10,10 60,10');
+    expect(screen.getByTestId('shape-hint')).toHaveTextContent('Backspace');
   });
 
   it('draws a polygon, undoes it and copies shapes to the next picture', async () => {

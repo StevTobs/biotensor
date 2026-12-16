@@ -20,7 +20,7 @@ from typing import Any
 from bt_license_client import LicenseClient, SecureStore
 
 from . import __version__
-from .ai_setup import AiSetupService, venv_python
+from .ai_setup import AiSetupService, follow_base_python, venv_python
 from .autolabel import AutoLabelService
 from .backup import BackupService
 from .config import ConfigError, HostConfig, load_config
@@ -59,7 +59,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     dataset = DatasetService(projects, jobs)
     tools = DatasetTools(projects, jobs, dataset)
     shapes = ShapeService(projects, dataset)
-    if ai_home and not ai_python and (ai_home / ".venv" / "bt-ready").is_file():
+    if ai_home and not ai_python and (ai_home / ".venv" / "bt-ready").is_file() \
+            and follow_base_python(ai_home / ".venv", Path(sys.executable)):
         ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
     autolabel = AutoLabelService(projects, jobs, dataset, shapes, training)

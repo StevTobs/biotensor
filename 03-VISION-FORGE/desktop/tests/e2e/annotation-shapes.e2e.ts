@@ -117,6 +117,41 @@ test('draw, auto-save, undo / redo and copy a box in the real app', async () => 
   await expect(page.getByTestId('shape-box')).toHaveCount(1);
   await expect.poll(() => shapesIn(projectDir), { timeout: 10_000 }).toContain('"box"');
 
+  // Select the box and drag its bottom-right handle out to (90%, 90%): the bigger box is saved.
+  await page.getByTestId('tool-select').click();
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await expect(page.getByTestId('handle-se')).toBeVisible();
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.75);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.9, box.y + box.height * 0.9, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(
+      () => {
+        const rows = JSON.parse(shapesIn(projectDir)) as [number, string, string][];
+        return (JSON.parse(rows[0]?.[2] ?? '[]') as number[]).map(Math.round);
+      },
+      { timeout: 10_000 },
+    )
+    .toEqual([80, 60, 208, 156]);
+  // and drag it from the inside to move it 10% to the left
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(
+      () => {
+        const rows = JSON.parse(shapesIn(projectDir)) as [number, string, string][];
+        return (JSON.parse(rows[0]?.[2] ?? '[]') as number[]).map(Math.round);
+      },
+      { timeout: 10_000 },
+    )
+    .toEqual([48, 60, 208, 156]);
+  await page.screenshot({ path: path.join(SHOTS, 'annotation-box-edit.png'), fullPage: true });
+  await page.getByTestId('tool-box').click();
+  await page.keyboard.press('Escape');
+
   // Next picture: copy from the previous one.
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('shape-box')).toHaveCount(0);

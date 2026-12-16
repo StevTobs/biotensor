@@ -213,4 +213,12 @@ def test_speed_and_video_test_of_an_exported_model(tmp_path):
     assert len(res["result"]["frames"]) == 5 and res["result"]["total_frames"] == 20
     assert all("objects" in f for f in res["result"]["frames"])
     assert not list((_folder / "cache").glob("video-*"))
+    with pytest.raises(RpcError):
+        tr.predict_video({"name": name, "video": str(video), "seconds": 0})
+    # the first second only (10 of 20 frames at 10 fps): the preview clip the app plays back
+    clip = wait(jobs, tr.predict_video({"name": name, "video": str(video), "frames": 5, "threshold": 0.05,
+                                        "seconds": 1})["job_id"], timeout=300)
+    assert clip["status"] == "completed", clip
+    assert clip["result"]["seconds"] == 1
+    assert [f["frame"] for f in clip["result"]["frames"]] == [0, 2, 4, 6, 8]
     projects.close({})

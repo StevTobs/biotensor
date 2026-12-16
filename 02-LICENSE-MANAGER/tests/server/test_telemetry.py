@@ -199,3 +199,52 @@ def test_migration_0011_upgrade_downgrade_upgrade_postgres():
         _roundtrip(url)
     finally:
         migrate.downgrade(url, "base")
+
+
+def _concurrent_first_reports(ctx, n: int = 8) -> None:
+    """n devices send their first report of the day at the same moment (BT-06.02.08 soak found an IntegrityError → 503)."""
+    import threading
+
+    from bt_license_server.services import telemetry
+
+    barrier, failures = threading.Barrier(n), []
+
+    def send() -> None:
+        body = _batch()
+        try:
+            barrier.wait()
+            with ctx.db.session() as s:
+                telemetry.record(ctx, s, install_id=body["install_id"], product=body["product"],
+                                 app_version=body["app_version"], os=body["os"],
+                                 events=[{**e, "count": e.get("count", 1)} for e in body["events"]])
+        except Exception as e:  # noqa: BLE001 - collected and asserted below
+            failures.append(repr(e))
+
+    threads = [threading.Thread(target=send) for _ in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert failures == []
+    with ctx.db.session() as s:
+        rows = {(r.event, r.value): r.count for r in s.execute(select(TelemetryDaily)).scalars()}
+        assert len(s.execute(select(TelemetryInstall)).scalars().all()) == n
+    assert rows == {("app_started", ""): n, ("export", "onnx"): 2 * n}
+
+
+def test_concurrent_first_reports_are_all_counted(ctx):
+    _concurrent_first_reports(ctx)
+
+
+@pytest.mark.postgres
+def test_concurrent_first_reports_are_all_counted_on_postgres(tmp_path):
+    from ..conftest import make_ctx, postgres_url
+
+    url = postgres_url()
+    if not url:
+        pytest.skip("BT_LICENSE_TEST_POSTGRES_URL not set")
+    ctx = make_ctx(tmp_path, url)
+    try:
+        _concurrent_first_reports(ctx)
+    finally:
+        ctx.db.engine.dispose()

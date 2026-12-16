@@ -40,3 +40,27 @@
 6. ทดสอบ Runtime กับ package OpenVINO / TensorRT / TFLite จริง และบน Linux / Raspberry Pi
 7. `provenance` เริ่มต้นระบุ torchvision ทุกสถาปัตยกรรม — ต้องดึงจาก catalog เมื่อมีสถาปัตยกรรมอื่น
 8. D-06 (commercial use) / D-10 ยังไม่ตัดสิน
+
+## Runtime Player + Windows Installer (Windows x64)
+
+สถานะ: **รอเจ้าของโครงการตรวจรับ** — ยังไม่ติ๊ก Checklist · [คู่มือ](RUNTIME_PLAYER.md) · [ผลทดสอบ](RUNTIME_PLAYER_TEST_REPORT.md)
+
+| รหัสใน Checklist V5 * | งาน | สถานะ |
+|---|---|---|
+| BT-08.01.01 | Import Model | ทำแล้ว รอตรวจรับ |
+| BT-08.01.02 | Import Deployment Package | ทำแล้ว รอตรวจรับ |
+| BT-08.01.03 | Load Workflow | ยังไม่ทำ (ต้องมี workflow runner ใน Runtime) |
+| BT-08.01.04–05 | Image / Video Inference | ทำแล้ว รอตรวจรับ |
+| BT-08.01.06–07 | Webcam / RTSP Camera | ทำแล้ว · ยังไม่ทดสอบกับกล้องจริง |
+| BT-08.01.08–13 | Visualization, Confidence, Save, Export CSV/JSON, CPU/GPU, Offline | ทำแล้ว รอตรวจรับ |
+| BT-08.01.14 | Windows Runtime | ทำแล้ว (ตัวติดตั้งยังไม่เซ็น) |
+| BT-08.01.15–17 | Linux / Raspberry Pi / Hailo | ยังไม่ทำ |
+
+* หมวด "Runtime Player" ใน Checklist V5 อยู่ในกลุ่มที่ 8 (คอลัมน์โฟลเดอร์เขียน 06-BUSINESS-CONSOLE) จึงได้รหัส BT-08.01.xx ไม่ใช่ BT-05 — ควรให้เจ้าของ Checklist ตรวจการจัดกลุ่ม
+
+งานค้าง:
+
+1. ลงทะเบียน `BT-RUN-0001/0002/0003/0307/0399/0401` ใน `07-SHARED` (ดูข้อ 4 ด้านบน)
+2. D-10: License Server ยังไม่มี edition Free — ถ้าตัดสินให้ Free ต้อง activate ต้องเพิ่มฝั่ง Server ก่อนเปิดค่า `free_requires_activation`
+3. Code Signing certificate (SmartScreen)
+4. ถอนการติดตั้งทันทีหลังบังคับปิดโปรแกรม อาจเหลือไฟล์ exe 1 ไฟล์ (ดูรายงานผลทดสอบ)

@@ -67,8 +67,16 @@ uv sync --all-extras      # ติดตั้ง video, api, openvino, gpu
 uv run pytest
 ```
 
-**ข้อควรระวัง:** extra `gpu` (onnxruntime-gpu) กับ `onnxruntime` ใช้ชื่อ module เดียวกัน ตัวติดตั้งจริง (BT-06) ต้องเลือกอย่างใดอย่างหนึ่งตามเครื่อง
+**ข้อควรระวัง:** extra `gpu` (onnxruntime-gpu) กับ `onnxruntime` ใช้ชื่อ module เดียวกัน ตัวติดตั้งของ Runtime Player ใส่เฉพาะ `onnxruntime` (CPU) และติดตั้ง GPU pack แยกโฟลเดอร์เมื่อผู้ใช้ขอ ดู [RUNTIME_PLAYER.md](RUNTIME_PLAYER.md)
 
-## 6. ยังไม่ทำในขั้นนี้
+### ค่าตั้ง D-10 (ยังไม่ตัดสิน)
 
-UI ของ Runtime Player (หมวด Runtime Player) · Installer · Raspberry Pi / Linux / Hailo runtime · การแสดงผลแบบ real-time
+`{"runtime": {"free_requires_activation": false}}` ใน `--config` · ค่าเริ่มต้น `false` = Runtime Free ไม่ต้อง activate (FEATURE_MATRIX §3) · `true` = ไม่โหลดโมเดลจนกว่าเครื่องจะมี lease ของ vision-runtime ที่ใช้ได้ (`BT-RUN-0204`) ใช้กับทั้ง command line และ Runtime Player
+
+## 6. Runtime Player (UI) และตัวติดตั้ง Windows
+
+ดู [RUNTIME_PLAYER.md](RUNTIME_PLAYER.md)
+
+## 7. ยังไม่ทำในขั้นนี้
+
+Raspberry Pi / Linux / Hailo runtime · Load Workflow · ตัวติดตั้ง macOS / Linux

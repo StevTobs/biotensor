@@ -1,0 +1,8 @@
+{
+  "environment": "local",
+  "license": {
+    "base_url": "http://127.0.0.1:18080",
+    "pinned_keys": { "<key_id>": "<public key of your local licence server>" }
+  },
+  "runtime": { "free_requires_activation": false }
+}

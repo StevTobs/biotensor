@@ -62,7 +62,11 @@ class _OnnxRunner(_Runner):
         self.session = ort.InferenceSession(str(path), sess_options=so, providers=providers)
         self.input_name = entry.get("input_name") or self.session.get_inputs()[0].name
         self.outputs = [o.name for o in self.session.get_outputs()]
-        self.name = f"onnx/{self.session.get_providers()[0].replace('ExecutionProvider', '').lower()}"
+        used = self.session.get_providers()[0]
+        if device not in ("auto", "cpu") and used == "CPUExecutionProvider":
+            # ONNX Runtime falls back to the CPU when the GPU libraries cannot load; the user asked for the GPU
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, f"Device '{device}' could not be started on this computer.")
+        self.name = f"onnx/{used.replace('ExecutionProvider', '').lower()}"
 
     def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
         return dict(zip(self.outputs, self.session.run(None, {self.input_name: x}), strict=True))

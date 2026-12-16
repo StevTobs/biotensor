@@ -28,6 +28,7 @@ from typing import Any
 from PIL import Image
 
 from .jobs import Job, JobFailed, Jobs
+from .project_paths import inside
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error
 from .shapes import SHAPE_TASKS
@@ -655,8 +656,8 @@ class WorkflowService:
             return [{"id": n, "path": str(p), "name": p.name} for n, p in enumerate(files[:limit])]
         rows = current.conn.execute("SELECT id, path FROM image WHERE status = 'ok' ORDER BY id LIMIT ?",
                                     (limit,)).fetchall()
-        return [{"id": r[0], "path": str(current.path / r[1]), "name": Path(r[1]).name, "image_id": r[0]}
-                for r in rows]
+        return [{"id": r[0], "path": str(p), "name": Path(r[1]).name, "image_id": r[0]}
+                for r in rows if (p := inside(current.path, r[1]))]
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"workflow.validate": self.validate, "workflow.save": self.save, "workflow.list": self.list,

@@ -17,6 +17,7 @@ from typing import Any
 
 from .dataset import DatasetService
 from .jobs import Job, Jobs
+from .project_paths import inside
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error
 from .shapes import SHAPE_TASKS, ShapeService
@@ -82,7 +83,7 @@ class AutoLabelService:
         if not rows:
             raise app_error(NOTHING_TO_LABEL, "there are no pictures to label")
         folder = current.path
-        items = [{"id": r[0], "path": str(folder / r[1])} for r in rows]
+        items = [{"id": r[0], "path": str(p)} for r in rows if (p := inside(folder, r[1]))]
         replace_suggestions = scope == "selected"
         job = self.jobs.start("autolabel", str(folder),
                               lambda j: self._run(j, folder, artifact, items, float(threshold), task,
@@ -195,8 +196,9 @@ class AutoLabelService:
         with conn:
             n = conn.execute("DELETE FROM annotation WHERE origin = 'model' AND review = 'none'").rowcount
         for m in masks:
-            if not conn.execute("SELECT 1 FROM annotation WHERE mask_path = ?", (m,)).fetchone():
-                (current.path / m).unlink(missing_ok=True)
+            target = inside(current.path, m)
+            if target and not conn.execute("SELECT 1 FROM annotation WHERE mask_path = ?", (m,)).fetchone():
+                target.unlink(missing_ok=True)
         self.dataset._clear_history()
         return {"removed": n}
 

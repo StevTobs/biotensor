@@ -31,6 +31,7 @@ from .dataset import (
     class_name,
 )
 from .jobs import Job, JobFailed, Jobs
+from .project_paths import inside
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
 
@@ -582,13 +583,14 @@ class DatasetTools:
                     if job.cancel.is_set():
                         shutil.rmtree(part, ignore_errors=True)
                         return None
-                    if rel is None:
+                    src = inside(folder, rel)
+                    if src is None:  # missing, or a path that leaves the project (F-2)
                         continue
                     cls_dir = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", cls) if cls else "_unlabeled"
                     sub = part / (split or "all") / cls_dir
                     sub.mkdir(parents=True, exist_ok=True)
                     name = f"{image_id}{Path(rel).suffix}"
-                    shutil.copy2(folder / rel, sub / name)
+                    shutil.copy2(src, sub / name)
                     rows_out.append([f"{split or 'all'}/{cls_dir}/{name}", cls or "", split or "", image_id])
                     job.progress = (k + 1) / max(len(items), 1)
                 with (part / "labels.csv").open("w", encoding="utf-8", newline="") as fh:

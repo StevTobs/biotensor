@@ -6,7 +6,7 @@
 
 ขอบเขต: `desktop/` (Electron main, preload, IPC, renderer policy, updater, packaging), `host/src/bt_forge_host/` (engine host), `engine/biotensor_engine/` (การโหลดโมเดลและ export) · ไม่รวม License Server (ดู [02-LICENSE-MANAGER/docs/SECURITY_REVIEW.md](../../02-LICENSE-MANAGER/docs/SECURITY_REVIEW.md)) และ Vision Runtime (ดู [04-VISION-RUNTIME/docs/SECURITY_REVIEW.md](../../04-VISION-RUNTIME/docs/SECURITY_REVIEW.md))
 
-ผลรวม: **พบ High 1 ข้อที่ยังไม่แก้** (ลบไฟล์นอก Project ได้จาก Project ที่นำเข้า, F-1) + Medium 2 ข้อ — ดู §3 ข้อที่ต้องแก้ก่อน Release · Code Signing ยังไม่มี (ความเสี่ยงเปิด ต้องใช้คน)
+ผลรวม: พบ High 1 ข้อ (ลบไฟล์นอก Project ได้จาก Project ที่นำเข้า, F-1) และ Medium F-2 — **แก้แล้วพร้อม regression test (2026-12-17)** · Medium ที่ยังเปิด: F-3 — ดู §3 ข้อที่ต้องแก้ก่อน Release · Code Signing ยังไม่มี (ความเสี่ยงเปิด ต้องใช้คน)
 
 ## 1. สถาปัตยกรรมที่เกี่ยวกับความปลอดภัย (สรุป)
 
@@ -55,11 +55,13 @@
 - **ยืนยันแล้ว:** สคริปต์ POC (ใน scratchpad ไม่ได้ commit) สร้าง Project ด้วย fixture ของ `tests/test_autolabel.py` ใส่ `mask_path = "../../outside/victim.txt"` แล้วเรียก `AutoLabelService.clear({})` → `victim exists before: True` → `victim exists after: False`
 - **ข้อเสนอแก้:** เพิ่ม helper เดียวใน host เช่น `project_file(folder, rel) -> Path | None` ที่ปฏิเสธค่าที่ไม่ใช่ str, absolute, มี `..` / `\` / `:` แล้ว `resolve()` และต้อง `is_relative_to(folder.resolve())` และสำหรับ mask ต้องขึ้นต้นด้วย `masks/` ใช้ทุกจุดที่ลบหรืออ่านไฟล์จาก path ใน DB (`autolabel.py:199`, `shapes.py:111`, `shapes.py:199`) — ถ้าไม่ผ่านให้ข้าม + log ไม่ลบ · เพิ่มการตรวจตอน import (หลัง `_inspect` ใน `backup.py:356`) ให้ทุก `image.path`, `annotation.mask_path`, `model_version.weights_path` เป็น path ภายใน Project ไม่เช่นนั้นปฏิเสธด้วย `BT-ENG-2305` · เพิ่ม regression test: `mask_path` absolute / `..` ไม่ทำให้ไฟล์นอก Project หาย และ import ที่มี path แบบนี้ถูกปฏิเสธ
 
+- **แก้แล้ว (2026-12-17):** `host/src/bt_forge_host/project_paths.py` — `is_safe_relative()` / `inside()` ปฏิเสธค่าที่ไม่ใช่ str, absolute, drive / UNC, `\`, `:`, `..`, `.`, ช่องว่างระหว่าง `/` แล้ว resolve และต้องอยู่ใน Project · ตอนเปิด Project (`project_service._inspect`) ถ้ามี `image.path`, `annotation.mask_path` หรือ `model_version.weights_path` ที่หลุดออกนอก Project จะปฏิเสธด้วย `BT-ENG-2011` (Project เสียหาย) ซึ่งครอบคลุม Project ที่นำเข้าด้วย เพราะทุก Project ต้องผ่านการเปิดก่อนใช้ · จุดลบ (`autolabel.py`, `shapes.py`) ตรวจซ้ำด้วย `inside()` ก่อน `unlink` · regression test `tests/test_project_paths.py` (20 กรณี) ล้มกับโค้ดเดิม 3 กรณี ผ่านกับโค้ดใหม่ · Project จริง 4 รายการในเครื่องพัฒนาเปิดได้ตามเดิม
+
 ### F-2 · Medium · อ่าน / คัดลอกไฟล์นอก Project จาก path ใน `project.db` ที่ไม่น่าเชื่อถือ
 
 - **ที่:** `image.path` ถูกใช้โดยไม่ตรวจขอบเขตที่ `dataset_tools.py:559-565` (Export Dataset คัดลอกไฟล์ไปโฟลเดอร์ปลายทาง), `autolabel.py:85`, `workflow.py:658`, `segment_assist.py:138` และ `model_version.weights_path` ที่ `training.py:686-705` (ส่งให้ engine เป็น checkpoint) · จุดที่ทำถูกแล้วคือ `dataset.py:287-288` (bt-image)
 - **ผลกระทบ:** Project ที่นำเข้าชี้ `image.path` ไปที่ไฟล์ส่วนตัวของผู้ใช้ได้ → ไฟล์นั้นถูกคัดลอกเข้า Dataset export (ที่ผู้ใช้อาจส่งต่อให้คนอื่น) หรือถูกส่งเข้า AI engine · checkpoint ยังโหลดด้วย `weights_only=True` จึงไม่ใช่ code execution
-- **ข้อเสนอแก้:** ใช้ helper เดียวกับ F-1 ทุกจุดที่ต่อ path จาก DB + ตรวจตอน import / open
+- **แก้แล้ว (2026-12-17):** การตรวจตอนเปิด Project ของ F-1 ครอบคลุม `image.path` และ `weights_path` ด้วย และจุดอ่าน / คัดลอก (`dataset_tools.py` Export Dataset, `autolabel.py`, `workflow.py`, `segment_assist.py`, `shapes.py`, `training.py` export) ใช้ `inside()` ข้ามหรือแจ้ง error แทนการอ่านไฟล์นอก Project
 
 ### F-3 · Medium · Dependency ของ AI engine ไม่ pin และไม่ตรวจ hash ตอนติดตั้งบนเครื่องลูกค้า
 
@@ -95,7 +97,7 @@
 
 ## 6. การลงนาม (Release gate)
 
-สถานะ: **ยังไม่ผ่าน** จนกว่า F-1 จะแก้และมี regression test (แนะนำให้แก้ F-2, F-3 ในรอบเดียวกัน) และเจ้าของยอมรับความเสี่ยง F-4 (ไม่มี Code Signing) เป็นลายลักษณ์อักษร
+สถานะ: **ยังไม่ผ่าน** — F-1 / F-2 แก้แล้วพร้อม regression test (2026-12-17) · ยังเหลือ: แก้หรือยอมรับ F-3 และเจ้าของยอมรับความเสี่ยง F-4 (ไม่มี Code Signing) เป็นลายลักษณ์อักษร
 
 | บทบาท | ชื่อ | วันที่ | ลายเซ็น / ความเห็น |
 |---|---|---|---|

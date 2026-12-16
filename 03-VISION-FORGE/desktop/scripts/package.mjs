@@ -46,9 +46,11 @@ if (!cfg.license.pinned_keys || Object.keys(cfg.license.pinned_keys).length === 
   throw new Error('production config has no pinned public key: a release build cannot verify licences');
 if (/private|secret/i.test(JSON.stringify(cfg))) throw new Error('config must not carry secrets');
 // BT-06.03.11: an installed copy can only update itself if it trusts the update signing key.
+// The macOS preview does not update itself (updates are Windows installers), so it needs no update key.
 if (
-  !cfg.update?.manifest_url?.startsWith('https://') ||
-  Object.keys(cfg.update.pinned_keys ?? {}).length === 0
+  WIN &&
+  (!cfg.update?.manifest_url?.startsWith('https://') ||
+    Object.keys(cfg.update.pinned_keys ?? {}).length === 0)
 ) {
   if (process.env.BT_FORGE_ALLOW_NO_UPDATE_KEY !== '1')
     throw new Error(

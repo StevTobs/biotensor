@@ -38,7 +38,8 @@ def test_staff_issue_education_with_their_end_date(api, role):
     assert r.status_code == 201, r.text
     lic = r.json()
     assert (lic["edition"], lic["term"], lic["seats"], lic["status"]) == ("education", "fixed", 3, "active")
-    assert iso(lic["expires_at"]) - iso(lic["starts_at"]) == timedelta(days=30)
+    # _end() reads the clock before the request and starts_at is set while it is handled: a second may pass
+    assert abs(iso(lic["expires_at"]) - iso(lic["starts_at"]) - timedelta(days=30)) <= timedelta(seconds=2)
 
 
 def test_support_cannot_issue_education(api):

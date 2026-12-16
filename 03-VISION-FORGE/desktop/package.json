@@ -2,7 +2,7 @@
   "name": "biotensor-vision-forge",
   "productName": "BIOTENSOR Vision Forge",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "BIOTENSOR Vision Forge desktop application (BT-04)",
   "license": "UNLICENSED",
   "main": "dist-electron/electron/main/main.js",

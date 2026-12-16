@@ -8,6 +8,8 @@
   },
   "update": {
     "manifest_url": "https://github.com/StevTobs/biotensor/releases/download/forge-update/forge-update.json",
-    "pinned_keys": {}
+    "pinned_keys": {
+      "update-20261216-86214f": "WDF9Y_iEa7FiCCAVUVHuWaA4DuDOz1N-DcYtPHPmhds"
+    }
   }
 }

@@ -135,6 +135,10 @@ export function previewPath(location: string, name: string): string {
 // ---------------------------------------------------------------- Open Project (BT-04.01.05)
 
 const OPEN_ERRORS = (): Record<string, string> => ({
+  'BT-ENG-2015': t(
+    'ปรับ Project ให้ใช้กับโปรแกรมรุ่นนี้ไม่สำเร็จ Project ไม่ถูกแก้ไข ลองเพิ่มพื้นที่ดิสก์แล้วเปิดอีกครั้ง หรือติดต่อฝ่ายสนับสนุน',
+    'The Project could not be upgraded for this version. It was not changed. Free some disk space and open it again, or contact support.',
+  ),
   'BT-ENG-2003': t(
     'ไม่พบโฟลเดอร์ Project นี้แล้ว อาจถูกย้าย ลบ หรืออยู่บน Drive ที่ถอดออก',
     'This Project folder no longer exists. It may have been moved, deleted, or is on a removed drive.',

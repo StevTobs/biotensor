@@ -330,6 +330,16 @@ function OpenProjectCard({
           <div>{readOnlyMessage(project.read_only_reason)}</div>
         </div>
       )}
+      {project.migrated && (
+        <div className="bt-alert bt-alert--success" role="status" data-testid="home-project-migrated">
+          <div>
+            {tr(
+              `ปรับ Project ให้ใช้กับโปรแกรมรุ่นนี้แล้ว สำเนาก่อนปรับเก็บไว้ที่ ${project.migrated.backup} ในโฟลเดอร์ Project`,
+              `This Project was upgraded for this version. The copy from before is kept as ${project.migrated.backup} in the Project folder.`,
+            )}
+          </div>
+        </div>
+      )}
       {project.recovered && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="home-project-recovered">
           <span aria-hidden="true">!</span>

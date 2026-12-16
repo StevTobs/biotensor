@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "product": "vision-forge",
+  "channel": "stable",
+  "issued_at": "2026-12-20T03:00:00Z",
+  "latest": {
+    "version": "0.2.0",
+    "released_at": "2026-12-20T03:00:00Z",
+    "notes": { "th": "ตัวอย่างบันทึกรุ่น (ข้อมูลตัวอย่าง)", "en": "Example release notes (sample data)" },
+    "installer": {
+      "url": "https://github.com/StevTobs/biotensor/releases/download/forge-v0.2.0/BIOTENSOR-Vision-Forge-Setup-0.2.0.exe",
+      "size": 171000000,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "previous": [
+    {
+      "version": "0.1.0",
+      "released_at": "2026-12-14T03:00:00Z",
+      "notes": { "th": "รุ่นแรก (ข้อมูลตัวอย่าง)", "en": "First release (sample data)" },
+      "installer": {
+        "url": "https://github.com/StevTobs/biotensor/releases/download/forge-v0.1.0/BIOTENSOR-Vision-Forge-Setup-0.1.0.exe",
+        "size": 170000000,
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    }
+  ],
+  "signature": {
+    "alg": "Ed25519",
+    "key_id": "update-YYYYMMDD-example",
+    "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  }
+}

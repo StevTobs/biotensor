@@ -167,12 +167,28 @@ const footerColumns = [
           >
           <a
             class:list={['nav-account', { active: isActive('/account/') }]}
+            id="nav-sign-in"
             href="/account/"
             aria-current={isActive('/account/') ? 'page' : undefined}
             ><span data-i18n data-en="Sign in" data-th="เข้าสู่ระบบ"
               >Sign in</span
             ></a
           >
+          <div class="nav-user" id="nav-user" hidden>
+            <a
+              class:list={['nav-user-link', { active: isActive('/account/') }]}
+              href="/account/"
+              aria-current={isActive('/account/') ? 'page' : undefined}
+            >
+              <span class="nav-user-name" id="nav-user-name"></span>
+              <span class="nav-user-plan" id="nav-user-plan" hidden></span>
+            </a>
+            <button class="nav-sign-out" id="nav-sign-out" type="button"
+              ><span data-i18n data-en="Sign out" data-th="ออกจากระบบ"
+                >Sign out</span
+              ></button
+            >
+          </div>
           <a class="button button-small button-primary" href="/contact/"
             ><span data-i18n data-en="Contact Sales" data-th="ติดต่อฝ่ายขาย"
               >Contact Sales</span
@@ -233,6 +249,9 @@ const footerColumns = [
         >
       </div>
     </footer>
+    <script>
+      import '../scripts/nav-account';
+    </script>
     <script is:inline>
       const languageKey = 'biotensor-language';
       const applyLanguage = (language) => {

@@ -4,14 +4,20 @@
   "releases": [
     {
       "product": "vision-forge",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "released_at": "2026-12-16",
       "files": [
         {
           "platform": "windows-x64",
-          "name": "BIOTENSOR-Vision-Forge-Setup-0.1.2.exe",
-          "size": 208048547,
-          "sha256": "0b11101eb4c17458d7d5d49bdaa4f27013f6a8a6377162433ffd3c70e324d494"
+          "name": "BIOTENSOR-Vision-Forge-Setup-0.1.3.exe",
+          "size": 208058085,
+          "sha256": "64b841a37905af05fc75274ec017c3a6badfa5f6867b59a012c6957da5d5f7e3"
+        },
+        {
+          "platform": "macos-arm64",
+          "name": "BIOTENSOR-Vision-Forge-0.1.3-mac-arm64-preview.dmg",
+          "size": 235402705,
+          "sha256": "f41e0705756cd37580b3010fa6ef04f06d371da2ba51c994f4a3c5a06c6608fe"
         }
       ]
     }

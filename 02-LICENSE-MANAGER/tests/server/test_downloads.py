@@ -143,15 +143,19 @@ def test_releases_list_shows_size_and_checksum(api, sample_release):
                              "sha256": "0" * 64}]
 
 
-def test_packaged_catalog_lists_the_real_0_1_2_installer(api, ctx, tmp_path):
-    """The Git catalog names the real file; without it on disk the release stays hidden (checked in production)."""
+def test_packaged_catalog_lists_the_real_0_1_3_installers(api, ctx, tmp_path):
+    """The Git catalog names the real files; without them on disk the release stays hidden (checked in production)."""
     set_setting(ctx, download_files_dir=tmp_path / "none")
     assert api.c.get("/v1/releases").json()["releases"] == []
     set_setting(ctx, download_files_dir=None)
     (rel,) = api.c.get("/v1/releases").json()["releases"]
-    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.2")
-    assert rel["files"][0]["size"] == 208048547
-    assert rel["files"][0]["sha256"] == "0b11101eb4c17458d7d5d49bdaa4f27013f6a8a6377162433ffd3c70e324d494"
+    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.3")
+    assert rel["platforms"] == ["macos-arm64", "windows-x64"]
+    files = {f["platform"]: f for f in rel["files"]}
+    assert files["windows-x64"]["size"] == 208058085
+    assert files["windows-x64"]["sha256"] == "64b841a37905af05fc75274ec017c3a6badfa5f6867b59a012c6957da5d5f7e3"
+    assert files["macos-arm64"]["size"] == 235402705
+    assert files["macos-arm64"]["sha256"] == "f41e0705756cd37580b3010fa6ef04f06d371da2ba51c994f4a3c5a06c6608fe"
 
 
 # ---------------------------------------------------------------- Mac dmg next to the Windows installer

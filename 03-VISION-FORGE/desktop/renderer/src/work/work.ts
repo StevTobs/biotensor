@@ -190,6 +190,10 @@ function workErrors(code: string): string | undefined {
       'พื้นที่ดิสก์ไม่พอสำหรับ AI Engine (ต้องว่างประมาณ 7 GB เมื่อมี GPU NVIDIA หรือ 2 GB แบบ CPU)',
       'Not enough disk space for the AI Engine (about 7 GB free with an NVIDIA GPU, or 2 GB for CPU)',
     ],
+    'BT-ENG-2405': [
+      'ชุดติดตั้งออฟไลน์ใช้ไม่ได้ (ไฟล์ไม่ครบ ถูกแก้ไข หรือเป็นของรุ่นอื่น) ขอชุดใหม่จากทีม IT หรือ BIOTENSOR แล้วคัดลอกทั้งโฟลเดอร์อีกครั้ง',
+      'The offline pack cannot be used (missing or changed files, or made for another version). Get a new pack from your IT team or BIOTENSOR and copy the whole folder again.',
+    ],
     'BT-ENG-3002': ['ข้อมูลไม่พอสำหรับ Train', 'Not enough data for Training'],
     'BT-ENG-3003': ['มีรูปภาพที่อ่านไม่ได้ใน Dataset', 'The Dataset contains images that cannot be read'],
     'BT-ENG-3004': ['ยังไม่ได้ติดตั้งน้ำหนักโมเดลตั้งต้น (Pretrained)', 'Pretrained model weights are not installed'],
@@ -198,8 +202,8 @@ function workErrors(code: string): string | undefined {
       'The pretrained weights file does not match its checksum, so it was not used',
     ],
     'BT-ENG-3006': [
-      'หน่วยความจำ GPU ไม่พอแม้ลด Batch แล้ว ลองใช้ CPU หรือโมเดลที่เล็กกว่า',
-      'Not enough GPU memory even with a smaller Batch. Try CPU or a smaller model.',
+      'หน่วยความจำ (GPU หรือ RAM) ไม่พอแม้ลด Batch แล้ว ลองปิดโปรแกรมอื่น ใช้โมเดลที่เล็กกว่า หรือลดขนาดภาพ',
+      'Not enough memory (GPU or RAM) even with a smaller Batch. Close other programs, use a smaller model or a smaller image size.',
     ],
     'BT-ENG-3007': ['ไม่พบ GPU ที่ใช้ได้ เลือก CPU แทน', 'No usable GPU found. Choose CPU instead.'],
     'BT-ENG-3008': ['บันทึกโมเดลไม่ได้ (ดิสก์อาจเต็ม)', 'Could not save the model (the disk may be full)'],

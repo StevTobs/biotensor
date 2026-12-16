@@ -159,6 +159,38 @@ describe('report, speed and camera', () => {
     });
   });
 
+  it('camera unplugged while testing stops the preview with a clear message (BT-06.02.19)', async () => {
+    const user = userEvent.setup();
+    const track = Object.assign(new EventTarget(), {
+      readyState: 'live',
+      stop() {
+        this.readyState = 'ended';
+      },
+    });
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: () => Promise.resolve(stream) },
+    });
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+    try {
+      render(<CameraTest exports={[{ name: 'model-1' } as ExportInfo]} allowed />);
+      await user.click(await screen.findByTestId('camera-start'));
+      await waitFor(() => expect(screen.getByTestId('camera-stop')).toBeInTheDocument());
+      track.readyState = 'ended';
+      track.dispatchEvent(new Event('ended'));
+      await waitFor(() =>
+        expect(screen.getByTestId('camera-error')).toHaveTextContent(/disconnected|กล้องหลุด/),
+      );
+      expect(screen.queryByTestId('camera-stop')).not.toBeInTheDocument();
+      expect(screen.getByTestId('camera-start')).toBeInTheDocument();
+    } finally {
+      HTMLMediaElement.prototype.play = play;
+      Reflect.deleteProperty(navigator, 'mediaDevices');
+    }
+  });
+
   it('camera test is locked without the live camera feature', async () => {
     render(<CameraTest exports={[]} allowed={false} />);
     expect(screen.getByTestId('camera-locked')).toBeInTheDocument();

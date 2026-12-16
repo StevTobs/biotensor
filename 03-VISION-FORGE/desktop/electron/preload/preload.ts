@@ -64,6 +64,8 @@ const IPC = {
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
+  aiInstallOffline: 'forge:ai:install-offline',
+  projectRollbackUpgrade: 'forge:project:rollback-upgrade',
   updateStatus: 'forge:update:status',
   updateCheck: 'forge:update:check',
   updateDownload: 'forge:update:download',
@@ -132,6 +134,8 @@ const bridge: ForgeBridge = {
     settings: () => ipcRenderer.invoke(IPC.projectSettings) as Promise<ForgeResult<ProjectSettings>>,
     update: (changes: ProjectUpdate) =>
       ipcRenderer.invoke(IPC.projectUpdate, { ...changes }) as Promise<ForgeResult<OpenProjectInfo>>,
+    rollbackUpgrade: () =>
+      ipcRenderer.invoke(IPC.projectRollbackUpgrade) as Promise<ForgeResult<OpenProjectInfo>>,
     importProject: () =>
       ipcRenderer.invoke(IPC.projectImport) as Promise<ForgeResult<{ job_id: string; name: string }> | null>,
     importedPath: (jobId: string) =>
@@ -168,6 +172,11 @@ const bridge: ForgeBridge = {
       }> | null>,
     reportPdf: (runId: number) =>
       ipcRenderer.invoke(IPC.workReportPdf, runId) as Promise<ForgeResult<{ file: string }> | null>,
+    installAiOffline: () =>
+      ipcRenderer.invoke(IPC.aiInstallOffline) as Promise<ForgeResult<{
+        job_id: string;
+        variant: 'cuda' | 'cpu';
+      }> | null>,
     runWorkflowOnFolder: (params: { graph: FlowGraph; name?: string; debug?: boolean }) =>
       ipcRenderer.invoke(IPC.workWorkflowRunFolder, { ...params }) as Promise<ForgeResult<{
         job_id: string;

@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "install_id": "00000000-0000-4000-8000-000000000001",
+  "product": "vision-forge",
+  "app_version": "1.0.0",
+  "os": "windows",
+  "events": [
+    { "name": "app_started" },
+    { "name": "dataset_imported", "value": "100-999" },
+    { "name": "training_finished", "value": "ok", "count": 2 },
+    { "name": "error", "value": "BT-FRG-1001" }
+  ]
+}

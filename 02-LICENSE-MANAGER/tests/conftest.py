@@ -40,13 +40,27 @@ def postgres_url() -> str | None:
     return os.environ.get("BT_LICENSE_TEST_POSTGRES_URL")
 
 
+def reset_postgres(url: str) -> None:
+    """Empty the shared PostgreSQL test database. Dropping the schema (not `alembic downgrade base`) because some
+    downgrades refuse on purpose while data would be lost, e.g. 0007 with an Education licence (DECISION_REQUIRED G-6)."""
+    from sqlalchemy import create_engine, text
+
+    engine = create_engine(url)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+    finally:
+        engine.dispose()
+
+
 def make_ctx(tmp_path: Path, url: str | None = None, **overrides: Any) -> AppContext:
     url = url or f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
     settings = Settings(env="test", database_url=url, keys_dir=tmp_path / "keys", cookie_secure=False,
                         download_internal_path="/_protected_downloads", admin_static_dir=None,
                         design_system_dir=None, **overrides)
     if not url.startswith("sqlite"):
-        migrate.downgrade(url, "base")  # shared PostgreSQL test database: start every test from an empty schema
+        reset_postgres(url)  # shared PostgreSQL test database: start every test from an empty schema
     migrate.upgrade(url)
     ctx = AppContext(settings=settings, db=Database(url))
     keys.init_data_key(ctx)

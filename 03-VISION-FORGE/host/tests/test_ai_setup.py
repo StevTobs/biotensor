@@ -212,3 +212,111 @@ def test_watch_moves_progress_with_downloaded_bytes(tmp_path: Path) -> None:
         mod.WATCH_SECONDS = old
     assert job.progress == pytest.approx(0.05 + 0.7 * 0.5)
     assert job.detail == {"step": "torch", "downloaded_bytes": 50}
+
+
+# ---------------------------------------------------------------- BT-06.03.09 offline pack
+
+
+def make_pack(tmp: Path, variant: str = "cpu", **override: Any) -> Path:
+    from bt_forge_host.ai_setup import PACK_FORMAT, PACK_MANIFEST, TORCH, _platform_tag
+
+    root = tmp / "pack (ตัวอย่าง)"
+    (root / "wheels").mkdir(parents=True)
+    (root / "weights").mkdir()
+    (root / "wheels" / "torch-2.14.0-cp312-cp312-win_amd64.whl").write_bytes(b"sample torch")
+    (root / "wheels" / "pillow-13.0.0-cp312-cp312-win_amd64.whl").write_bytes(b"sample pillow")
+    (root / "weights" / "m-1234.pth").write_bytes(WEIGHT)
+    files = {f"{p.parent.name}/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest()
+             for d in ("wheels", "weights") for p in (root / d).iterdir()}
+    manifest = {"format": PACK_FORMAT, "version": 1, "variant": variant, "platform": _platform_tag(),
+                "torch": list(TORCH), "files": files, **override}
+    (root / PACK_MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+    return root
+
+
+def test_offline_pack_installs_without_network(tmp_path: Path) -> None:
+    fake, jobs = Fake(tmp_path), Jobs()
+    pack = make_pack(tmp_path)
+    svc = fake.service(jobs, gpu=True)
+    started = svc.install({"offline_pack": str(pack)})
+    assert started["variant"] == "cpu" and started["offline"] is True  # the pack decides the variant
+    info = wait(jobs, started["job_id"])
+    assert info["status"] == "completed", info
+    pip_calls = [c for c in fake.calls if c[1:3] == ["pip", "install"]]
+    assert len(pip_calls) == 2
+    for c in pip_calls:
+        assert "--offline" in c and "--no-index" in c
+        assert c[c.index("--find-links") + 1] == str(pack / "wheels")
+        assert "--index-url" not in c
+    assert fake.fetched == []  # weights came from the pack
+    assert (tmp_path / "weights" / "m-1234.pth").read_bytes() == WEIGHT
+    assert fake.ready
+
+
+@pytest.mark.parametrize("change", ["missing", "damaged", "extra"])
+def test_offline_pack_damaged_is_refused_and_leaves_nothing(tmp_path: Path, change: str) -> None:
+    from bt_forge_host.ai_setup import AI_SETUP_BAD_PACK
+
+    fake, jobs = Fake(tmp_path), Jobs()
+    pack = make_pack(tmp_path)
+    whl = pack / "wheels" / "pillow-13.0.0-cp312-cp312-win_amd64.whl"
+    if change == "missing":
+        whl.unlink()
+    elif change == "damaged":
+        whl.write_bytes(b"changed")
+    else:
+        (pack / "wheels" / "evil-1.0-py3-none-any.whl").write_bytes(b"x")
+    info = wait(jobs, fake.service(jobs).install({"offline_pack": str(pack)})["job_id"])
+    assert info["status"] == "failed"
+    assert info["error"]["code"] == AI_SETUP_BAD_PACK
+    assert not any(c[1:3] == ["pip", "install"] for c in fake.calls)
+    assert not (tmp_path / "home" / ".venv").exists()
+    assert not (tmp_path / "home" / ".venv-new").exists()
+
+
+def test_offline_pack_weight_still_checked_against_installer_pin(tmp_path: Path) -> None:
+    fake, jobs = Fake(tmp_path, sha="0" * 64), Jobs()  # installer pins another hash than the pack's file
+    pack = make_pack(tmp_path)
+    info = wait(jobs, fake.service(jobs).install({"offline_pack": str(pack)})["job_id"])
+    assert info["status"] == "failed"
+    assert info["error"]["reason"] == "weights"
+    assert not (tmp_path / "home" / ".venv").exists()
+
+
+@pytest.mark.parametrize(("override", "rel"), [
+    ({"format": "something-else"}, None),
+    ({"version": 2}, None),
+    ({"variant": "rocm"}, None),
+    ({"torch": ["torch==2.0.0", "torchvision==0.15.0"]}, None),
+    ({"platform": "linux-arm64-cp311"}, None),
+    ({"files": {}}, None),
+    ({"files": {"wheels/../../evil.whl": "0" * 64}}, None),
+    ({"files": {"other/x.whl": "0" * 64}}, None),
+    ({"files": {"wheels/torch-2.14.0.whl": "NOTHEX"}}, None),
+    ({"files": {"weights/m.pth": "0" * 64}}, None),  # no PyTorch in it
+    ({}, "not-a-folder"),
+    ({}, "relative"),
+])
+def test_offline_pack_manifest_is_checked_before_starting(tmp_path: Path, override: dict[str, Any],
+                                                          rel: str | None) -> None:
+    from bt_forge_host.ai_setup import AI_SETUP_BAD_PACK
+
+    fake, jobs = Fake(tmp_path), Jobs()
+    pack = make_pack(tmp_path, **override)
+    arg = str(pack)
+    if rel == "not-a-folder":
+        arg = str(pack / "offline-pack.json")
+    elif rel == "relative":
+        arg = "pack"
+    with pytest.raises(RpcError) as e:
+        fake.service(jobs).install({"offline_pack": arg})
+    assert e.value.data["code"] == AI_SETUP_BAD_PACK
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("value", [123, "", "x" * 2000])
+def test_offline_pack_param_is_validated(tmp_path: Path, value: Any) -> None:
+    fake, jobs = Fake(tmp_path), Jobs()
+    with pytest.raises(RpcError) as e:
+        fake.service(jobs).install({"offline_pack": value})
+    assert e.value.data is None or "code" not in (e.value.data or {})

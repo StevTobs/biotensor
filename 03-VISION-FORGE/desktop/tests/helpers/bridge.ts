@@ -175,6 +175,18 @@ export function projectBridge() {
       Object.assign(saved, changes);
       return ok<OpenProjectInfo>(openProject({ ...saved }));
     }),
+    rollbackUpgrade: vi.fn(async () =>
+      ok<OpenProjectInfo>(
+        openProject({
+          rollback: null,
+          rolled_back: {
+            from_version: 2,
+            to_version: 1,
+            kept: 'project.db.before-rollback-sample.bak',
+          },
+        }),
+      ),
+    ),
     importProject: vi.fn(async (): Promise<ForgeResult<{ job_id: string; name: string }> | null> =>
       ok({ job_id: '7a3c2f4e-0000-4000-8000-0000000000c1', name: 'Sample' }),
     ),
@@ -743,6 +755,9 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       Promise.resolve({ ok: true as const, value: { job_id: 'wf-job', images: 2 } }),
     ),
     reportPdf: vi.fn(() => Promise.resolve({ ok: true as const, value: { file: 'evaluation-run-1.pdf' } })),
+    installAiOffline: vi.fn(() =>
+      Promise.resolve({ ok: true as const, value: { job_id: 'ai-job', variant: 'cpu' as const } }),
+    ),
     exportDataset: vi.fn(async () => ok({ job_id: 'dataset-export-job', folder: 'D:\\Out\\Sample-dataset' })),
   };
 }

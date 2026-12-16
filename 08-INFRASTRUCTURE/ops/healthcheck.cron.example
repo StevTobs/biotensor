@@ -1,0 +1,5 @@
+# /etc/cron.d/biotensor-health — every 5 minutes (BT-06.01.11). Copy to the server, fill the alert target there
+# (never commit the real webhook URL or email). Prefer running the same script from a second machine as well.
+# BT_ALERT_WEBHOOK=https://<chat-webhook-url>
+# BT_ALERT_EMAIL=<ops mailbox>
+*/5 * * * * root BT_SITE_URL=https://www.biotensor.tech sh /opt/biotensor/08-INFRASTRUCTURE/ops/healthcheck.sh >>/var/log/biotensor-health.log 2>&1

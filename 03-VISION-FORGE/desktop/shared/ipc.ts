@@ -42,6 +42,8 @@ export const IPC = {
   workPredictFrame: 'forge:work:predict-frame',
   workReportPdf: 'forge:work:report-pdf',
   workWorkflowRunFolder: 'forge:work:workflow-run-folder',
+  aiInstallOffline: 'forge:ai:install-offline',
+  projectRollbackUpgrade: 'forge:project:rollback-upgrade',
   updateStatus: 'forge:update:status',
   updateCheck: 'forge:update:check',
   updateDownload: 'forge:update:download',
@@ -299,6 +301,8 @@ export interface ProjectBridge {
   settings(): Promise<ForgeResult<ProjectSettings>>;
   /** Renames the open Project and / or changes its task; the folder keeps its name. */
   update(changes: ProjectUpdate): Promise<ForgeResult<OpenProjectInfo>>;
+  /** BT-06.03.12: puts a Project upgraded by a newer version back to its pre-upgrade copy (keeps the newer one). */
+  rollbackUpgrade(): Promise<ForgeResult<OpenProjectInfo>>;
   /**
    * Backs up the open Project into one zip file in a folder picked in the system dialog (BT-04.01.08).
    * Resolves null when the dialog is cancelled; otherwise a job to follow with `work.call('job.get')`.
@@ -367,6 +371,10 @@ export interface OpenProjectInfo extends ProjectSummary {
   recovered?: { interrupted_runs: number; temp_files: number } | null;
   /** BT-06.03.13: the Project was upgraded from an older schema on open; `backup` is the copy kept beside it. */
   migrated?: { from: number; to: number; backup: string } | null;
+  /** BT-06.03.12: a Project from a newer version that can go back to its pre-upgrade copy. */
+  rollback?: { file: string; schema_version: number } | null;
+  /** Set on the result of rollbackUpgrade(): the newer database was kept as `kept`. */
+  rolled_back?: { from_version: number; to_version: number; kept: string } | null;
 }
 
 // ---------------------------------------------------------------- dataset, labels, training, export
@@ -1000,7 +1008,7 @@ export interface WorkMethods {
   };
   'ai.install': {
     params: { variant?: 'auto' | 'cuda' | 'cpu' };
-    result: { job_id: string; variant: 'cuda' | 'cpu' };
+    result: { job_id: string; variant: 'cuda' | 'cpu'; offline?: boolean };
   };
   'train.options': { params: Record<string, never>; result: TrainOptions };
   'train.start': {
@@ -1100,6 +1108,8 @@ export interface WorkBridge {
     name?: string;
     debug?: boolean;
   }): Promise<ForgeResult<{ job_id: string; images: number }> | null>;
+  /** BT-06.03.09: folder dialog, then the AI Engine from an offline pack (no internet). null = cancelled. */
+  installAiOffline(): Promise<ForgeResult<{ job_id: string; variant: 'cuda' | 'cpu' }> | null>;
 }
 
 export type AnnotationFormat = 'imagefolder' | 'yolo' | 'coco' | 'voc';

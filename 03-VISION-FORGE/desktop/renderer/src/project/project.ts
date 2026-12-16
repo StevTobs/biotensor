@@ -152,6 +152,14 @@ const OPEN_ERRORS = (): Record<string, string> => ({
     'ไฟล์ Project เสียหาย เปิดไม่ได้ ใช้ไฟล์สำรองถ้ามี หรือติดต่อฝ่ายสนับสนุน',
     'The Project file is damaged and cannot be opened. Use a backup if you have one, or contact support.',
   ),
+  'BT-ENG-2016': t(
+    'ไม่มีสำเนาก่อนอัปเกรดที่รุ่นนี้เปิดได้ (หรือสำเนาเสียหาย) จึงย้อนกลับไม่ได้ อัปเดตโปรแกรมเป็นรุ่นใหม่เพื่อแก้ไข Project นี้',
+    'There is no usable copy from before the upgrade, so the Project cannot go back. Update the app to edit this Project.',
+  ),
+  'BT-ENG-2004': t(
+    'พื้นที่ดิสก์ไม่พอสำหรับอัปเกรด Project อย่างปลอดภัย ลบไฟล์ที่ไม่ใช้แล้วลองอีกครั้ง',
+    'Not enough disk space to upgrade the Project safely. Free some space and try again.',
+  ),
 });
 
 export function openErrorMessage(error: ForgeError): string {

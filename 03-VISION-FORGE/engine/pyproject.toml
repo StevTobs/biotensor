@@ -7,7 +7,7 @@ dependencies = [
     "torch>=2.6",          # BSD-3-Clause; >=2.6 so torch.load defaults and weights_only behave as tested
     "safetensors>=0.4,<1", # Apache-2.0; tensor-only weight format, no pickle
     "torchvision>=0.21",   # BSD-3-Clause; classification models and image transforms (BT-04.05)
-    "pillow>=11,<13",      # HPND; reading pictures for training and prediction
+    "pillow>=13,<14",      # HPND; reading pictures for training and prediction
     "onnx>=1.17",          # Apache-2.0; ONNX export / checks (BT-05.01.02)
     "onnxruntime>=1.20",   # MIT; runs and checks ONNX, FP16 / INT8 tools (BT-05.01.02, .07, .09)
     "biotensor-package",   # 07-SHARED/shared-sdk/btpkg: .btpkg write / verify / sign (BT-05.01.14, .17)

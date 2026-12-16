@@ -11,7 +11,7 @@
 docker compose -f 08-INFRASTRUCTURE/docker-compose.yml up --build -d
 ```
 
-**ยังไม่มี:** Monitoring · ค่าเซิร์ฟเวอร์และรหัสผ่านเก็บนอก Git
+**Monitoring (BT-06.01.11):** `ops/healthcheck.sh` + `ops/healthcheck.cron.example` (ยังไม่ติดตั้งบน server — ดู [02-LICENSE-MANAGER/docs/MONITORING.md](../02-LICENSE-MANAGER/docs/MONITORING.md)) · ค่าเซิร์ฟเวอร์และรหัสผ่านเก็บนอก Git
 
 ## Deploy ขึ้น production server (BT-02.01.22)
 

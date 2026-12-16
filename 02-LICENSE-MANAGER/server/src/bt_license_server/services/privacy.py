@@ -147,6 +147,8 @@ class RetentionReport:
     devices_scrubbed: int = 0
     downloads_deleted: int = 0
     audit_rows_deleted: int = 0
+    telemetry_installs_deleted: int = 0
+    telemetry_counters_deleted: int = 0
     stale_sessions_deleted: int = 0
     stale_links_deleted: int = 0
     notes: list[str] = field(default_factory=list)
@@ -240,6 +242,8 @@ def run_retention(ctx: AppContext, session: Session, *, dry_run: bool = False) -
         # Lets the row trigger from migration 0004 accept deletes; it still refuses rows younger than 365 days.
         session.execute(text("SET LOCAL bt.audit_retention = 'on'"))
     report.audit_rows_deleted = session.execute(delete(AuditLog).where(AuditLog.at < cutoff)).rowcount
+    from .telemetry import purge  # BT-06.01.14: install hashes after 90 days, counters after 2 years
+    report.telemetry_installs_deleted, report.telemetry_counters_deleted = purge(ctx, session)
     if dry_run:
         session.rollback()
     return report

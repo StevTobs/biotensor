@@ -16,7 +16,8 @@ Contract ทุกตัวอยู่ใน [`07-SHARED/api-contracts/`](../..
 | 8 | Runtime Pro API | ระบบลูกค้า → Runtime (ในเครือข่ายลูกค้า) | HTTP REST | [RUNTIME_ARCHITECTURE.md](RUNTIME_ARCHITECTURE.md) §4 | ร่าง (รายการ endpoint) |
 | 9 | Plugin API | Forge / Runtime → Plugin | Python entry point | [PLUGIN_ARCHITECTURE.md](PLUGIN_ARCHITECTURE.md) | ร่าง |
 | 10 | Update manifest | Forge (Runtime ภายหลัง) ← GitHub Releases | JSON ลงลายเซ็น Ed25519 | [update-manifest.schema.json](../../07-SHARED/api-contracts/update-manifest.schema.json) | ใช้งานใน BT-06.03.10–12 (Forge) |
-| 11 | Telemetry (Opt-in) | Forge → Cloud | HTTPS | ยังไม่ร่าง ต้องผ่าน Privacy Review | BT-06.01 |
+| 10b | Update manifest (License Server) | client SDK `check_update()` ← License Manager `GET /v1/updates/{product}` | JSON ลงลายเซ็น | ฝั่ง server ทำแล้ว (BT-06.01.08): [license-update-manifest.schema.json](../../07-SHARED/api-contracts/license-update-manifest.schema.json) · SDK ตรวจลายเซ็นได้ (BT-06.02.30) · Vision Forge ไม่ได้ใช้ (ใช้แถว 10) | BT-06.01 |
+| 11 | Telemetry (Opt-in) | Forge / Runtime → License Manager `POST /v1/telemetry` | HTTPS JSON | ฝั่ง server + client SDK ทำแล้ว (BT-06.01.14): [telemetry-batch.schema.json](../../07-SHARED/api-contracts/telemetry-batch.schema.json) · Privacy Review ใน [TELEMETRY.md](../../02-LICENSE-MANAGER/docs/TELEMETRY.md) · ปุ่มยินยอมใน Forge UI ยังไม่ทำ | BT-06.01 |
 | 12 | TGTS | TGTS Edge / Server ↔ ระบบกลาง | ตาม repo TGTS | ยังไม่ร่าง ห้ามแก้ฝั่ง TGTS จาก repo นี้ | BT-07 |
 
 ## กติกา

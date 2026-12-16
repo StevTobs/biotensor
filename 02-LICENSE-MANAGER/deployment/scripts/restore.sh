@@ -9,6 +9,17 @@ DUMP="${1:?dump file}"
 #   -f 08-INFRASTRUCTURE/docker-compose.prod.yml -f 08-INFRASTRUCTURE/docker-compose.license.yml" BT_LICENSE_DB_SERVICE=license-db
 COMPOSE="${BT_LICENSE_COMPOSE:-docker compose -f 02-LICENSE-MANAGER/deployment/docker-compose.yml ${BT_LICENSE_ENV_FILE:+--env-file $BT_LICENSE_ENV_FILE}}"
 DB="${BT_LICENSE_DB_SERVICE:-postgres}"
+# BT-06.01.12: check DUMP.sha256 when present and accept gpg-encrypted dumps (decrypted with the local key ring).
+if [ -f "$DUMP.sha256" ]; then
+  (cd "$(dirname "$DUMP")" && sha256sum -c "$(basename "$DUMP").sha256" >/dev/null) || { echo "checksum mismatch: $DUMP" >&2; exit 3; }
+fi
+case "$DUMP" in
+  *.gpg)
+    PLAIN=$(mktemp)
+    trap 'rm -f "$PLAIN"' EXIT INT TERM
+    gpg --batch --quiet --yes --output "$PLAIN" --decrypt "$DUMP"
+    DUMP="$PLAIN" ;;
+esac
 $COMPOSE stop license-server
 $COMPOSE exec -T "$DB" psql -U bt_license -d postgres -v ON_ERROR_STOP=1 \
   -c "DROP DATABASE IF EXISTS bt_license WITH (FORCE)" -c "CREATE DATABASE bt_license OWNER bt_license"

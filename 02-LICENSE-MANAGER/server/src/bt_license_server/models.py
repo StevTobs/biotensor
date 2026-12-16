@@ -66,6 +66,10 @@ class Organization(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # BT-06.01.01 customer management (migration 0007)
+    notes: Mapped[str | None] = mapped_column(Text)  # internal note for BIOTENSOR staff, never shown to the customer
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # optimistic concurrency
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)  # last edit in the admin console
 
 
 class User(Base):
@@ -308,3 +312,88 @@ class AuditLog(Base):
     detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     request_id: Mapped[str | None] = mapped_column(String(40))
     __table_args__ = (Index("ix_audit_target", "target_type", "target_id", "at"),)
+
+
+class Release(Base):
+    """Application versions managed in the admin console (BT-06.01.07) and served as signed update
+    manifests (BT-06.01.08). draft -> published -> withdrawn; a published version is never deleted."""
+
+    __tablename__ = "releases"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    product: Mapped[str] = mapped_column(String(30))
+    version: Mapped[str] = mapped_column(String(40))
+    channel: Mapped[str] = mapped_column(String(10), default="stable")
+    status: Mapped[str] = mapped_column(String(12), default="draft")
+    files: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)  # [{platform, file_name, sha256, size}]
+    release_notes: Mapped[str | None] = mapped_column(Text)
+    min_supported_version: Mapped[str | None] = mapped_column(String(40))
+    withdrawn_reason: Mapped[str | None] = mapped_column(String(500))
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    __table_args__ = (
+        CheckConstraint("product IN ('vision-forge','vision-runtime')", name="ck_release_product"),
+        CheckConstraint("channel IN ('stable','beta')", name="ck_release_channel"),
+        CheckConstraint("status IN ('draft','published','withdrawn')", name="ck_release_status"),
+        Index("ux_release_product_version", "product", "version", unique=True),
+    )
+
+
+class SupportTicket(Base):
+    """Support ticket (BT-06.01.09). Text only: no attachments, so no customer dataset or image reaches the cloud."""
+
+    __tablename__ = "support_tickets"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    subject: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(20))
+    product: Mapped[str | None] = mapped_column(String(30))
+    priority: Mapped[str] = mapped_column(String(10), default="normal")
+    status: Mapped[str] = mapped_column(String(20), default="open")
+    assignee_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (
+        CheckConstraint("category IN ('license','installation','bug','question','other')", name="ck_ticket_category"),
+        CheckConstraint("priority IN ('low','normal','high','urgent')", name="ck_ticket_priority"),
+        CheckConstraint("status IN ('open','pending_customer','resolved','closed')", name="ck_ticket_status"),
+        Index("ix_ticket_status_updated", "status", "updated_at"),
+        Index("ix_ticket_created_by", "created_by"),
+    )
+
+
+class TicketMessage(Base):
+    __tablename__ = "ticket_messages"
+    id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id"))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+    internal: Mapped[bool] = mapped_column(Boolean, default=False)  # staff-only note, never shown to the customer
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (Index("ix_ticket_messages_ticket", "ticket_id", "id"),)
+
+
+class TelemetryDaily(Base):
+    """Opt-in usage counters (BT-06.01.14): aggregates only, no install id, IP, file name or class name."""
+
+    __tablename__ = "telemetry_daily"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)  # YYYY-MM-DD (UTC)
+    product: Mapped[str] = mapped_column(String(30), primary_key=True)
+    app_version: Mapped[str] = mapped_column(String(40), primary_key=True)
+    os: Mapped[str] = mapped_column(String(10), primary_key=True)
+    event: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(String(40), primary_key=True)  # "" when the event has no value
+    count: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class TelemetryInstall(Base):
+    """One row per installation per day, keyed by sha256(day + install id): counts active installations without
+    being able to follow one installation from one day to the next. Deleted after 90 days."""
+
+    __tablename__ = "telemetry_installs"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    install_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    product: Mapped[str] = mapped_column(String(30))

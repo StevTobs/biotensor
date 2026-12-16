@@ -37,6 +37,7 @@ jobs:
           python-version: '3.11'
       - run: pip install pyyaml==6.0.3 jsonschema==4.26.0
       - run: python 07-SHARED/api-contracts/tools/validate_contracts.py
+      - run: python 07-SHARED/tools/check_no_cloud_upload.py
       - run: python 00-MASTER/architecture/sql/test_forge_project.py
 
   license-db-schema:
@@ -82,7 +83,7 @@ jobs:
       - run: uv sync --frozen --python 3.11
       - run: uv run ruff check .
       - name: Tests on SQLite (unit, API, SDK, e2e)
-        run: uv run pytest -q -m "not ui"
+        run: uv run pytest -q -m "not ui and not perf"
       - name: Tests on PostgreSQL 16
         env:
           BT_LICENSE_TEST_BACKEND: postgres
@@ -115,6 +116,24 @@ jobs:
           python 07-SHARED/brand-assets/tools/build_logo_svgs.py
           git diff --exit-code -- 07-SHARED/brand-assets/logo/*.svg
 
+  supply-chain:
+    name: Dependency audit and SBOM (BT-06.02.26-27)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python3 07-SHARED/tools/supply_chain.py --out sbom
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom
+          path: sbom/
+
   website:
     name: Website check and build
     runs-on: ubuntu-24.04
@@ -131,6 +150,22 @@ jobs:
       - run: npm ci
       - run: npx astro check
       - run: npm run build
+
+  vision-forge-engine:
+    name: Vision Forge AI engine (BT-04, BT-05) lint and CPU tests
+    # Windows: the PyPI torch wheel there is the small CPU build; GPU paths are covered by injected errors.
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: 03-VISION-FORGE/engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - run: uv sync --frozen --python 3.11
+      - run: uv run ruff check .
+      - run: uv run pytest -q
 
   vision-forge-desktop:
     name: Vision Forge desktop (BT-04)

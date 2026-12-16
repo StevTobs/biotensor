@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LicenseContextValue } from '../../renderer/src/license/LicenseContext';
 import { ProjectProvider } from '../../renderer/src/project/ProjectContext';
 import { StatusBar } from '../../renderer/src/shell/StatusBar';
@@ -75,5 +75,78 @@ describe('Crash Recovery (BT-04.01.11)', () => {
     );
     await screen.findByTestId('home-project-name');
     expect(screen.queryByTestId('home-project-recovered')).toBeNull();
+  });
+});
+
+describe('Project upgrade error (BT-06.03.13)', () => {
+  it('explains a failed upgrade without blaming the user', async () => {
+    const { openErrorMessage } = await import('../../renderer/src/project/project');
+    expect(openErrorMessage({ code: 'BT-ENG-2015', message: 'x' })).toContain('ไม่ถูกแก้ไข');
+  });
+});
+
+describe('Project rollback (BT-06.03.12)', () => {
+  const newer = () =>
+    openProject({
+      read_only: true,
+      read_only_reason: 'newer_schema',
+      rollback: { file: 'project.db.schema-v1.bak', schema_version: 1 },
+    });
+
+  function renderHome() {
+    const project = projectBridge();
+    project.current.mockResolvedValue(ok(newer()));
+    installBridge(licenseBridge(ACTIVE_LITE), undefined, project);
+    render(
+      <ProjectProvider>
+        <HomeView license={ctx} info={appInfo} />
+      </ProjectProvider>,
+    );
+    return project;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('offers to go back, asks first, and says where the newer database was kept', async () => {
+    const project = renderHome();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await userEvent.click(await screen.findByTestId('home-project-rollback'));
+    expect(confirm.mock.calls[0]?.[0]).toContain('project.db.schema-v1.bak');
+    expect(project.rollbackUpgrade).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('home-project-rolled-back')).toHaveTextContent('before-rollback');
+    await waitFor(() => expect(project.open).toHaveBeenCalled());
+  });
+
+  it('does nothing when the user says no', async () => {
+    const project = renderHome();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await userEvent.click(await screen.findByTestId('home-project-rollback'));
+    expect(project.rollbackUpgrade).not.toHaveBeenCalled();
+  });
+
+  it('explains when there is no usable copy', async () => {
+    const project = renderHome();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    project.rollbackUpgrade.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'BT-ENG-2016', message: 'no copy' },
+    });
+    await userEvent.click(await screen.findByTestId('home-project-rollback'));
+    expect(await screen.findByTestId('home-project-rollback-error')).toHaveTextContent('ย้อนกลับไม่ได้');
+  });
+
+  it('no offer without a pre-upgrade copy', async () => {
+    const project = projectBridge();
+    project.current.mockResolvedValue(ok(openProject({ read_only: true, read_only_reason: 'newer_schema' })));
+    installBridge(licenseBridge(ACTIVE_LITE), undefined, project);
+    render(
+      <ProjectProvider>
+        <HomeView license={ctx} info={appInfo} />
+      </ProjectProvider>,
+    );
+    await screen.findByTestId('home-project-read-only');
+    expect(screen.queryByTestId('home-project-rollback')).toBeNull();
   });
 });

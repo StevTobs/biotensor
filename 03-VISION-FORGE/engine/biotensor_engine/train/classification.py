@@ -447,14 +447,18 @@ def train(manifest: Mapping[str, Any], run_dir: Path, weights_dir: Path | None, 
         except Cancelled:
             stopped_by_user = True
             break
-        except torch.cuda.OutOfMemoryError:
-            torch.cuda.empty_cache()
+        except (torch.cuda.OutOfMemoryError, MemoryError) as oom:  # GPU memory or computer RAM full
+            gpu = isinstance(oom, torch.cuda.OutOfMemoryError)
+            if gpu:
+                torch.cuda.empty_cache()
+            del oom
             if batch <= 1 or cfg.batch_size // batch >= 2**OOM_RETRIES:
-                raise EngineError(
-                    TrainErrorCode.OUT_OF_MEMORY, "The GPU ran out of memory even with a small batch; use CPU or a smaller model."
-                ) from None
+                raise EngineError(TrainErrorCode.OUT_OF_MEMORY, (
+                    "The GPU ran out of memory even with a small batch; use CPU or a smaller model." if gpu else
+                    "The computer ran out of memory (RAM) even with a small batch; close other programs or use a smaller model."
+                )) from None
             batch //= 2
-            emit({"event": "oom", "batch_size": batch})
+            emit({"event": "oom", "batch_size": batch, "memory": "gpu" if gpu else "ram"})
             continue  # same epoch again with half the batch
         scheduler.step()
         score = (val_acc, -val_loss)

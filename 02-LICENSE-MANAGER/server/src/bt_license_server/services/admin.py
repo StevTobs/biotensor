@@ -1,11 +1,12 @@
-"""Read side of the admin dashboard: search, dashboards, reports (BT-03.01.37–47)."""
+"""Read side of the admin dashboard: search, dashboards, reports (BT-03.01.37–47). Customers: services/customers.py."""
 from __future__ import annotations
 
 import contextlib
 import csv
 import io
+import json
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import errors
 from ..context import AppContext, iso
 from ..errors import ProblemError
-from ..models import Activation, AuditLog, Device, Download, License, Membership, Organization, User
+from ..models import Activation, AuditLog, Device, Download, License, Organization, User
 from .licensing import effective_status, license_view
 
 MAX_PAGE = 200
@@ -68,35 +69,12 @@ def stats(ctx: AppContext, session: Session) -> dict[str, Any]:
     }
 
 
-def customers(ctx: AppContext, session: Session, q: str | None, limit: int | None, offset: int | None) -> dict[str, Any]:
-    limit, offset = _page(limit, offset)
-    stmt = select(Organization).order_by(Organization.created_at.desc())
-    if q:
-        match = User.email.like(_like(q.lower()), escape="\\")
-        digits = "".join(ch for ch in q if ch.isdigit())
-        if len(digits) >= 4:  # search by phone: any part of the number, or the full number written the Thai way
-            match = or_(match, User.phone.like(f"%{digits[1:] if digits.startswith('0') else digits}%"))
-        sub = select(Membership.organization_id).join(User, User.id == Membership.user_id).where(match)
-        stmt = stmt.where(or_(Organization.name.ilike(_like(q), escape="\\"), Organization.id.in_(sub)))
-    total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
-    out = []
-    for org in session.execute(stmt.limit(limit).offset(offset)).scalars():
-        members = session.execute(select(User.email, User.name, User.phone, User.line_id, Membership.role,
-                                         User.email_verified_at)
-                                  .join(Membership, Membership.user_id == User.id)
-                                  .where(Membership.organization_id == org.id)).all()
-        out.append({"organization_id": str(org.id), "name": org.name, "created_at": iso(org.created_at),
-                    "members": [{"email": m.email, "name": m.name, "phone": m.phone, "line_id": m.line_id, "role": m.role,
-                                 "verified": m.email_verified_at is not None}
-                                for m in members],
-                    "licenses": session.execute(select(func.count()).select_from(License)
-                                                .where(License.organization_id == org.id)).scalar_one()})
-    return {"total": total, "items": out}
-
-
 def licenses(ctx: AppContext, session: Session, *, q: str | None, product: str | None, edition: str | None,
-             status: str | None, organization_id: uuid.UUID | None, limit: int | None, offset: int | None) -> dict[str, Any]:
+             status: str | None, organization_id: uuid.UUID | None, limit: int | None, offset: int | None,
+             expiring_within_days: int | None = None) -> dict[str, Any]:
     limit, offset = _page(limit, offset)
+    if expiring_within_days is not None and not 1 <= expiring_within_days <= 365:
+        raise ProblemError(errors.VALIDATION, "expiring_within_days must be 1..365")
     stmt = select(License, Organization.name).join(Organization, Organization.id == License.organization_id)
     if product:
         stmt = stmt.where(License.product == product)
@@ -104,6 +82,10 @@ def licenses(ctx: AppContext, session: Session, *, q: str | None, product: str |
         stmt = stmt.where(License.edition == edition)
     if organization_id:
         stmt = stmt.where(License.organization_id == organization_id)
+    if expiring_within_days is not None:  # renewal follow-up: active licences ending soon (BT-06.01.05)
+        now = ctx.now()
+        stmt = stmt.where(License.expires_at > now, License.expires_at <= now + timedelta(days=expiring_within_days),
+                          License.status == "active")
     if q:
         conds = [Organization.name.ilike(_like(q), escape="\\"), License.order_reference.ilike(_like(q), escape="\\")]
         with contextlib.suppress(ValueError):
@@ -132,7 +114,17 @@ def license_detail(ctx: AppContext, session: Session, license_id: uuid.UUID) -> 
         "catalog_version": lic.catalog_version, "status_reason": lic.status_reason,
         "entitlements": ctx.catalog.entitlements_for(lic.edition, lic.custom_entitlements),
         "activations": [_activation_view(a, d, email) for a, d, email in acts],
+        "history": _license_history(session, lic.id),
     }
+
+
+def _license_history(session: Session, license_id: uuid.UUID) -> list[dict[str, Any]]:
+    """Changes to this licence from the audit log (BT-06.01.05), newest first; readable by every staff role."""
+    rows = session.execute(select(AuditLog, User.email).outerjoin(User, User.id == AuditLog.actor_user_id)
+                           .where(AuditLog.target_type == "license", AuditLog.target_id == str(license_id))
+                           .order_by(AuditLog.id.desc()).limit(50)).all()
+    return [{"at": iso(r.at), "action": r.action, "actor": email,
+             "actions": r.detail.get("actions"), "reason": r.detail.get("reason")} for r, email in rows]
 
 
 def _activation_view(a: Activation, d: Device, email: str | None) -> dict[str, Any]:
@@ -158,19 +150,66 @@ def activations(ctx: AppContext, session: Session, *, q: str | None, status: str
     return {"total": total, "items": [_activation_view(a, d, e) for a, d, e in rows]}
 
 
-def audit_log(ctx: AppContext, session: Session, *, action: str | None, target_id: str | None,
-              limit: int | None, offset: int | None) -> dict[str, Any]:
-    limit, offset = _page(limit, offset)
-    stmt = select(AuditLog, User.email).outerjoin(User, User.id == AuditLog.actor_user_id)
+AUDIT_EXPORT_MAX = 50_000
+
+
+def _audit_query(*, action: str | None, target_type: str | None, target_id: str | None, actor: str | None,
+                 request_id: str | None, date_from: date | None, date_to: date | None):
+    """Filters shared by the audit page and audit.csv (BT-06.01.10). Dates are UTC days, both ends included."""
+    if date_from and date_to and date_from > date_to:
+        raise ProblemError(errors.VALIDATION, "from must not be after to")
+    stmt = select(AuditLog, User.email, User.status).outerjoin(User, User.id == AuditLog.actor_user_id)
     if action:
-        stmt = stmt.where(AuditLog.action.like(action.replace("%", "") + "%"))
+        stmt = stmt.where(AuditLog.action.like(_like(action)[1:], escape="\\"))  # prefix match, wildcards escaped
+    if target_type:
+        stmt = stmt.where(AuditLog.target_type == target_type)
     if target_id:
         stmt = stmt.where(AuditLog.target_id == target_id)
+    if actor:
+        stmt = stmt.where(User.email.ilike(_like(actor), escape="\\"))
+    if request_id:
+        stmt = stmt.where(AuditLog.request_id == request_id)
+    if date_from:
+        stmt = stmt.where(AuditLog.at >= datetime.combine(date_from, time.min, UTC))
+    if date_to:
+        stmt = stmt.where(AuditLog.at < datetime.combine(date_to + timedelta(days=1), time.min, UTC))
+    return stmt
+
+
+def _actor(email: str | None, status: str | None) -> str | None:
+    return email if status in ("active", "locked") else (None if email is None else "(บัญชีปิดแล้ว)")
+
+
+def _audit_view(r: AuditLog, email: str | None, status: str | None) -> dict[str, Any]:
+    return {"id": r.id, "at": iso(r.at), "actor": _actor(email, status), "ip": r.actor_ip, "action": r.action,
+            "target_type": r.target_type, "target_id": r.target_id, "detail": r.detail, "request_id": r.request_id}
+
+
+def audit_log(ctx: AppContext, session: Session, *, action: str | None, target_id: str | None,
+              limit: int | None, offset: int | None, target_type: str | None = None, actor: str | None = None,
+              request_id: str | None = None, date_from: date | None = None, date_to: date | None = None) -> dict[str, Any]:
+    limit, offset = _page(limit, offset)
+    stmt = _audit_query(action=action, target_type=target_type, target_id=target_id, actor=actor,
+                        request_id=request_id, date_from=date_from, date_to=date_to)
     total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = session.execute(stmt.order_by(AuditLog.id.desc()).limit(limit).offset(offset)).all()
-    return {"total": total, "items": [{"id": r.id, "at": iso(r.at), "actor": email, "ip": r.actor_ip, "action": r.action,
-                                       "target_type": r.target_type, "target_id": r.target_id, "detail": r.detail,
-                                       "request_id": r.request_id} for r, email in rows]}
+    return {"total": total, "items": [_audit_view(r, email, status) for r, email, status in rows]}
+
+
+def audit_csv(ctx: AppContext, session: Session, **filters: Any) -> str:
+    """Newest first, at most AUDIT_EXPORT_MAX rows (narrow the filters for more). Formula-injection safe."""
+    stmt = _audit_query(**filters)
+    total = session.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
+    if total > AUDIT_EXPORT_MAX:
+        raise ProblemError(errors.VALIDATION, f"{total} records match; narrow the filters to {AUDIT_EXPORT_MAX} or fewer")
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["id", "at", "actor", "ip", "action", "target_type", "target_id", "request_id", "detail"])
+    for r, email, status in session.execute(stmt.order_by(AuditLog.id.desc())).all():
+        w.writerow([_csv_safe(x) for x in (r.id, iso(r.at), _actor(email, status), r.actor_ip, r.action, r.target_type,
+                                           r.target_id, r.request_id,
+                                           json.dumps(r.detail, ensure_ascii=False, sort_keys=True) if r.detail else "")])
+    return buf.getvalue()
 
 
 def _csv_safe(value: Any) -> str:

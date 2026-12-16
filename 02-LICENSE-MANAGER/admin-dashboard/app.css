@@ -42,3 +42,34 @@ pre.json { white-space: pre-wrap; font-family: var(--bt-font-family-mono); font-
 #flash .bt-alert { margin-bottom: var(--bt-space-4); }
 #dialog-body { display: grid; gap: var(--bt-space-3); }
 .detail h3 { margin-top: var(--bt-space-6); }
+
+/* BT-06.01.01 customers */
+.notes { white-space: pre-wrap; }
+#customers-form input[type=date].bt-input { min-width: 0; flex: 0 1 auto; }
+.bt-table .bt-badge { margin-left: var(--bt-space-2); }
+
+/* Download statistics column chart (single series, accent colour validated against --bt-surface). */
+.chart { margin: 0 0 var(--bt-space-6); display: grid; grid-template-columns: auto 1fr; gap: var(--bt-space-2); }
+.chart__axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; height: 180px; }
+.chart__plot { height: 180px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--bt-border);
+  background: linear-gradient(to top, transparent 89.5px, var(--bt-border) 89.5px 90.5px, transparent 90.5px); }
+.chart__col { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 2px; }
+.chart__col:hover, .chart__col:focus-visible { background: var(--bt-surface-raised); outline: none; }
+.chart__bar { width: 100%; background: var(--bt-accent); border-radius: 4px 4px 0 0; min-height: 0; }
+.chart figcaption { grid-column: 2; }
+[data-theme="light"] .chart__bar { background: var(--bt-color-mint-700); }
+
+/* Support ticket conversation (BT-06.01.09) */
+.thread { list-style: none; padding: 0; margin: 0 0 var(--bt-space-4); display: grid; gap: var(--bt-space-3); }
+.thread__msg { padding: var(--bt-space-3) var(--bt-space-4); border: 1px solid var(--bt-border); border-radius: 8px; }
+.thread__msg--support { margin-left: var(--bt-space-8); background: var(--bt-surface-raised); }
+.thread__msg--internal { border-style: dashed; border-color: var(--bt-border-strong); }
+.thread__msg p { margin: var(--bt-space-1) 0 0; }
+
+/* System status (BT-06.01.11): every state shows an icon and a word, never colour alone */
+.system__overall { display: flex; align-items: center; gap: var(--bt-space-2); margin-bottom: var(--bt-space-4); }
+.checks { list-style: none; padding: 0; margin: 0 0 var(--bt-space-6); display: grid; gap: var(--bt-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.check { padding: var(--bt-space-4); }
+.check__head { display: flex; justify-content: space-between; align-items: center; gap: var(--bt-space-2); }
+.check p { margin: var(--bt-space-2) 0 0; }

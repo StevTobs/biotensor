@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.7.0
+  version: 0.18.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,14 +19,46 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
-    CHANGELOG 0.7.0 (owner 2026-12-16): Vision Forge `education` edition (Professional features, not for
+    CHANGELOG 0.18.0 (owner 2026-12-16, merged after 0.17.0): Vision Forge `education` edition (Professional features, not for
     commercial use) with the new term `fixed`: staff send `expires_at` when they issue it (required for `fixed`,
     refused for the other terms), at most 365 days after the start. Added to License.edition / term, the licence
     search filter and IssueLicenseRequest; the lease's `edition` may be `education`.
-    CHANGELOG 0.6.0 (BT-03.01.51): GET /downloads/{token} no longer redirects to a file host; it answers 200 with
-    the installer itself (Content-Disposition: attachment), sent by the gateway after the one-time token is spent.
+    CHANGELOG 0.17.0 (BT-03.01.51, merged after 0.16.0): GET /downloads/{token} no longer redirects to a file
+    host; it answers 200 with the installer itself (Content-Disposition: attachment), sent by the gateway after the one-time token is spent.
     There is no public file URL. Each release in /releases gains `files` (platform, name, size, sha256); a release
-    is listed only when its file is on the server. Resuming a broken download needs a new link.
+    is listed only when its file is on the server. Resuming a broken download needs a new link. Releases
+    published in the admin console (0.12.0) follow the same rule.
+    CHANGELOG 0.16.0 (BT-06.01.14 opt-in telemetry): POST /telemetry (no sign-in, enums and counts only,
+    telemetry-batch.schema.json); GET /admin/telemetry (all staff; telemetry.read). Additive.
+    CHANGELOG 0.15.0 (BT-06.01.11 system monitoring): GET /admin/system (bt_admin, bt_support). Additive.
+    CHANGELOG 0.14.0 (BT-06.01.10 audit log): GET /admin/audit adds target_type, actor, request_id, from, to
+    (action stays a prefix, wildcards are literal); actor is hidden for closed accounts; GET /admin/reports/audit.csv
+    (bt_admin, audited). Additive.
+    CHANGELOG 0.13.0 (BT-06.01.09 support tickets): customer /support/tickets (create, list, read, reply; text only)
+    and staff /admin/tickets (list, read with internal notes, reply or note, status / priority / assignee). Additive.
+    CHANGELOG 0.12.0 (BT-06.01.07 version management, BT-06.01.08 update server): /admin/releases (list, create
+    draft, patch, publish, withdraw); GET /updates/{product} returns a signed manifest (license-update-manifest.schema.json);
+    /releases (same shape) now also lists stable releases published in the admin console. Additive.
+    CHANGELOG 0.11.0 (BT-06.01.06 download statistics): GET /admin/downloads/stats and
+    GET /admin/reports/downloads.csv (aggregates only, no personal data). Additive.
+    CHANGELOG 0.10.0 (BT-06.01.05 licence management): License adds updated_at (microsecond precision);
+    PATCH /admin/licenses/{id} accepts order_reference and expected_updated_at (stale = 409); GET /admin/licenses adds
+    expiring_within_days; licence detail adds history. Additive.
+    CHANGELOG 0.9.0 (BT-06.01.04 RBAC): GET /admin/me adds `permissions`; GET /admin/staff and
+    PUT /admin/staff/{user_id}/roles (bt_admin). Matrix: 02-LICENSE-MANAGER/docs/RBAC.md. Additive.
+    CHANGELOG 0.8.0 (BT-06.01.03 user management): /admin/users list / detail (all staff) and lock, unlock,
+    sessions/revoke, verification-email, password-reset (bt_admin, bt_support). Customer accounts only; staff
+    accounts answer 404. Closed / deleted accounts: no personal data, changes 409. Additive.
+    CHANGELOG 0.7.0 (BT-06.01.02 organization management): POST /admin/organizations (create for an existing
+    account, Idempotency-Key required), members add / role / remove and ownership transfer under
+    /admin/organizations/{organization_id}; each needs the organization `version` (stale = 409) and is audited.
+    CustomerMember adds user_id. Additive.
+    CHANGELOG 0.6.0 (BT-06.01.01 customer management): GET /admin/customers adds filters has_license, verified,
+    created_from, created_to (UTC dates, inclusive) and sort; items add members[].status, version, updated_at,
+    read_only. Members whose account is closed or deleted are returned without personal data (email, name, phone,
+    line_id null) and cannot be found by them. New GET / PATCH /admin/customers/{organization_id} (detail; edit
+    name and internal notes with optimistic concurrency on `version`, bt_admin / bt_sales) and
+    GET /admin/reports/customers.csv. Additive for existing clients.
     CHANGELOG 0.5.0: Vision Forge Lite trial is 7 days (was 90, owner 2026-12-13), still counted from the first
     activation. PATCH /admin/licenses/{id} accepts trial_days (bt_admin) and expires_at for started trials; License
     gains trial_days. Client SDK checks once a day after the licence end, so an extension or renewal reaches the app.
@@ -270,6 +302,71 @@ paths:
         '400': { $ref: '#/components/responses/Problem', description: 'BT-LIC-0400 detail starts with phone / line_id / name, or unknown field' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem', description: BT-LIC-1405 CSRF token missing or wrong (cookie) }
+  /support/tickets:
+    post:
+      tags: [account]
+      summary: Open a support ticket (verified account; 20 writes / hour). Text only - no attachments
+      description: organization_id is needed only when the user belongs to several organizations (404 if not a member).
+        An optional Idempotency-Key makes a retried submit return the first result.
+      parameters:
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, category, body]
+              additionalProperties: false
+              properties:
+                organization_id: { type: [string, 'null'], format: uuid }
+                subject: { type: string, minLength: 1, maxLength: 200 }
+                category: { enum: [license, installation, bug, question, other] }
+                product: { enum: [vision-forge, vision-runtime, null] }
+                body: { type: string, minLength: 1, maxLength: 10000 }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerTicket' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { description: email not verified (BT-LIC-1403) or missing CSRF token, $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+    get:
+      tags: [account]
+      summary: The signed-in user's own tickets (newest first, at most 200)
+      responses:
+        '200': { description: '{total, items}' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /support/tickets/{ticket_id}:
+    get:
+      tags: [account]
+      summary: One of the user's own tickets with its messages (internal staff notes are never included)
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerTicket' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { description: not found or not the user's ticket, $ref: '#/components/responses/Problem' }
+  /support/tickets/{ticket_id}/messages:
+    post:
+      tags: [account]
+      summary: Reply to an own ticket (re-opens it); a closed ticket answers 409
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [body], additionalProperties: false, properties: { body: { type: string, minLength: 1, maxLength: 10000 } } }
+      responses:
+        '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CustomerTicket' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /me/licenses:
     get:
       tags: [account]
@@ -441,6 +538,55 @@ paths:
                               name: { type: string, example: BIOTENSOR-Vision-Forge-Setup-0.1.0.exe }
                               size: { type: integer, minimum: 1, description: bytes }
                               sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+  /updates/{product}:
+    get:
+      tags: [public]
+      summary: Signed update manifest for Vision Forge / Runtime (BT-06.01.08); no sign-in, 600 / hour / IP
+      description: Offers the newest published release for the channel (beta also sees stable) and platform that is
+        newer than `current`. Withdrawn and draft releases are never offered. Verify the signature as described in
+        license-update-manifest.schema.json; the installer itself still needs a signed-in, verified user (POST /downloads).
+      security: []
+      parameters:
+        - { name: product, in: path, required: true, schema: { enum: [vision-forge, vision-runtime] } }
+        - { name: current, in: query, required: true, schema: { $ref: '#/components/schemas/SemVer' } }
+        - { name: channel, in: query, schema: { enum: [stable, beta], default: stable } }
+        - { name: platform, in: query, schema: { enum: [windows-x64, linux-x64, linux-arm64], default: windows-x64 } }
+      responses:
+        '200':
+          description: Signed manifest
+          content:
+            application/json:
+              schema: { $ref: 'license-update-manifest.schema.json' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /telemetry:
+    post:
+      tags: [public]
+      summary: Opt-in usage counters from Vision Forge / Runtime (BT-06.01.14); no sign-in, 120 / hour / IP
+      description: Sent only after the user opts in. The body holds fixed events and fixed values (or a BIOTENSOR
+        error code) - never a path, file name, class name, image or free text; unknown fields are rejected. The
+        server keeps daily counters and a per-day hash of install_id only; no IP or account is stored with it.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: 'telemetry-batch.schema.json' }
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted]
+                properties:
+                  accepted: { type: integer }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
   /downloads:
     post:
       tags: [account]
@@ -539,10 +685,22 @@ paths:
   /admin/me:
     get:
       tags: [admin]
+      summary: Signed-in staff user with roles and permissions (all staff)
       security:
         - adminSession: []
       responses:
-        '200': { description: Current staff user and roles }
+        '200':
+          description: Current staff user, roles and permissions (docs/RBAC.md)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, roles, permissions]
+                properties:
+                  email: { type: string }
+                  name: { type: string }
+                  roles: { type: array, items: { enum: [bt_admin, bt_sales, bt_support] } }
+                  permissions: { type: array, items: { type: string } }
         '401': { $ref: '#/components/responses/Problem' }
   /admin/stats:
     get:
@@ -556,16 +714,421 @@ paths:
   /admin/customers:
     get:
       tags: [admin]
-      summary: Search organizations by name or member email
+      summary: Search and filter customers (organizations with their members); all staff roles
+      description: |
+        `q` matches the organization name, a member's email, or (4+ digits) a member's phone. Wildcards are literal.
+        Members with a closed or deleted account are listed with `status` only (email, name, phone, line_id null)
+        and are not matched by `q` or counted by `verified`.
       security:
         - adminSession: []
       parameters:
         - $ref: '#/components/parameters/Q'
+        - { name: has_license, in: query, schema: { type: boolean }, description: any licence, trial included }
+        - { name: verified, in: query, schema: { type: boolean }, description: at least one open account with a verified email }
+        - { name: created_from, in: query, schema: { type: string, format: date }, description: registered on or after (UTC) }
+        - { name: created_to, in: query, schema: { type: string, format: date }, description: registered on or before (UTC) }
+        - $ref: '#/components/parameters/CustomerSort'
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
-        '200': { description: '{total, items}' }
+        '200':
+          description: '{total, items}'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/CustomerSummary' } }
         '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/customers/{organization_id}:
+    get:
+      tags: [admin]
+      summary: Customer detail with members, licence / activation / download summary (read-only); all staff roles
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [admin]
+      summary: Edit customer name and internal notes (bt_admin, bt_sales); audited as customer.update
+      description: |
+        Send the `version` from the last read. If someone else changed the customer since, the answer is 409
+        (BT-LIC-4429) and nothing is written. Sending the same values again changes nothing and writes no audit
+        record. With an Idempotency-Key, a retried request returns the first result (24 h). A customer with no open
+        account left (all members closed / deleted) is read-only: 409. The audit record keeps the name before / after;
+        for notes it keeps only that they changed and their length.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatchCustomerRequest' }
+      responses:
+        '200':
+          description: Updated (or unchanged)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/organizations:
+    post:
+      tags: [admin]
+      summary: Create an organization for a person who already has an account (bt_admin, bt_sales); audited
+      description: The owner must have registered on the website (404 otherwise, 409 if the account is closed).
+        People are never created here.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, owner_email]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 200 }
+                owner_email: { type: string, format: email, maxLength: 254 }
+                notes: { type: [string, 'null'], maxLength: 2000 }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/organizations/{organization_id}/members:
+    post:
+      tags: [admin]
+      summary: Add an existing account to the organization as org_admin or org_member (bt_admin, bt_sales)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, email]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                email: { type: string, format: email }
+                role: { enum: [org_admin, org_member], default: org_member }
+      responses:
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/organizations/{organization_id}/members/{user_id}:
+    patch:
+      tags: [admin]
+      summary: Change a member's role between org_admin and org_member (bt_admin, bt_sales); the owner changes only by transfer
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, role]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                role: { enum: [org_admin, org_member] }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [admin]
+      summary: Remove a member (bt_admin, bt_sales); the owner cannot be removed (409)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/organizations/{organization_id}/owner:
+    post:
+      tags: [admin]
+      summary: Transfer ownership to a member with an open account (bt_admin); the previous owner becomes org_admin
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, user_id]
+              additionalProperties: false
+              properties:
+                version: { type: integer, minimum: 1 }
+                user_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Transferred
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomerDetail' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users:
+    get:
+      tags: [admin]
+      summary: Customer accounts (not staff) by email, name, phone (4+ digits) or organization name; all staff roles
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: status, in: query, schema: { enum: [active, locked, closed, deleted] } }
+        - { name: verified, in: query, schema: { type: boolean } }
+        - { name: sort, in: query, schema: { enum: [-created_at, created_at, email], default: -created_at } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200':
+          description: '{total, items}'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminUser' } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}:
+    get:
+      tags: [admin]
+      summary: Account detail with organizations and active sessions (all staff roles)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/lock:
+    post:
+      tags: [admin]
+      summary: Lock the account and sign it out everywhere (bt_admin, bt_support); licences and devices untouched
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/unlock:
+    post:
+      tags: [admin]
+      summary: Clear a staff lock and the temporary lock after failed sign-ins (bt_admin, bt_support)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: [string, 'null'], maxLength: 500 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/sessions/revoke:
+    post:
+      tags: [admin]
+      summary: Sign the person out everywhere (bt_admin, bt_support)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: '{sessions_revoked}'
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/verification-email:
+    post:
+      tags: [admin]
+      summary: Send a new verification email (bt_admin, bt_support); 409 if already verified; 5 per hour per person
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Sent
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/users/{user_id}/password-reset:
+    post:
+      tags: [admin]
+      summary: Send a password-reset email; staff never see or set the password (bt_admin, bt_support); 5 per hour per person
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Sent
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/staff:
+    get:
+      tags: [admin]
+      summary: Staff accounts, roles and the permission matrix (bt_admin)
+      security:
+        - adminSession: []
+      responses:
+        '200': { description: '{roles, permissions, items}' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/staff/{user_id}/roles:
+    put:
+      tags: [admin]
+      summary: Set a staff account's roles (bt_admin); expected = roles seen before (stale = 409); audited
+      description: Customer accounts cannot get staff roles (404). bt_admin cannot remove its own bt_admin role and the
+        last bt_admin cannot be removed (409). The person's admin sessions end.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roles, expected]
+              additionalProperties: false
+              properties:
+                roles: { type: array, maxItems: 3, items: { enum: [bt_admin, bt_sales, bt_support] } }
+                expected: { type: array, maxItems: 3, items: { enum: [bt_admin, bt_sales, bt_support] } }
+      responses:
+        '200': { description: Staff account with its new roles }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /admin/products:
     get:
       tags: [admin]
@@ -586,6 +1149,7 @@ paths:
         - { name: edition, in: query, schema: { enum: [lite, professional, enterprise, education, runtime-pro] } }
         - { name: status, in: query, schema: { enum: [not_started, active, expired, suspended, revoked, pending] } }
         - { name: organization_id, in: query, schema: { type: string, format: uuid } }
+        - { name: expiring_within_days, in: query, schema: { type: integer, minimum: 1, maximum: 365 }, description: active licences ending within N days }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
@@ -614,7 +1178,7 @@ paths:
   /admin/licenses/{license_id}:
     get:
       tags: [admin]
-      summary: Licence detail with entitlements and activation history
+      summary: Licence detail with entitlements, activation history and change history (last 50 audit records)
       security:
         - adminSession: []
       parameters:
@@ -651,6 +1215,8 @@ paths:
                 reason: { type: string, maxLength: 500, description: required for suspended / revoked }
                 custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
                 trial_days: { type: integer, minimum: 1, maximum: 365, description: trial licences only (bt_admin) }
+                order_reference: { type: [string, 'null'], maxLength: 100, description: 'order / contract number (BT-06.01.05)' }
+                expected_updated_at: { type: string, format: date-time, description: 'updated_at as read; if the licence changed since, 409 and nothing is saved' }
       responses:
         '200':
           description: Updated
@@ -689,16 +1255,384 @@ paths:
   /admin/audit:
     get:
       tags: [admin]
-      summary: Audit log (bt_admin, bt_support)
+      summary: Audit log (bt_admin, bt_support; audit.read), latest recorded first
       security:
         - adminSession: []
       parameters:
-        - { name: action, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: action, in: query, description: prefix, e.g. license. (wildcards are literal), schema: { type: string, maxLength: 100 } }
+        - { name: target_type, in: query, schema: { type: string, maxLength: 100 } }
         - { name: target_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: actor, in: query, description: part of the staff / user email, schema: { type: string, maxLength: 100 } }
+        - { name: request_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, description: UTC date, schema: { type: string, format: date } }
+        - { name: to, in: query, description: UTC date (included), schema: { type: string, format: date } }
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Offset'
       responses:
-        '200': { description: '{total, items}' }
+        '200': { description: '{total, items}; items.actor is null for system / device actions and "(บัญชีปิดแล้ว)" for closed accounts' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/audit.csv:
+    get:
+      tags: [admin]
+      summary: Audit log export (CSV, formula-injection safe; bt_admin; audit.export); the export is audited
+      description: Same filters as /admin/audit. Columns id, at, actor, ip, action, target_type, target_id, request_id,
+        detail (JSON). More than 50,000 matching records answers 400 (narrow the filters).
+      security:
+        - adminSession: []
+      parameters:
+        - { name: action, in: query, description: prefix, e.g. license. (wildcards are literal), schema: { type: string, maxLength: 100 } }
+        - { name: target_type, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: target_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: actor, in: query, description: part of the staff / user email, schema: { type: string, maxLength: 100 } }
+        - { name: request_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: from, in: query, description: UTC date, schema: { type: string, format: date } }
+        - { name: to, in: query, description: UTC date (included), schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: CSV (UTF-8 with BOM)
+          content:
+            text/csv: {}
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/customers.csv:
+    get:
+      tags: [admin]
+      summary: Customer report (CSV, formula-injection safe; bt_admin, bt_sales); same filters as /admin/customers
+      description: Columns organization_id, organization, created_at, members, owner_name, owner_email, owner_phone,
+        email_verified, licenses_total, licenses_active, next_expiry. No internal notes, no secrets; closed accounts
+        without personal data. Each export is audited (admin.report_export).
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: has_license, in: query, schema: { type: boolean } }
+        - { name: verified, in: query, schema: { type: boolean } }
+        - { name: created_from, in: query, schema: { type: string, format: date } }
+        - { name: created_to, in: query, schema: { type: string, format: date } }
+        - $ref: '#/components/parameters/CustomerSort'
+      responses:
+        '200':
+          description: CSV (UTF-8 with BOM)
+          content:
+            text/csv: {}
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/downloads/stats:
+    get:
+      tags: [admin]
+      summary: Download statistics (all staff roles; downloads.read)
+      description: Aggregates only - total, unique_users, links_created, links_used, series (every period in range,
+        zero-filled), by_product, by_version. No email or user ids.
+      security:
+        - adminSession: []
+      parameters:
+        - { name: from, in: query, description: 'UTC date, default 29 days before to', schema: { type: string, format: date } }
+        - { name: to, in: query, description: 'UTC date, default today; range at most 366 days', schema: { type: string, format: date } }
+        - { name: product, in: query, schema: { type: string, enum: [vision-forge, vision-runtime] } }
+        - { name: group, in: query, schema: { type: string, enum: [day, week, month], default: day } }
+      responses:
+        '200': { description: '{from, to, group, product, total, unique_users, links_created, links_used, series, by_product, by_version}' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/reports/downloads.csv:
+    get:
+      tags: [admin]
+      summary: Download statistics report (CSV, aggregates only; bt_admin, bt_sales; downloads.export); audited
+      security:
+        - adminSession: []
+      parameters:
+        - { name: from, in: query, description: 'UTC date, default 29 days before to', schema: { type: string, format: date } }
+        - { name: to, in: query, description: 'UTC date, default today; range at most 366 days', schema: { type: string, format: date } }
+        - { name: product, in: query, schema: { type: string, enum: [vision-forge, vision-runtime] } }
+        - { name: group, in: query, schema: { type: string, enum: [day, week, month], default: day } }
+      responses:
+        '200':
+          description: CSV (UTF-8 with BOM) with columns section, period_or_product, version, downloads
+          content:
+            text/csv: {}
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/releases:
+    get:
+      tags: [admin]
+      summary: Application versions (all staff; releases.read), newest first per product
+      security:
+        - adminSession: []
+      parameters:
+        - { name: product, in: query, schema: { enum: [vision-forge, vision-runtime] } }
+        - { name: status, in: query, schema: { enum: [draft, published, withdrawn] } }
+      responses:
+        '200':
+          description: '{total, items}'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/AdminRelease' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [admin]
+      summary: Register a built, signed and uploaded installer as a draft (bt_admin; releases.manage); audited
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product, version]
+              additionalProperties: false
+              properties:
+                product: { enum: [vision-forge, vision-runtime] }
+                version: { $ref: '#/components/schemas/SemVer' }
+                channel: { enum: [stable, beta], default: stable }
+                files: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ReleaseFile' } }
+                release_notes: { type: [string, 'null'], maxLength: 5000 }
+                min_supported_version: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SemVer' }] }
+      responses:
+        '201': { description: Draft, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { description: product + version already exists, $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+  /admin/releases/{release_id}:
+    patch:
+      tags: [admin]
+      summary: 'Edit a release (bt_admin). Draft - any field; published - release_notes and min_supported_version only'
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version]
+              additionalProperties: false
+              properties:
+                row_version: { type: integer, minimum: 1 }
+                channel: { enum: [stable, beta] }
+                files: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/ReleaseFile' } }
+                release_notes: { type: [string, 'null'], maxLength: 5000 }
+                min_supported_version: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SemVer' }] }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { description: stale row_version, withdrawn, or field locked after publishing, $ref: '#/components/responses/Problem' }
+  /admin/releases/{release_id}/publish:
+    post:
+      tags: [admin]
+      summary: Publish a draft (needs at least one file with SHA-256). Repeating it returns the same result.
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [row_version], additionalProperties: false, properties: { row_version: { type: integer, minimum: 1 } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/releases/{release_id}/withdraw:
+    post:
+      tags: [admin]
+      summary: Withdraw a published release; it leaves /releases and the update manifest and new download links are refused
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/ReleaseId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version, reason]
+              additionalProperties: false
+              properties:
+                row_version: { type: integer, minimum: 1 }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AdminRelease' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/tickets:
+    get:
+      tags: [admin]
+      summary: Support tickets (all staff; tickets.read), newest activity first
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - { name: status, in: query, schema: { enum: [active, open, pending_customer, resolved, closed] } }
+        - { name: priority, in: query, schema: { enum: [low, normal, high, urgent] } }
+        - { name: category, in: query, schema: { enum: [license, installation, bug, question, other] } }
+        - { name: assignee, in: query, schema: { enum: [me, none] } }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+      responses:
+        '200': { description: '{total, limit, offset, items}; customer email / name are null for closed accounts' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/tickets/{ticket_id}:
+    get:
+      tags: [admin]
+      summary: Ticket with all messages, internal notes included (all staff)
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200': { description: OK }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [admin]
+      summary: Status, priority or assignee (bt_admin, bt_support; tickets.manage); stale row_version = 409; audited
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version]
+              additionalProperties: false
+              properties:
+                row_version: { type: integer, minimum: 1 }
+                status: { enum: [open, pending_customer, resolved, closed] }
+                priority: { enum: [low, normal, high, urgent] }
+                assignee_id: { type: [string, 'null'], format: uuid, description: staff with tickets.manage }
+      responses:
+        '200': { description: OK }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/tickets/{ticket_id}/messages:
+    post:
+      tags: [admin]
+      summary: Answer the customer (status pending_customer, mail with a link only) or add an internal note
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              additionalProperties: false
+              properties:
+                body: { type: string, minLength: 1, maxLength: 10000 }
+                internal: { type: boolean, default: false }
+      responses:
+        '201': { description: OK }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /admin/telemetry:
+    get:
+      tags: [admin]
+      summary: Opt-in telemetry summary (all staff; telemetry.read) - aggregates only
+      description: Active installations per day (cannot be added up across days), event counts and app starts by
+        version and OS. Default range is the last 30 days; at most 366 days.
+      security:
+        - adminSession: []
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: product, in: query, schema: { enum: [vision-forge, vision-runtime] } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, active_installs, by_event, app_starts_by_version]
+                properties:
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  product: { type: [string, 'null'] }
+                  active_installs: { type: array, items: { type: object } }
+                  by_event: { type: array, items: { type: object } }
+                  app_starts_by_version: { type: array, items: { type: object } }
+                  note: { type: string }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /admin/system:
+    get:
+      tags: [admin]
+      summary: System status (bt_admin, bt_support; system.read) - database, migrations, signing key, mail, error rate
+      description: Each check is ok / warning / critical with a Thai message. `requests` are in-memory counters of the
+        answering worker process (reset on restart; health probes excluded). No secrets or customer data.
+      security:
+        - adminSession: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, checks]
+                properties:
+                  status: { enum: [ok, warning, critical] }
+                  checked_at: { type: string, format: date-time }
+                  version: { type: string }
+                  environment: { type: string }
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, status, message]
+                      properties:
+                        name: { enum: [database, migrations, signing_key, mail, errors] }
+                        status: { enum: [ok, warning, critical] }
+                        message: { type: string }
+                  requests: { type: object }
+                  activity_24h: { type: object }
+                  open_tickets: { type: [integer, 'null'] }
+        '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
   /admin/reports/licenses.csv:
     get:
@@ -746,6 +1680,37 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    OrganizationId:
+      name: organization_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TicketId:
+      name: ticket_id
+      in: path
+      required: true
+      description: number, also accepted as T-000123
+      schema: { type: string, maxLength: 14 }
+    ReleaseId:
+      name: release_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OptionalIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional client-generated UUID; a retried request with the same key returns the first result (24 h).
+      schema: { type: string, format: uuid }
+    CustomerSort:
+      name: sort
+      in: query
+      schema: { enum: [-created_at, created_at, name, -name], default: -created_at }
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -776,6 +1741,58 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
   schemas:
+    SemVer:
+      type: string
+      maxLength: 40
+      pattern: '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$'
+    ReleaseFile:
+      type: object
+      required: [platform, file_name, sha256, size]
+      additionalProperties: false
+      properties:
+        platform: { enum: [windows-x64, linux-x64, linux-arm64] }
+        file_name: { type: string, maxLength: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$' }
+        sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+        size: { type: integer, minimum: 1 }
+    CustomerTicket:
+      type: object
+      properties:
+        ticket_id: { type: integer }
+        number: { type: string, examples: [T-000123] }
+        subject: { type: string }
+        category: { enum: [license, installation, bug, question, other] }
+        product: { enum: [vision-forge, vision-runtime, null] }
+        priority: { enum: [low, normal, high, urgent] }
+        status: { enum: [open, pending_customer, resolved, closed] }
+        row_version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              message_id: { type: integer }
+              from: { enum: [customer, support] }
+              author: { type: string }
+              body: { type: string }
+              created_at: { type: string, format: date-time }
+    AdminRelease:
+      type: object
+      properties:
+        release_id: { type: string, format: uuid }
+        product: { enum: [vision-forge, vision-runtime] }
+        version: { $ref: '#/components/schemas/SemVer' }
+        channel: { enum: [stable, beta] }
+        status: { enum: [draft, published, withdrawn] }
+        files: { type: array, items: { $ref: '#/components/schemas/ReleaseFile' } }
+        release_notes: { type: [string, 'null'] }
+        min_supported_version: { type: [string, 'null'] }
+        withdrawn_reason: { type: [string, 'null'] }
+        row_version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+        published_at: { type: [string, 'null'], format: date-time }
     Problem:
       type: object
       required: [type, title, status, code]
@@ -886,6 +1903,7 @@ components:
         trial_days: { type: [integer, 'null'], description: 'Trial length set by staff; null = catalog default (7 days). Always null for non-trial licences.' }
         custom_entitlements: { $ref: '#/components/schemas/Entitlements' }
         entitlements: { $ref: '#/components/schemas/Entitlements' }
+        updated_at: { type: string, format: date-time, description: 'microsecond precision; send back as expected_updated_at' }
     ActivationSummary:
       type: object
       required: [activation_id, license_id, seat_no]
@@ -951,6 +1969,109 @@ components:
         endorsement:
           type: [string, 'null']
           description: 'Ed25519 signature by endorsed_by over canonical JSON {created_at, key_id, public_key, purpose: "lease"}'
+    CustomerMember:
+      type: object
+      required: [user_id, email, name, phone, line_id, role, verified, status]
+      description: email, name, phone and line_id are null when status is closed or deleted.
+      properties:
+        user_id: { type: string, format: uuid }
+        email: { type: [string, 'null'] }
+        name: { type: [string, 'null'] }
+        phone: { type: [string, 'null'], description: E.164 }
+        line_id: { type: [string, 'null'] }
+        role: { enum: [org_owner, org_admin, org_member] }
+        verified: { type: boolean }
+        status: { enum: [active, locked, closed, deleted] }
+        registered_at: { type: string, format: date-time, description: detail only }
+    CustomerSummary:
+      type: object
+      required: [organization_id, name, created_at, members, licenses, version, read_only]
+      properties:
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        members: { type: array, items: { $ref: '#/components/schemas/CustomerMember' } }
+        licenses: { type: integer, description: number of licences, trial included }
+        version: { type: integer, minimum: 1 }
+        updated_at: { type: [string, 'null'], format: date-time }
+        read_only: { type: boolean, description: no open account left; cannot be edited }
+    CustomerDetail:
+      type: object
+      required: [organization_id, name, notes, version, created_at, read_only, members, licenses, activations, downloads]
+      properties:
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        notes: { type: [string, 'null'], description: internal note for BIOTENSOR staff, never shown to the customer }
+        version: { type: integer, minimum: 1, description: send back in PATCH }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: [string, 'null'], format: date-time }
+        read_only: { type: boolean }
+        members: { type: array, items: { $ref: '#/components/schemas/CustomerMember' } }
+        licenses:
+          type: object
+          required: [total, by_status, next_expiry, items]
+          properties:
+            total: { type: integer }
+            by_status: { type: object, additionalProperties: { type: integer } }
+            next_expiry: { type: [string, 'null'], format: date-time, description: earliest expiry of an active licence }
+            items: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/License' } }
+        activations:
+          type: object
+          required: [active, recent]
+          properties:
+            active: { type: integer }
+            recent: { type: array, maxItems: 10, items: { type: object } }
+        downloads:
+          type: object
+          required: [last_30d, recent]
+          properties:
+            last_30d: { type: integer }
+            recent:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                properties:
+                  product: { type: string }
+                  version: { type: string }
+                  at: { type: string, format: date-time }
+                  user: { type: [string, 'null'] }
+    PatchCustomerRequest:
+      type: object
+      required: [version]
+      minProperties: 2
+      additionalProperties: false
+      properties:
+        version: { type: integer, minimum: 1, description: version from the last read }
+        name: { type: string, minLength: 1, maxLength: 200, description: trimmed; no control characters }
+        notes: { type: [string, 'null'], maxLength: 2000, description: internal note; null or empty removes it }
+    AdminUser:
+      type: object
+      required: [user_id, status, email, name, phone, line_id, email_verified, created_at, organizations]
+      description: email, name, phone, line_id are null for closed / deleted accounts.
+      properties:
+        user_id: { type: string, format: uuid }
+        status: { enum: [active, locked, closed, deleted] }
+        email: { type: [string, 'null'] }
+        name: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        line_id: { type: [string, 'null'] }
+        email_verified: { type: boolean }
+        created_at: { type: string, format: date-time }
+        closed_at: { type: [string, 'null'], format: date-time }
+        login_locked_until: { type: [string, 'null'], format: date-time, description: temporary lock after failed sign-ins }
+        organizations:
+          type: array
+          items:
+            type: object
+            properties:
+              organization_id: { type: string, format: uuid }
+              name: { type: string }
+              role: { enum: [org_owner, org_admin, org_member] }
+        active_sessions: { type: object, additionalProperties: { type: integer }, description: detail only }
+        last_seen_at: { type: [string, 'null'], format: date-time, description: detail only }
+        marketing_opt_in: { type: [boolean, 'null'], description: detail only }
+        accepted_terms_version: { type: string, description: detail only }
     IssueLicenseRequest:
       type: object
       required: [organization_id, product, edition, seats, term]

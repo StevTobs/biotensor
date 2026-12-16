@@ -1,6 +1,7 @@
 """Request bodies. Field limits mirror 07-SHARED/api-contracts/license-api.openapi.yaml."""
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any, Literal
 
@@ -129,7 +130,218 @@ class PatchLicenseRequest(Strict):
     reason: str | None = Field(default=None, max_length=500)
     custom_entitlements: dict[str, bool | int] | None = None
     trial_days: int | None = Field(default=None, ge=1, le=365)  # trial licences only, bt_admin (policy.TRIAL_MAX_DAYS)
+    order_reference: str | None = Field(default=None, max_length=100)  # BT-06.01.05: correct / add the order number
+    expected_updated_at: AwareDatetime | None = None  # BT-06.01.05: updated_at the staff member saw; stale = 409
 
     def changes(self) -> dict[str, Any]:
         # exclude_unset keeps "expires_at": null (explicit) apart from "not sent"
-        return self.model_dump(exclude_unset=True)
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "expected_updated_at"}
+
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # control characters except tab and newline
+
+
+def _clean_org_name(v: str | None) -> str | None:
+    if v is None:
+        raise ValueError("name cannot be null")
+    v = v.strip()
+    if not v or _CONTROL.search(v) or "\n" in v or "\t" in v:
+        raise ValueError("name must have text and no control characters")
+    return v
+
+
+def _clean_notes(v: str | None) -> str | None:
+    if v is None:
+        return None
+    if _CONTROL.search(v):
+        raise ValueError("notes must not contain control characters")
+    return v.strip() or None
+
+
+Version = Field(ge=1, le=2_000_000_000)
+
+
+class PatchCustomerRequest(Strict):
+    """PATCH /admin/customers/{id} (BT-06.01.01). `version` from the last read; omitted fields are unchanged."""
+    version: int = Version
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    notes: str | None = Field(default=None, max_length=2000)  # null or "" = remove the note
+
+    _name = field_validator("name")(lambda cls, v: _clean_org_name(v))
+    _notes = field_validator("notes")(lambda cls, v: _clean_notes(v))
+
+    def changes(self) -> dict[str, Any]:
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "version"}
+
+
+class CreateOrganizationRequest(Strict):
+    """POST /admin/organizations (BT-06.01.02). The owner must already have an account."""
+    name: str = Field(min_length=1, max_length=200)
+    owner_email: EmailStr = Field(max_length=254)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    _name = field_validator("name")(lambda cls, v: _clean_org_name(v))
+    _notes = field_validator("notes")(lambda cls, v: _clean_notes(v))
+
+
+class AddMemberRequest(Strict):
+    version: int = Version
+    email: EmailStr = Field(max_length=254)
+    role: Literal["org_admin", "org_member"] = "org_member"
+
+
+class ChangeMemberRoleRequest(Strict):
+    version: int = Version
+    role: Literal["org_admin", "org_member"]
+
+
+class VersionOnly(Strict):
+    version: int = Version
+
+
+class TransferOwnershipRequest(Strict):
+    version: int = Version
+    user_id: uuid.UUID
+
+
+class LockUserRequest(Strict):
+    """POST /admin/users/{id}/lock (BT-06.01.03): reason is kept in the audit log."""
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+
+class UnlockUserRequest(Strict):
+    reason: str | None = Field(default=None, max_length=500)
+
+
+StaffRoleName = Literal["bt_admin", "bt_sales", "bt_support"]
+
+
+class SetStaffRolesRequest(Strict):
+    """PUT /admin/staff/{id}/roles (BT-06.01.04). `expected` = the roles the admin saw (stale = 409); [] = no access."""
+    roles: list[StaffRoleName] = Field(max_length=3)
+    expected: list[StaffRoleName] = Field(max_length=3)
+
+
+# ---------------------------------------------------------------- releases (BT-06.01.07)
+
+SEMVER_PATTERN = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$"
+
+
+def _clean_release_notes(v: str | None) -> str | None:
+    if v is None:
+        return None
+    if _CONTROL.search(v):
+        raise ValueError("release_notes must not contain control characters")
+    return v.strip() or None
+
+
+class ReleaseFile(Strict):
+    platform: Literal["windows-x64", "linux-x64", "linux-arm64"]
+    file_name: str = Field(min_length=1, max_length=200, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size: int = Field(ge=1, le=20_000_000_000)
+
+
+def _unique_platforms(v: list[ReleaseFile] | None) -> list[ReleaseFile] | None:
+    if v is not None and len({f.platform for f in v}) != len(v):
+        raise ValueError("one file per platform")
+    return v
+
+
+class CreateReleaseRequest(Strict):
+    """POST /admin/releases: register a built, signed and uploaded installer as a draft."""
+    product: Literal["vision-forge", "vision-runtime"]
+    version: str = Field(max_length=40, pattern=SEMVER_PATTERN)
+    channel: Literal["stable", "beta"] = "stable"
+    files: list[ReleaseFile] = Field(default_factory=list, max_length=3)
+    release_notes: str | None = Field(default=None, max_length=5000)
+    min_supported_version: str | None = Field(default=None, max_length=40, pattern=SEMVER_PATTERN)
+
+    _files = field_validator("files")(lambda cls, v: _unique_platforms(v))
+    _notes = field_validator("release_notes")(lambda cls, v: _clean_release_notes(v))
+
+
+class PatchReleaseRequest(Strict):
+    """Draft: any field. Published: release_notes and min_supported_version only (else 409)."""
+    row_version: int = Version
+    channel: Literal["stable", "beta"] | None = None
+    files: list[ReleaseFile] | None = Field(default=None, max_length=3)
+    release_notes: str | None = Field(default=None, max_length=5000)
+    min_supported_version: str | None = Field(default=None, max_length=40, pattern=SEMVER_PATTERN)
+
+    _files = field_validator("files")(lambda cls, v: _unique_platforms(v))
+    _notes = field_validator("release_notes")(lambda cls, v: _clean_release_notes(v))
+
+    def changes(self) -> dict[str, Any]:
+        return {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "row_version"}
+
+
+class ReleaseActionRequest(Strict):
+    row_version: int = Version
+
+
+class WithdrawReleaseRequest(Strict):
+    row_version: int = Version
+    reason: str = Field(min_length=1, max_length=500, pattern=r"\S")
+
+
+# ---------------------------------------------------------------- support tickets (BT-06.01.09)
+
+
+def _clean_text(v: str) -> str:
+    if _CONTROL.search(v):
+        raise ValueError("must not contain control characters")
+    v = v.strip()
+    if not v:
+        raise ValueError("must not be empty")
+    return v
+
+
+class CreateTicketRequest(Strict):
+    organization_id: uuid.UUID | None = None
+    subject: str = Field(min_length=1, max_length=200)
+    category: Literal["license", "installation", "bug", "question", "other"]
+    product: Literal["vision-forge", "vision-runtime"] | None = None
+    body: str = Field(min_length=1, max_length=10000)
+
+    _subject = field_validator("subject")(lambda cls, v: _clean_text(v).replace("\n", " ").replace("\t", " "))
+    _body = field_validator("body")(lambda cls, v: _clean_text(v))
+
+
+class TicketReplyRequest(Strict):
+    body: str = Field(min_length=1, max_length=10000)
+    _body = field_validator("body")(lambda cls, v: _clean_text(v))
+
+
+class StaffTicketReplyRequest(TicketReplyRequest):
+    internal: bool = False
+
+
+class PatchTicketRequest(Strict):
+    row_version: int = Version
+    status: Literal["open", "pending_customer", "resolved", "closed"] | None = None
+    priority: Literal["low", "normal", "high", "urgent"] | None = None
+    assignee_id: uuid.UUID | None = None
+
+    def changes(self) -> dict[str, Any]:
+        out = {k: v for k, v in self.model_dump(exclude_unset=True).items() if k != "row_version"}
+        return out
+
+
+# ---------------------------------------------------------------- telemetry (BT-06.01.14)
+
+
+class TelemetryEvent(Strict):
+    name: str = Field(min_length=1, max_length=40, pattern=r"^[a-z_]+$")
+    value: str | None = Field(default=None, max_length=40, pattern=r"^[A-Za-z0-9+.-]*$")
+    count: int = Field(default=1, ge=1, le=10000)
+
+
+class TelemetryBatch(Strict):
+    """Only enums and numbers: there is no field where a path, file name, class name or free text could go."""
+    schema_version: Literal[1] = 1
+    install_id: uuid.UUID
+    product: Literal["vision-forge", "vision-runtime"]
+    app_version: str = Field(max_length=40, pattern=SEMVER_PATTERN)
+    os: Literal["windows", "linux"]
+    events: list[TelemetryEvent] = Field(min_length=1, max_length=50)

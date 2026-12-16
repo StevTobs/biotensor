@@ -30,7 +30,7 @@
 | T3 | **T** Model Package ถูกแก้ / ไฟล์อันตราย (zip-slip, pickle) | B5 | sha256 + ลายเซ็น, ตรวจ path, **ใช้เฉพาะ ONNX / engine formats ไม่โหลด pickle จากภายนอก** (`torch.load(weights_only=True)` สำหรับไฟล์ภายใน) | ออกแบบแล้ว |
 | T4 | **T** ไฟล์ภาพ / annotation ที่สร้างมาโจมตี parser | B5 | จำกัดขนาด / ความละเอียดภาพ, ใช้ library ที่อัปเดต, fuzz ตัวอ่าน annotation | ต้องทำใน BT-04 |
 | T5 | **R** ปฏิเสธการกระทำของ staff | B2 | `audit_log` append-only | ออกแบบแล้ว |
-| T6 | **I** Dataset รั่วขึ้น Cloud | B3 | ไม่มี API รับภาพ, Telemetry Opt-in ไม่มีชื่อไฟล์ / class, log redaction | ออกแบบแล้ว · ต้องมี test ที่ยืนยัน |
+| T6 | **I** Dataset รั่วขึ้น Cloud | B3 | ไม่มี API รับภาพ, Telemetry Opt-in ไม่มีชื่อไฟล์ / class, log redaction, ตรวจโค้ดส่งออกเน็ตใน CI | มี test แล้ว (BT-06.01.15): [NO_CLOUD_UPLOAD.md](NO_CLOUD_UPLOAD.md) |
 | T7 | **I** ฐานข้อมูล License รั่ว | B2 | เข้ารหัส at rest, เครือข่ายภายใน, สิทธิ์ DB ขั้นต่ำ, backup เข้ารหัส | BT-10 |
 | T8 | **I** Private key รั่ว | B2 | secret store, ไม่อยู่ใน Git / DB, key rotation, แยกกุญแจตาม purpose | ออกแบบแล้ว |
 | T9 | **D** spam Activate / สมัคร | B1 | rate limit ต่อ IP / บัญชี / License, CAPTCHA ถ้าจำเป็น | ออกแบบแล้ว |

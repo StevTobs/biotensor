@@ -9,7 +9,7 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 - Base path `/v1` · JSON · error เป็น RFC 9457 `application/problem+json` มี `code` (BT-LIC-xxxx) และ `request_id`
 - ทุก response มี `X-Request-ID`; body จำกัด 64 KB
 - **Auth:** `Bearer` = access token ของลูกค้า (15 นาที) · `Device` = ลายเซ็น Ed25519 ของเครื่อง + timestamp ±5 นาที + nonce ใช้ครั้งเดียว · `Admin` = cookie `bt_admin` (HttpOnly, SameSite=Strict, path `/v1/admin`) + header `X-CSRF-Token` สำหรับ method ที่แก้ข้อมูล
-- **Idempotency-Key** (UUID, เก็บ 24 ชม.): บังคับใน `POST /v1/activations` และ `POST /v1/admin/licenses` · key เดิมกับ body ต่าง → 422 BT-LIC-0422
+- **Idempotency-Key** (UUID, เก็บ 24 ชม.): บังคับใน `POST /v1/activations` และ `POST /v1/admin/licenses` · ไม่บังคับใน `PATCH /v1/admin/customers/{id}` · key เดิมกับ body ต่าง → 422 BT-LIC-0422
 - **Rate limit:** ต่อ IP และ/หรือ ต่อบัญชี เกินแล้ว 429 + `Retry-After`
 
 ## Endpoint
@@ -35,16 +35,46 @@ Contract ทางการ: [`07-SHARED/api-contracts/license-api.openapi.yaml`
 | GET | `/v1/keys` | – | – | – | public keys + endorsement (สำหรับ rotation) |
 | GET | `/v1/catalog` | – | – | – | Product / Edition / Feature ที่ใช้งาน |
 | GET | `/v1/releases` | – | – | – | ตัวติดตั้งที่เผยแพร่แล้ว (ตอนนี้ว่าง) จาก `catalog/releases.v1.json` (BT-03.01.51) |
+| GET | `/v1/updates/{product}` | – | 600/ชม./IP | – | `current`, `channel`, `platform` → manifest ลงลายเซ็น Ed25519 (BT-06.01.08) · ไม่มีกุญแจ → 503 BT-LIC-5510 |
+| POST | `/v1/telemetry` | – | 120/ชม./IP | – | Telemetry แบบยินยอม: เหตุการณ์และค่าที่กำหนดไว้เท่านั้น ([telemetry-batch.schema.json](../../07-SHARED/api-contracts/telemetry-batch.schema.json)) → 202 (BT-06.01.14) |
+| POST | `/v1/support/tickets` | Bearer หรือ Cookie | 20/ชม./บัญชี (รวมการตอบ) | ไม่บังคับ | ต้องยืนยันอีเมล · ข้อความเท่านั้น ไม่มีไฟล์แนบ (BT-06.01.09) |
+| GET | `/v1/support/tickets` | Bearer หรือ Cookie | – | – | เฉพาะ Ticket ที่ตัวเองเปิด |
+| GET | `/v1/support/tickets/{id}` | Bearer หรือ Cookie | – | – | ไม่มีบันทึกภายในและชื่อเจ้าหน้าที่ · ของคนอื่น → 404 |
+| POST | `/v1/support/tickets/{id}/messages` | Bearer หรือ Cookie | 20/ชม./บัญชี | ไม่บังคับ | เปิด Ticket ใหม่อีกครั้ง · ปิดแล้ว → 409 |
 | POST | `/v1/downloads` | Bearer หรือ Cookie | 20/ชม./บัญชี | – | ต้องยืนยันอีเมล + รุ่นต้องอยู่ใน `/v1/releases` (ไม่มี → 404 BT-LIC-4404) → token 10 นาที |
 | GET | `/v1/downloads/{token}` | (token) | – | – | token ใช้ครั้งเดียว (`UPDATE … WHERE used_at IS NULL`) |
 | POST · DELETE | `/v1/admin/session` | – / Admin | 10/15 นาที/IP + 5/15 นาที/บัญชี | – | password + TOTP (ใช้รหัสเดิมซ้ำไม่ได้); session 8 ชม., idle 1 ชม. |
-| GET | `/v1/admin/me` · `/stats` · `/customers` · `/products` | Admin (ทุก role) | – | – | |
-| GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง / แบ่งหน้า |
-| GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) |
+| GET | `/v1/admin/me` · `/stats` · `/products` | Admin (ทุก role) | – | – | `/me` คืน `permissions` |
+| GET | `/v1/admin/customers` | Admin (ทุก role) | – | – | ค้นหา (ชื่อ / อีเมล / เบอร์) + กรอง `has_license`, `verified`, `created_from`, `created_to` (UTC) + `sort` · แบ่งหน้า (BT-06.01.01) |
+| GET · PATCH | `/v1/admin/customers/{organization_id}` | Admin; PATCH = bt_admin, bt_sales | – | ✓ (PATCH, ไม่บังคับ) | รายละเอียด + สรุป License / Activation / ดาวน์โหลด · แก้ชื่อองค์กรและบันทึกภายใน ต้องส่ง `version` (เก่า → 409) · [CUSTOMER_MANAGEMENT.md](CUSTOMER_MANAGEMENT.md) |
+| GET · POST | `/v1/admin/licenses` | Admin; POST = bt_admin, bt_sales | – | ✓ (POST, บังคับ) | ค้นหา / กรอง (รวม `organization_id`, `expiring_within_days`) / แบ่งหน้า |
+| GET · PATCH | `/v1/admin/licenses/{id}` | Admin; PATCH = bt_admin, bt_sales | – | – | ต่ออายุ / ระงับ / เพิกถอน / seat / custom entitlement (ต้องมีเหตุผล) / เลขคำสั่งซื้อ · `expected_updated_at` เก่า → 409 · detail มี `history` |
 | GET | `/v1/admin/activations` | Admin | – | – | ประวัติการ Activate |
 | POST | `/v1/admin/activations/{id}/reset` | bt_admin, bt_support | – | – | เอาเครื่องออก (ไม่นับโควตาย้ายเครื่อง) |
-| GET | `/v1/admin/audit` | bt_admin | – | – | audit log (append-only) |
+| GET | `/v1/admin/audit` | bt_admin, bt_support (`audit.read`) | – | – | action (prefix, wildcard เป็นตัวอักษร), target_type, target_id, actor (อีเมล), request_id, from/to (UTC) · บัญชีปิดแล้วแสดง "(บัญชีปิดแล้ว)" |
+| GET | `/v1/admin/reports/audit.csv` | bt_admin (`audit.export`) | – | – | ตัวกรองเดียวกัน · ≤ 50,000 แถว · กัน CSV injection · บันทึก audit |
+| GET | `/v1/admin/system` | bt_admin, bt_support (`system.read`) | – | – | ตรวจฐานข้อมูล, migration, กุญแจ, SMTP, อัตรา error + ตัวเลขคำขอของ process (BT-06.01.11) |
+| GET | `/v1/admin/telemetry` | staff ทุกบทบาท (`telemetry.read`) | – | – | สรุป Telemetry แบบรวม: เครื่องที่ใช้งานรายวัน, เหตุการณ์, การเปิดแอปตามรุ่น/OS (BT-06.01.14) |
 | GET | `/v1/admin/reports/licenses.csv` | bt_admin, bt_sales | – | – | กัน CSV formula injection |
+| POST | `/v1/admin/organizations` | bt_admin, bt_sales | – | ✓ (บังคับ) | สร้างองค์กรให้บัญชีที่มีอยู่แล้ว (BT-06.01.02) |
+| POST · PATCH · DELETE | `/v1/admin/organizations/{id}/members[/{user_id}]` | bt_admin, bt_sales | – | – | เพิ่ม / เปลี่ยนบทบาท / นำสมาชิกออก ต้องส่ง `version` |
+| POST | `/v1/admin/organizations/{id}/owner` | bt_admin | – | – | โอนความเป็นเจ้าของ (เจ้าของเดิมเป็น org_admin) |
+| GET | `/v1/admin/users` · `/v1/admin/users/{id}` | Admin (ทุก role) | – | – | บัญชีลูกค้า (ไม่รวม staff) ค้นหา / กรองสถานะ / ยืนยันอีเมล (BT-06.01.03) |
+| POST | `/v1/admin/users/{id}/lock` · `/unlock` · `/sessions/revoke` | bt_admin, bt_support | – | – | ล็อก (ต้องมีเหตุผล) + ออกจากระบบทุกเครื่อง / ปลดล็อก (รวมล็อกชั่วคราว) |
+| POST | `/v1/admin/users/{id}/verification-email` · `/password-reset` | bt_admin, bt_support | 5/ชม./คน | – | ส่งอีเมลใหม่ เจ้าหน้าที่ไม่เห็นรหัสผ่าน |
+| GET · PUT | `/v1/admin/staff` · `/v1/admin/staff/{id}/roles` | bt_admin | – | – | บัญชีเจ้าหน้าที่ + ตารางสิทธิ์ / เปลี่ยนบทบาท (`expected` เก่า → 409) — [RBAC.md](RBAC.md) (BT-06.01.04) |
+| GET | `/v1/admin/reports/customers.csv` | bt_admin, bt_sales | – | – | ตัวกรองเดียวกับ `/customers` · ไม่มีบันทึกภายใน · กัน CSV formula injection · บันทึก audit |
+| GET | `/v1/admin/downloads/stats` | ทุกบทบาท staff (`downloads.read`) | – | – | `from`/`to` (UTC, ≤ 366 วัน), `product`, `group`=day/week/month · ตัวเลขรวมเท่านั้น ไม่มีอีเมล/รหัสผู้ใช้ |
+| GET | `/v1/admin/reports/downloads.csv` | bt_admin, bt_sales (`downloads.export`) | – | – | ตัวกรองเดียวกับ `/downloads/stats` · ตัวเลขรวม · บันทึก audit |
+| GET | `/v1/admin/releases` | ทุกบทบาท staff (`releases.read`) | – | – | ตัวกรอง product, status |
+| POST | `/v1/admin/releases` | bt_admin (`releases.manage`) | – | ต้องมี | สร้างร่าง · ซ้ำ product+version → 409 · audit `release.create` |
+| PATCH | `/v1/admin/releases/{id}` | bt_admin | – | – | `row_version` (ค่าเก่า → 409) · หลังเผยแพร่แก้ได้เฉพาะ release_notes, min_supported_version |
+| POST | `/v1/admin/releases/{id}/publish` | bt_admin | – | (ทำซ้ำได้) | ต้องมีไฟล์ + SHA-256 · audit `release.publish` |
+| POST | `/v1/admin/releases/{id}/withdraw` | bt_admin | – | (ทำซ้ำได้) | ต้องระบุเหตุผล · หายจาก `/v1/releases` และ update manifest ทันที |
+| GET | `/v1/admin/tickets` | ทุกบทบาท staff (`tickets.read`) | – | – | ตัวกรอง q (เลข T-, หัวข้อ, องค์กร, อีเมล · escape LIKE), status (`active`), priority, category, assignee=me/none |
+| GET | `/v1/admin/tickets/{id}` | ทุกบทบาท staff | – | – | ข้อความทั้งหมดรวมบันทึกภายใน · บัญชีที่ปิดแล้วไม่แสดงอีเมล/ชื่อ |
+| POST | `/v1/admin/tickets/{id}/messages` | bt_admin, bt_support (`tickets.manage`) | – | ไม่บังคับ | `internal=true` = บันทึกภายใน · ตอบลูกค้า → pending_customer + อีเมลแจ้ง (มีแต่ลิงก์) |
+| PATCH | `/v1/admin/tickets/{id}` | bt_admin, bt_support | – | – | status / priority / assignee · `row_version` ค่าเก่า → 409 · audit `ticket.update` |
 
 ## Error code
 

@@ -39,7 +39,11 @@ Server ต้องอยู่หลัง reverse proxy ที่ทำ TLS ·
 sh 02-LICENSE-MANAGER/deployment/scripts/backup.sh               # DB dump
 sh 02-LICENSE-MANAGER/deployment/scripts/backup.sh --with-keys   # + private keys (เข้ารหัสและเก็บแยก!)
 sh 02-LICENSE-MANAGER/deployment/scripts/restore.sh <dump> --yes # แทนที่ข้อมูลทั้งหมด
+sh 02-LICENSE-MANAGER/deployment/scripts/verify-backup.sh <dump>  # ทดสอบ restore ใน container ชั่วคราว (BT-06.01.12)
 ```
+
+รายละเอียดการเข้ารหัส, การเก็บรักษา และการทดสอบ restore: [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md) ·
+แผนกู้ระบบเมื่อเกิดเหตุร้ายแรง: [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md)
 
 ตั้ง `BT_LICENSE_ENV_FILE=02-LICENSE-MANAGER/deployment/.env` ถ้าใช้ไฟล์ env · **ถ้าเสีย signing key = lease ที่ออกไปแล้วตรวจไม่ผ่านกับ key ใหม่** ต้อง backup volume `keys` ทุกครั้งที่ rotate
 

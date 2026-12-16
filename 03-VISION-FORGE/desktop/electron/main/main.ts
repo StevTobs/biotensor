@@ -530,6 +530,11 @@ if (!app.requestSingleInstanceLock()) {
       // Counting files in a large Project can take a while
       return engine.call('project.settings', {}, PROJECT_OPEN_TIMEOUT_MS);
     });
+    ipcMain.handle(IPC.projectRollbackUpgrade, async (event): Promise<ForgeResult<unknown>> => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine)
+        return { ok: false, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+      return engine.call('project.rollbackUpgrade', {}, PROJECT_OPEN_TIMEOUT_MS);
+    });
     ipcMain.handle(IPC.projectUpdate, async (event, raw: unknown): Promise<ForgeResult<unknown>> => {
       const changes = isTrustedSender(event.sender, event.senderFrame?.url)
         ? sanitizeProjectUpdate(raw)
@@ -811,6 +816,17 @@ if (!app.requestSingleInstanceLock()) {
         return engine.call('workflow.run', { ...params, folder }, 30_000);
       },
     );
+    ipcMain.handle(IPC.aiInstallOffline, async (event): Promise<ForgeResult<unknown> | null> => {
+      // BT-06.03.09: the folder path comes from the system dialog here, never from the renderer.
+      if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
+      const picked = await dialog.showOpenDialog(mainWindow, {
+        title: 'เลือกโฟลเดอร์ชุดติดตั้ง AI Engine แบบออฟไลน์ (มีไฟล์ offline-pack.json)',
+        properties: ['openDirectory', 'dontAddToRecent'],
+      });
+      const folder = picked.filePaths[0];
+      if (picked.canceled || !folder) return null;
+      return engine.call('ai.install', { offline_pack: folder }, 30_000);
+    });
     ipcMain.handle(IPC.workReveal, async (event, name: unknown): Promise<boolean> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !engine || !isExportName(name))
         return false;

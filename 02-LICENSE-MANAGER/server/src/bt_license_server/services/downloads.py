@@ -17,7 +17,7 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from .. import errors, policy
-from ..context import AppContext
+from ..context import AppContext, iso
 from ..errors import ProblemError
 from ..guards import audit
 from ..models import Download, DownloadToken, User
@@ -54,13 +54,8 @@ def _files(entry: dict[str, Any]) -> list[dict[str, Any]] | None:
     return out
 
 
-def published(ctx: AppContext) -> list[dict[str, Any]]:
-    """Releases from BT_LICENSE_RELEASES_FILE or the packaged catalog/releases.v1.json (reviewed in Git).
-
-    A release is listed only with at least one valid file. When BT_LICENSE_DOWNLOAD_FILES_DIR is set (the
-    same folder the gateway serves, mounted read-only), a release whose file is missing or has another size
-    is hidden, so the site never offers a link to nothing.
-    """
+def _file_releases(ctx: AppContext) -> list[dict[str, Any]]:
+    """Releases from BT_LICENSE_RELEASES_FILE or the packaged catalog/releases.v1.json (reviewed in Git)."""
     path = ctx.settings.releases_file
     raw = path.read_text(encoding="utf-8") if path else \
         resources.files("bt_license_server.catalog").joinpath("releases.v1.json").read_text(encoding="utf-8")
@@ -68,11 +63,38 @@ def published(ctx: AppContext) -> list[dict[str, Any]]:
     for r in json.loads(raw).get("releases", []):
         if not (r.get("product") in PRODUCTS and _VERSION.match(str(r.get("version", "")))):
             continue
-        files = _files(r)
+        out.append({"product": r["product"], "version": r["version"], "released_at": r.get("released_at"),
+                    "files": _files(r), "channel": "stable"})
+    return out
+
+
+def published(ctx: AppContext, session: Session | None = None) -> list[dict[str, Any]]:
+    """Releases from the reviewed catalog file plus releases published in the admin console (BT-06.01.07).
+
+    A version that exists in the console but is not published there (draft or withdrawn) is hidden even if the
+    file lists it, so a withdrawal takes effect at once. A release is listed only with at least one valid file.
+    When BT_LICENSE_DOWNLOAD_FILES_DIR is set (the same folder the gateway serves, mounted read-only), a release
+    whose file is missing or has another size is hidden, so the site never offers a link to nothing.
+    """
+    if session is None:
+        with ctx.db.session() as s:
+            return published(ctx, s)
+    from .releases import published_rows, withdrawn_keys  # local import: releases imports nothing from here
+
+    hidden = withdrawn_keys(session)
+    rows = {(r["product"], r["version"]): r for r in _file_releases(ctx) if (r["product"], r["version"]) not in hidden}
+    for r in published_rows(session):
+        files = _files({"files": [{"platform": f.get("platform"), "name": f.get("file_name"), "size": f.get("size"),
+                                   "sha256": f.get("sha256")} for f in r.files or []]})
+        rows[(r.product, r.version)] = {"product": r.product, "version": r.version,
+                                        "released_at": iso(r.published_at)[:10] if r.published_at else None,
+                                        "files": files, "channel": r.channel}
+    out = []
+    for r in rows.values():
+        files = r["files"]
         if not files or not all(_on_disk(ctx, r["product"], r["version"], f) for f in files):
             continue
-        out.append({"product": r["product"], "version": r["version"], "released_at": r.get("released_at"),
-                    "platforms": sorted({f["platform"] for f in files}), "files": files})
+        out.append({**r, "platforms": sorted({f["platform"] for f in files})})
     return out
 
 
@@ -87,8 +109,8 @@ def _on_disk(ctx: AppContext, product: str, version: str, f: dict[str, Any]) -> 
         return False
 
 
-def _release(ctx: AppContext, product: str, version: str) -> dict[str, Any] | None:
-    return next((r for r in published(ctx) if r["product"] == product and r["version"] == version), None)
+def _release(ctx: AppContext, session: Session, product: str, version: str) -> dict[str, Any] | None:
+    return next((r for r in published(ctx, session) if r["product"] == product and r["version"] == version), None)
 
 
 def create_link(ctx: AppContext, session: Session, user: User, product: str, version: str, ip: str | None) -> dict:
@@ -96,7 +118,7 @@ def create_link(ctx: AppContext, session: Session, user: User, product: str, ver
         raise ProblemError(errors.EMAIL_NOT_VERIFIED)
     if product not in PRODUCTS or not _VERSION.match(version):
         raise ProblemError(errors.VALIDATION, "unknown product or version")
-    if _release(ctx, product, version) is None:
+    if _release(ctx, session, product, version) is None:
         raise ProblemError(errors.RELEASE_NOT_AVAILABLE)  # no installer yet: never hand out a link to nothing
     if not ctx.settings.download_internal_path:
         raise ProblemError(errors.UNAVAILABLE, "Downloads are not configured")
@@ -117,7 +139,7 @@ def redeem(ctx: AppContext, session: Session, token: str, ip: str | None) -> Ser
                           .returning(DownloadToken.user_id, DownloadToken.product, DownloadToken.version)).first()
     if row is None:
         raise ProblemError(errors.TOKEN_INVALID)
-    release = _release(ctx, row.product, row.version)
+    release = _release(ctx, session, row.product, row.version)
     if release is None or not ctx.settings.download_internal_path:
         # Withdrawn after the link was made: roll back so the user is not charged a link for nothing.
         raise ProblemError(errors.RELEASE_NOT_AVAILABLE)

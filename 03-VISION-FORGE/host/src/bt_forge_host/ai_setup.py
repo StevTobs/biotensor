@@ -34,6 +34,7 @@ AI_SETUP_UNAVAILABLE = "BT-ENG-2401"  # this build cannot install the AI engine 
 AI_SETUP_BUSY = "BT-ENG-2402"
 AI_SETUP_FAILED = "BT-ENG-2403"  # reason: venv / packages / engine / verify / weights / network / space
 AI_SETUP_NO_SPACE = "BT-ENG-2404"
+AI_SETUP_BAD_PACK = "BT-ENG-2405"  # the offline pack is incomplete, altered or for other versions (BT-06.03.09)
 
 TORCH = ("torch==2.14.0", "torchvision==0.29.0")
 TORCH_INDEX = {"cuda": "https://download.pytorch.org/whl/cu130", "cpu": "https://download.pytorch.org/whl/cpu"}
@@ -44,6 +45,9 @@ DOWNLOAD_BYTES = {"cuda": int(2.7 * 1024**3), "cpu": 350 * 1024**2}  # about wha
 WATCH_SECONDS = 2.0
 CHUNK = 1024 * 1024
 WEIGHT_MAX_BYTES = 512 * 1024**2
+PACK_MANIFEST = "offline-pack.json"
+PACK_FORMAT = "bt-ai-offline-pack"
+PACK_MAX_FILES = 2000
 
 Runner = Callable[..., None]  # (cmd, job, env=...) -> None
 Fetcher = Callable[[str, Path, Callable[[int], None]], None]
@@ -181,20 +185,25 @@ class AiSetupService:
 
     def install(self, params: dict[str, Any]) -> dict[str, Any]:
         variant = params.get("variant", "auto")
-        if variant not in ("auto", "cuda", "cpu") or set(params) - {"variant"}:
+        pack_arg = params.get("offline_pack")
+        if variant not in ("auto", "cuda", "cpu") or set(params) - {"variant", "offline_pack"}:
             raise RpcError(INVALID_PARAMS, "variant must be auto, cuda or cpu")
+        if pack_arg is not None and (not isinstance(pack_arg, str) or not pack_arg or len(pack_arg) > 1024):
+            raise RpcError(INVALID_PARAMS, "offline_pack must be a folder path")
         if not self.configured():
             raise app_error(AI_SETUP_UNAVAILABLE, "this build cannot install the AI engine")
+        pack = read_offline_pack(Path(pack_arg)) if pack_arg else None
         with self._lock:
             if self.jobs.running("ai_install") or self.jobs.running("train"):
                 raise app_error(AI_SETUP_BUSY, "wait for the running job")
-            kind = ("cuda" if self.has_gpu() else "cpu") if variant == "auto" else variant
+            auto = "cuda" if self.has_gpu() else "cpu"
+            kind = pack.variant if pack else (auto if variant == "auto" else variant)
             assert self.home
             self.home.mkdir(parents=True, exist_ok=True)
             if self.disk_free(self.home) < NEED_BYTES[kind]:
                 raise app_error(AI_SETUP_NO_SPACE, "not enough free space", need_bytes=NEED_BYTES[kind])
-            job = self.jobs.start("ai_install", "", lambda j: self._install(j, kind))
-        return {"job_id": job.id, "variant": kind}
+            job = self.jobs.start("ai_install", "", lambda j: self._install(j, kind, pack))
+        return {"job_id": job.id, "variant": kind, "offline": pack is not None}
 
     # ------------------------------------------------------------------ the install job
 
@@ -204,7 +213,7 @@ class AiSetupService:
         if job.cancel.is_set():
             raise _Cancelled
 
-    def _install(self, job: Job, kind: str) -> dict[str, Any] | None:
+    def _install(self, job: Job, kind: str, pack: OfflinePack | None = None) -> dict[str, Any] | None:
         assert self.home and self.uv and self.wheels and self.manifest
         job.detail = {"variant": kind}
         staging = self.home / ".venv-new"
@@ -218,27 +227,32 @@ class AiSetupService:
         try:
             self._step(job, "venv", 0.02)
             self.runner([uv, "venv", "--no-config", "--python", str(self.base_python), str(staging)], job, env=env)
+            if pack:  # BT-06.03.09: every file is checked again right before use (the pack may sit on a share)
+                self._step(job, "pack", 0.03)
+                pack.verify(lambda f: self._pack_progress(job, f))
+                source = ["--offline", "--no-index", "--find-links", str(pack.wheels)]
             self._step(job, "torch", 0.05)
             # Only the PyTorch index here: uv would prefer an extra index (PyPI), whose Windows torch is CPU-only.
             # The PyTorch index also carries torch's own dependencies.
             with _Watch(job, cache, DOWNLOAD_BYTES[kind], 0.05, 0.75):
                 self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
-                             "--index-url", TORCH_INDEX[kind], *TORCH], job, env=env)
+                             *(source if pack else ["--index-url", TORCH_INDEX[kind]]), *TORCH], job, env=env)
             self._step(job, "engine", 0.75)
             wheels = sorted(self.wheels.glob("biotensor_engine-*.whl"))
             if not wheels:
                 raise JobFailed(AI_SETUP_FAILED, "the engine package is missing", reason="engine")
             # The shared model-package library (07-SHARED, not on PyPI) ships next to the engine wheel.
             shared = sorted(self.wheels.glob("biotensor_package-*.whl"))[-1:]
-            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py), "--index-url", PYPI,
-                         *map(str, shared), str(wheels[-1])], job, env=env)
+            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
+                         *(source if pack else ["--index-url", PYPI]), *map(str, shared), str(wheels[-1])],
+                        job, env=env)
             self._step(job, "verify", 0.8)
             check = "import torch, torchvision, biotensor_engine.cli"
             if kind == "cuda":  # the CUDA build really was installed (it still falls back to CPU without a GPU)
                 check += "; assert torch.version.cuda, 'not a CUDA build'"
             self.runner([str(env_py), "-I", "-c", check], job, env=env)
             self._step(job, "weights", 0.82)
-            self._weights(job)
+            self._weights(job, pack)
             self._step(job, "switch", 0.99)
             (staging / "bt-ready").write_text(kind, encoding="utf-8")
             assert self.venv
@@ -260,10 +274,16 @@ class AiSetupService:
             log("ai_setup_failed", error=type(exc).__name__)
             raise JobFailed(AI_SETUP_FAILED, "could not write the AI engine", reason="space") from exc
         self.on_ready(venv_python(self.venv), self.home)
-        log("ai_setup_done", variant=kind)
-        return {"variant": kind}
+        log("ai_setup_done", variant=kind, offline=pack is not None)
+        return {"variant": kind, "offline": pack is not None}
 
-    def _weights(self, job: Job) -> None:
+    @staticmethod
+    def _pack_progress(job: Job, fraction: float) -> None:
+        job.progress = 0.03 + 0.02 * fraction
+        if job.cancel.is_set():
+            raise _Cancelled
+
+    def _weights(self, job: Job, pack: OfflinePack | None = None) -> None:
         assert self.manifest
         try:
             entries = json.loads(self.manifest.read_text(encoding="utf-8"))["weights"]
@@ -285,7 +305,10 @@ class AiSetupService:
                     raise _Cancelled
 
             try:
-                self.fetcher(str(entry["url"]), part, progress)
+                if pack:  # the pinned SHA-256 below is from the installer, not from the pack
+                    pack.copy_weight(Path(str(entry["file"])).name, part, progress)
+                else:
+                    self.fetcher(str(entry["url"]), part, progress)
                 if _sha256(part) != entry["sha256"]:
                     raise JobFailed(AI_SETUP_FAILED, "weights checksum mismatch", reason="weights")
                 part.replace(dest)
@@ -303,3 +326,89 @@ def _sha256(path: Path) -> str:
         while chunk := f.read(CHUNK):
             h.update(chunk)
     return h.hexdigest()
+
+
+class OfflinePack:
+    """An AI Engine offline pack (BT-06.03.09): a folder with `offline-pack.json`, `wheels/` and `weights/`.
+
+    Made by `desktop/scripts/make_ai_offline_pack.py` on a machine with internet, copied to the offline machine.
+    The manifest lists every file with its SHA-256 and the PyTorch pins it was made for. Packages are installed
+    with uv in offline mode from `wheels/` only; weights are still checked against the SHA-256 pinned in the
+    installer. The manifest itself is not signed (see BT-06.03 docs): it protects against a damaged or partly
+    copied pack, not against someone who can replace the whole pack.
+    """
+
+    def __init__(self, root: Path, variant: str, files: dict[str, str]) -> None:
+        self.root, self.variant, self.files = root, variant, files
+
+    @property
+    def wheels(self) -> Path:
+        return self.root / "wheels"
+
+    def verify(self, progress: Callable[[float], None]) -> None:
+        total = len(self.files) or 1
+        for i, (rel, sha) in enumerate(sorted(self.files.items())):
+            path = self.root / rel
+            if not path.is_file() or path.is_symlink():
+                raise JobFailed(AI_SETUP_BAD_PACK, "a file of the offline pack is missing", file=rel)
+            if _sha256(path) != sha:
+                raise JobFailed(AI_SETUP_BAD_PACK, "a file of the offline pack is damaged", file=rel)
+            progress((i + 1) / total)
+        listed = {p for p in self.files if p.startswith("wheels/")}
+        extra = sorted(f"wheels/{p.name}" for p in self.wheels.iterdir() if f"wheels/{p.name}" not in listed)
+        if extra:  # uv would see these in --find-links
+            raise JobFailed(AI_SETUP_BAD_PACK, "the offline pack has files it does not list", file=extra[0])
+
+    def copy_weight(self, name: str, dest: Path, progress: Callable[[int], None]) -> None:
+        src = self.root / "weights" / name
+        if f"weights/{name}" not in self.files or not src.is_file():
+            raise JobFailed(AI_SETUP_BAD_PACK, "the offline pack has no pretrained weights file", file=name)
+        with src.open("rb") as f, dest.open("wb") as out:
+            done = 0
+            while chunk := f.read(CHUNK):
+                done += len(chunk)
+                out.write(chunk)
+                progress(done)
+
+
+def read_offline_pack(root: Path) -> OfflinePack:
+    """Reads and checks the manifest of an offline pack (cheap checks; the hashes are checked in the job)."""
+    def bad(msg: str) -> RpcError:
+        return app_error(AI_SETUP_BAD_PACK, msg)
+
+    if not root.is_absolute() or not root.is_dir():
+        raise bad("the offline pack folder was not found")
+    try:
+        data = json.loads((root / PACK_MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise bad("offline-pack.json is missing or unreadable") from exc
+    if not isinstance(data, dict) or data.get("format") != PACK_FORMAT or data.get("version") != 1:
+        raise bad("not a BIOTENSOR AI offline pack")
+    variant = data.get("variant")
+    if variant not in ("cuda", "cpu"):
+        raise bad("unknown variant")
+    if data.get("torch") != list(TORCH):
+        raise bad("the offline pack is for another version of the AI engine")
+    if data.get("platform") != _platform_tag():
+        raise bad("the offline pack is for another platform")
+    files = data.get("files")
+    if not isinstance(files, dict) or not files or len(files) > PACK_MAX_FILES:
+        raise bad("the offline pack lists no files")
+    for rel, sha in files.items():
+        parts = rel.split("/") if isinstance(rel, str) else []
+        if (len(parts) != 2 or parts[0] not in ("wheels", "weights") or parts[1] in ("", ".", "..")
+                or "\\" in rel or ":" in rel or not isinstance(sha, str) or len(sha) != 64
+                or any(c not in "0123456789abcdef" for c in sha)):
+            raise bad("the offline pack manifest has an invalid entry")
+    if not any(r.startswith("wheels/torch-") for r in files):
+        raise bad("the offline pack has no PyTorch package")
+    return OfflinePack(root, variant, files)
+
+
+def _platform_tag() -> str:
+    import platform
+
+    machine = platform.machine().lower()
+    arch = "x64" if machine in ("amd64", "x86_64") else machine
+    system = {"win32": "windows", "darwin": "macos"}.get(sys.platform, sys.platform)
+    return f"{system}-{arch}-cp{sys.version_info.major}{sys.version_info.minor}"

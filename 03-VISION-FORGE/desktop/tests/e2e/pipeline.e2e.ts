@@ -223,4 +223,18 @@ test('import, label, train, evaluate, export and test a model in the real app', 
   // BT-04.06.18 numbers per picture are written next to the results
   expect(files.some((f) => f.endsWith('-summary.csv'))).toBe(true);
   await expect(page.getByTestId('workflow-measure')).toBeVisible();
+
+  // BT-04.04.12 Auto Label "learn and suggest": new unlabelled pictures get suggestions from a quick model
+  // trained on the checked labels, in one click
+  makePictures(path.join(work, 'new'), 'circle', 2, 41);
+  await go(page, 'dataset');
+  await answerDialog(app, [path.join(work, 'new')]);
+  await page.getByTestId('dataset-import-folder').click();
+  await expect(page.getByTestId('dataset-summary')).toContainText('22', { timeout: 60_000 });
+  await go(page, 'annotation');
+  await page.getByTestId('autolabel').locator('summary').click();
+  await page.getByTestId('autolabel-learn').click();
+  await expect(page.getByTestId('autolabel-note')).toContainText('เสนอ Label ให้ 2 รูป', { timeout: 300_000 });
+  await expect(page.getByTestId('autolabel-pending')).toContainText('2');
+  await page.screenshot({ path: path.join(SHOTS, 'core-autolabel.png'), fullPage: true });
 });

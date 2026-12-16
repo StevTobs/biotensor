@@ -10,7 +10,7 @@ import pytest
 from bt_forge_host.autolabel import AI_ASSIST_FEATURE, NOTHING_TO_LABEL, AutoLabelService
 from bt_forge_host.rpc import RpcError
 from bt_forge_host.shapes import ShapeService, rle_encode
-from bt_forge_host.training import MODEL_NOT_FOUND, TrainingService
+from bt_forge_host.training import DATASET_NOT_READY, MODEL_NOT_FOUND, TrainingService
 
 from .test_dataset import make_images, run_import, setup, wait
 from .test_project_service import err, status
@@ -136,4 +136,38 @@ def test_auto_label_with_a_trained_model(tmp_path):
     assert done["status"] == "completed", done
     assert done["result"]["images"] == 3 and done["result"]["unreadable"] == 0
     assert not list((folder / "cache").glob("autolabel-*"))  # temporary files removed
+    projects.close({})
+
+
+def test_unreviewed_suggestions_are_not_trained_until_accepted(tmp_path):
+    """Auto Label cycles: the next model learns from people's work, not from its own unchecked guesses."""
+    svc, _ds, shapes, projects, folder, cid, ids = project(tmp_path, "detection")
+    shapes.save({"image_id": ids[0], "shapes": [{"class_id": cid, "kind": "box", "box": [5, 5, 30, 30]}]})
+    res = [{"id": ids[1], "objects": [{"class": "ชิ้นงาน", "score": 0.8, "box": [10, 10, 30, 30]}]}]
+    assert svc._save(folder, res, "detection", replace_suggestions=False)["labelled"] == 1
+    conn = projects.require_open().conn
+    trained, _objects = TrainingService._shape_rows(conn)
+    assert [r[0] for r in trained] == [ids[0]]  # the unchecked suggestion is left out
+    conn.execute("UPDATE annotation SET review = 'accepted' WHERE origin = 'model'")
+    conn.commit()
+    trained, _objects = TrainingService._shape_rows(conn)
+    assert sorted(r[0] for r in trained) == sorted([ids[0], ids[1]])
+    projects.close({})
+
+
+def test_unreviewed_class_suggestions_do_not_count_for_training(tmp_path):
+    svc, ds, _shapes, projects, folder, cid, ids = project(tmp_path, "classification")
+    other = ds.create_class({"name": "อื่น"})["id"]
+    more = make_images(tmp_path / "more", 2, seed=9, size=(96, 72))
+    assert run_import(ds, svc.jobs, more)["status"] == "completed"
+    ids = [i["id"] for i in ds.list_images({"limit": 50})["items"]]
+    ds.set_label({"image_ids": ids[:3], "class_id": cid})
+    ds.set_label({"image_ids": ids[3:5], "class_id": other})
+    # the third picture of "อื่น" is only a model suggestion nobody has checked
+    res = [{"id": ids[5], "label": {"class": "อื่น", "score": 0.9}}]
+    assert svc._save(folder, res, "classification", replace_suggestions=False)["labelled"] == 1
+    tr = TrainingService(projects, svc.jobs, None, None, WEIGHTS)
+    with pytest.raises(RpcError) as e:
+        tr.start({})
+    assert err(e) == DATASET_NOT_READY and (e.value.data or {}).get("classes") == ["อื่น"]
     projects.close({})

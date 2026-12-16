@@ -298,7 +298,7 @@ class TrainingService:
                 "SELECT i.id, i.path, i.sha256, a.class_id FROM image i JOIN annotation a ON a.image_id = i.id "
                 "JOIN class c ON c.id = a.class_id WHERE i.status = 'ok' AND a.kind = 'label' "
                 "AND a.review != 'rejected' AND c.deleted = 0 "
-                "ORDER BY i.id").fetchall()
+                "AND NOT (a.origin = 'model' AND a.review = 'none') ORDER BY i.id").fetchall()
         by_class: dict[int, list[int]] = {}
         for image_id, _p, _s, class_id in rows:
             by_class.setdefault(class_id, []).append(image_id)
@@ -401,12 +401,14 @@ class TrainingService:
 
     @staticmethod
     def _shape_rows(conn: sqlite3.Connection) -> tuple[list[tuple[Any, ...]], dict[int, list[dict[str, Any]]]]:
-        """Images with at least one accepted / unreviewed shape, and their shapes (rejected ones are left out)."""
+        """Images with at least one usable shape, and their shapes. Left out: rejected shapes and model
+        suggestions nobody has checked yet (training on them would teach the model its own mistakes)."""
         objects: dict[int, list[dict[str, Any]]] = {}
         for image_id, cid, kind, geo, mask_path in conn.execute(
                 "SELECT a.image_id, a.class_id, a.kind, a.geometry, a.mask_path FROM annotation a "
                 "JOIN class c ON c.id = a.class_id JOIN image i ON i.id = a.image_id "
                 "WHERE a.kind IN ('box', 'polygon', 'mask') AND a.review != 'rejected' AND c.deleted = 0 "
+                "AND NOT (a.origin = 'model' AND a.review = 'none') "
                 "AND i.status = 'ok' ORDER BY a.id"):
             objects.setdefault(image_id, []).append({"class_id": cid, "kind": kind, "geometry": geo,
                                                      "mask_path": mask_path})

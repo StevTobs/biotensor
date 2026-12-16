@@ -254,8 +254,16 @@ export const contactPage = {
   },
 };
 
-// Set to the confirmed sales address once approved; null keeps the pending notice.
-export const salesEmail: string | null = null;
+// Confirmed by the owner 2026-12-16 (BT-02.01.14). null would bring back the pending notice.
+export const salesEmail: string | null = 'biotensor838@gmail.com';
+// Opens the visitor's email app with a subject, so enquiries are easy to find.
+export const salesMailto = salesEmail
+  ? `mailto:${salesEmail}?subject=${encodeURIComponent('BIOTENSOR – Sales enquiry')}`
+  : null;
+export const salesEmailLabel = {
+  en: 'Email our sales team',
+  th: 'อีเมลถึงฝ่ายขาย',
+};
 
 export const docsPage = {
   title: { en: 'Documentation', th: 'เอกสาร' },

@@ -303,3 +303,22 @@ def test_video_import_rejects_bad_input(tmp_path: Path) -> None:
     job = wait(jobs, t.import_video({"paths": [str(junk)]})["job_id"])
     assert job["status"] == "failed" and job["error"]["code"] == dt.VIDEO_UNREADABLE
 
+
+
+def test_write_jpeg_works_in_folders_the_windows_code_page_cannot_spell(tmp_path: Path) -> None:
+    """cv2.imwrite fails here on Windows (ANSI code page); write_jpeg must not (BT-04.03 video import)."""
+    import cv2
+    import numpy as np
+
+    from bt_forge_host.dataset_tools import write_jpeg
+
+    folder = tmp_path / "ภาพ 日本 é"
+    folder.mkdir()
+    frame = np.zeros((32, 48, 3), dtype=np.uint8)
+    frame[:, :24] = (0, 0, 255)
+    target = folder / "frame.jpg"
+    assert write_jpeg(target, frame, 95)
+    back = cv2.imdecode(np.frombuffer(target.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+    assert back.shape == (32, 48, 3)
+    assert back[16, 5, 2] > 200 and back[16, 40, 2] < 50
+    assert not write_jpeg(folder / "missing" / "frame.jpg", frame, 95)

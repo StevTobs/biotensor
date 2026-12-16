@@ -154,10 +154,9 @@ def test_packaged_catalog_lists_the_real_0_1_4_installers(api, ctx, tmp_path):
     files = {f["platform"]: f for f in rel["files"]}
     assert files["windows-x64"]["size"] == 208058147
     assert files["windows-x64"]["sha256"] == "9f539db5f548ef9ee53b42a5e1a7cc21b98accad8ab998c6b487759704a36b2a"
-    # the Mac preview is still the 0.1.3 dmg (the 0.1.4 build waits for a GitHub macOS runner; same app, no update key)
-    assert files["macos-arm64"]["name"] == "BIOTENSOR-Vision-Forge-0.1.3-mac-arm64-preview.dmg"
-    assert files["macos-arm64"]["size"] == 235402705
-    assert files["macos-arm64"]["sha256"] == "f41e0705756cd37580b3010fa6ef04f06d371da2ba51c994f4a3c5a06c6608fe"
+    assert files["macos-arm64"]["name"] == "BIOTENSOR-Vision-Forge-0.1.4-mac-arm64-preview.dmg"
+    assert files["macos-arm64"]["size"] == 235402542
+    assert files["macos-arm64"]["sha256"] == "ff99fe38b208245f804173a424829cba8059e4e38220c80731cdf5139aef43be"
 
 
 # ---------------------------------------------------------------- Mac dmg next to the Windows installer

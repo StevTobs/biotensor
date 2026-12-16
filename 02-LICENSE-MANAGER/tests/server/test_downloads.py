@@ -143,12 +143,12 @@ def test_releases_list_shows_size_and_checksum(api, sample_release):
                              "sha256": "0" * 64}]
 
 
-def test_packaged_catalog_lists_the_real_0_1_0_installer(api, ctx, tmp_path):
+def test_packaged_catalog_lists_the_real_0_1_1_installer(api, ctx, tmp_path):
     """The Git catalog names the real file; without it on disk the release stays hidden (checked in production)."""
     set_setting(ctx, download_files_dir=tmp_path / "none")
     assert api.c.get("/v1/releases").json()["releases"] == []
     set_setting(ctx, download_files_dir=None)
     (rel,) = api.c.get("/v1/releases").json()["releases"]
-    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.0")
-    assert rel["files"][0]["size"] == 207854183
-    assert rel["files"][0]["sha256"] == "d88ed1c7f1e8f21858e1127bf85e119b4fd2c0637c96a133609fdec4cda45290"
+    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.1")
+    assert rel["files"][0]["size"] == 207981255
+    assert rel["files"][0]["sha256"] == "1411a9f440bcc7172db59f10ffc3b6c9817b52f69cec873b274f4db96411d7d7"

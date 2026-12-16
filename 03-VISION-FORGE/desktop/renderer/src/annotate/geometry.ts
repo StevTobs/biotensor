@@ -160,3 +160,119 @@ export function copyShapes(shapes: Shape[]): void {
 export function copiedShapes(): Shape[] {
   return clipboard;
 }
+
+// ---------------------------------------------------------------- editing a box / polygon (select, resize, move)
+
+/** Box handles: corners and edge middles. */
+export type BoxHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+export const BOX_HANDLES: BoxHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+export function boxHandlePoint(box: [number, number, number, number], h: BoxHandle): [number, number] {
+  const [x, y, w, hh] = box;
+  const cx = h.includes('w') ? x : h.includes('e') ? x + w : x + w / 2;
+  const cy = h.includes('n') ? y : h.includes('s') ? y + hh : y + hh / 2;
+  return [cx, cy];
+}
+
+/** What is under the pointer on the selected shape: a box handle, a polygon point or a polygon edge middle. */
+export type Grip =
+  | { kind: 'box'; handle: BoxHandle }
+  | { kind: 'vertex'; index: number }
+  | { kind: 'midpoint'; index: number };
+
+/** `reach` is the grab distance in image pixels (a few screen pixels at the current zoom). */
+export function gripAt(shape: Shape | undefined, x: number, y: number, reach: number): Grip | null {
+  if (!shape) return null;
+  const near = (p: [number, number]) => Math.hypot(p[0] - x, p[1] - y) <= reach;
+  if (shape.kind === 'box' && shape.box) {
+    const box = shape.box;
+    const hit = BOX_HANDLES.find((h) => near(boxHandlePoint(box, h)));
+    return hit ? { kind: 'box', handle: hit } : null;
+  }
+  if (shape.kind === 'polygon' && shape.points) {
+    const pts = shape.points;
+    const v = pts.findIndex((p) => near(p));
+    if (v >= 0) return { kind: 'vertex', index: v };
+    const m = pts.findIndex((p, i) => near(midpoint(p, pts[(i + 1) % pts.length] ?? p)));
+    if (m >= 0) return { kind: 'midpoint', index: m };
+  }
+  return null;
+}
+
+export function midpoint(a: [number, number], b: [number, number]): [number, number] {
+  return [round((a[0] + b[0]) / 2), round((a[1] + b[1]) / 2)];
+}
+
+/** The box after dragging one handle to (x, y); flips over cleanly and stays inside the image. */
+export function resizeBox(
+  box: [number, number, number, number],
+  handle: BoxHandle,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): [number, number, number, number] {
+  let x1 = box[0];
+  let y1 = box[1];
+  let x2 = box[0] + box[2];
+  let y2 = box[1] + box[3];
+  if (handle.includes('w')) x1 = x;
+  if (handle.includes('e')) x2 = x;
+  if (handle.includes('n')) y1 = y;
+  if (handle.includes('s')) y2 = y;
+  return dragBox(x1, y1, x2, y2, width, height);
+}
+
+/** The shape moved by (dx, dy), kept inside the image. Masks are not moved. */
+export function moveShape(shape: Shape, dx: number, dy: number, width: number, height: number): Shape {
+  if (shape.kind === 'box' && shape.box) {
+    const [x, y, w, h] = shape.box;
+    const nx = Math.min(Math.max(x + dx, 0), Math.max(width - w, 0));
+    const ny = Math.min(Math.max(y + dy, 0), Math.max(height - h, 0));
+    return { ...shape, box: [round(nx), round(ny), w, h] };
+  }
+  if (shape.kind === 'polygon' && shape.points) {
+    const xs = shape.points.map((p) => p[0]);
+    const ys = shape.points.map((p) => p[1]);
+    const ddx = Math.min(Math.max(dx, -Math.min(...xs)), width - Math.max(...xs));
+    const ddy = Math.min(Math.max(dy, -Math.min(...ys)), height - Math.max(...ys));
+    return { ...shape, points: shape.points.map(([px, py]) => [round(px + ddx), round(py + ddy)]) };
+  }
+  return shape;
+}
+
+/** Polygon with point `index` at (x, y), inside the image. */
+export function movePoint(
+  points: [number, number][],
+  index: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): [number, number][] {
+  const p: [number, number] = [
+    round(Math.min(Math.max(x, 0), width)),
+    round(Math.min(Math.max(y, 0), height)),
+  ];
+  return points.map((q, i) => (i === index ? p : q));
+}
+
+/** A new point in the middle of edge `index` (between point index and the next one). */
+export function insertPoint(points: [number, number][], index: number): [number, number][] {
+  const a = points[index];
+  const b = points[(index + 1) % points.length];
+  if (!a || !b) return points;
+  return [...points.slice(0, index + 1), midpoint(a, b), ...points.slice(index + 1)];
+}
+
+/** Without point `index`; a polygon keeps at least 3 points. */
+export function removePoint(points: [number, number][], index: number): [number, number][] {
+  return points.length > 3 ? points.filter((_, i) => i !== index) : points;
+}
+
+/** Edited by a person: a model / imported suggestion counts as checked (accepted). */
+export function edited(shape: Shape): Shape {
+  return shape.origin && shape.origin !== 'manual' && shape.review === 'none'
+    ? { ...shape, review: 'accepted' }
+    : shape;
+}

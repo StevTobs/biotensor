@@ -896,3 +896,7 @@
 .dataset__task-note {
   grid-template-columns: 1fr;
 }
+
+.shape__hint {
+  margin: 0;
+}

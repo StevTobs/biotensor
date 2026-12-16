@@ -11,7 +11,11 @@ module.exports = {
     { from: 'release/stage/python', to: 'python' },
     { from: 'release/stage/uv', to: 'uv' },
     { from: 'release/stage/runtime.config.json', to: 'runtime.config.json' },
+    // BT-06.02.21 safe update: removes files an older version shipped, after the new ones are in place
+    { from: 'scripts/prune-install.py', to: 'prune-install.py' },
   ],
+  // writes resources/install-files.txt (the list prune-install.py compares against on the next update)
+  afterPack: 'scripts/after-pack.cjs',
   asar: true,
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],

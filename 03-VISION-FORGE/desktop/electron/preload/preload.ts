@@ -104,7 +104,7 @@ const bridge: ForgeBridge = {
   }),
   license: Object.freeze({
     status: () => call('license.status', {}),
-    refresh: () => call('license.refresh', {}),
+    refresh: (force = false) => call('license.refresh', force ? { force: true } : {}),
     signIn: (email: string, password: string) => call('license.signIn', { email, password }),
     licenses: () => call('license.licenses', {}),
     signOut: () => call('license.signOut', {}),

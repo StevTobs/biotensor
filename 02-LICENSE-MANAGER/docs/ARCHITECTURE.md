@@ -11,7 +11,7 @@
 │       ├── api/               HTTP routes (บาง): public / desktop / admin
 │       ├── services/          business logic: accounts, licensing, admin, downloads
 │       ├── catalog/           entitlements.v1.json (Product / Edition / Feature, มีเวอร์ชัน)
-│       ├── migrations/        Alembic 0001 (schema), 0002 (TOTP replay guard) … 0007 (customer notes / version), 0008 (releases), 0009 (support tickets)
+│       ├── migrations/        Alembic 0001 (schema), 0002 (TOTP replay guard) … 0007 (Education edition), 0008 (customer notes / version), 0009 (releases), 0010 (support tickets), 0011 (telemetry)
 │       ├── policy.py          ค่านโยบาย (ค่าที่รอตัดสินใจมีป้าย D-xx)
 │       ├── signing.py keys.py Ed25519, canonical JSON, key rotation + endorsement
 │       └── cli.py             bt-license-admin (migrate, keys, create-staff, purge, seed-demo)
@@ -34,8 +34,8 @@
 - Trial ได้ 1 ครั้งต่อองค์กร — `ux_one_trial_per_org`; Trial ต้องเป็น Lite 1 seat; Lifetime ไม่มีวันหมดอายุ (CHECK)
 - Signing key active ได้ทีละ 1 ดอก
 - `audit_log` แก้ไข / ลบไม่ได้ (trigger บน PostgreSQL)
-- `organizations.version` ≥ 1 ใช้กันการแก้ทับกันในหน้า Customer Management (migration 0007, BT-06.01.01)
-- ตาราง `releases` (migration 0008, BT-06.01.07–08) เก็บเวอร์ชันโปรแกรม + SHA-256 ของตัวติดตั้ง ใช้ทั้งหน้าดาวน์โหลดและ update manifest ที่ลงลายเซ็น
+- `organizations.version` ≥ 1 ใช้กันการแก้ทับกันในหน้า Customer Management (migration 0008, BT-06.01.01)
+- ตาราง `releases` (migration 0009, BT-06.01.07–08) เก็บเวอร์ชันโปรแกรม + SHA-256 ของตัวติดตั้ง ใช้ทั้งหน้าดาวน์โหลดและ update manifest ที่ลงลายเซ็น
 
 **ต่างจาก reference schema (`00-MASTER/architecture/sql/license_server.postgres.sql`):** เพิ่ม `devices.components` (hash รายชิ้นส่วน), `users.mfa_last_step`, ตารางช่วยด้านความปลอดภัย; token เป็น opaque เก็บ SHA-256 แทน JWT (เพิกถอนได้ทันที); สถานะ `expired` / `not_started` คำนวณจากเวลา ไม่ต้องมี cron job
 

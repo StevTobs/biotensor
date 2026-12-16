@@ -372,7 +372,7 @@ def issue_license(body: schemas.IssueLicenseRequest, request: Request) -> JSONRe
             return JSONResponse(cached[1], status_code=cached[0])
         lic = licensing.issue_license(ctx, s, actor=user, organization_id=body.organization_id, product=body.product,
                                       edition=body.edition, term=body.term, seats=body.seats, starts_at=body.starts_at,
-                                      order_reference=body.order_reference,
+                                      order_reference=body.order_reference, expires_at=body.expires_at,
                                       custom_entitlements=body.custom_entitlements, ip=ip)
         result = licensing.license_view(s, lic, ctx.now())
         idempotency_store(s, scope, key, payload, 201, result)

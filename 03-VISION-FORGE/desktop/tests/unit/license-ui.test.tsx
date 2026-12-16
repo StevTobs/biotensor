@@ -308,6 +308,21 @@ describe('licence panel', () => {
     );
     await renderApp();
     expect(screen.getByTestId('license-panel-nodes')).toHaveTextContent('ไม่จำกัด');
+    expect(screen.queryByTestId('license-panel-education')).not.toBeInTheDocument();
+  });
+
+  it('an Education licence says it is not for commercial use (display only)', async () => {
+    window.location.hash = '#/settings';
+    installBridge(
+      licenseBridge({
+        ...ACTIVE_LITE,
+        edition: 'education',
+        limits: { 'forge.workflow.max_ai_nodes': -1 },
+      }),
+    );
+    await renderApp();
+    expect(screen.getByTestId('license-panel')).toHaveTextContent('Vision Forge Education');
+    expect(screen.getByTestId('license-panel-education')).toHaveTextContent('ห้ามใช้เชิงพาณิชย์');
   });
 });
 

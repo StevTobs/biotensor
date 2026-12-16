@@ -244,6 +244,15 @@ class LicenseClient:
         self._accept(r.json()["lease"])
         return self.status()
 
+    def check_now(self) -> LicenseStatus:
+        """Ask the server now, even when no refresh is due ("Check License now" in the app).
+
+        Picks up changes BIOTENSOR staff made before the next scheduled refresh: a trial extended, a licence
+        renewed, suspended or revoked, or this computer's seat reset. Errors are raised to the caller; the
+        lease on disk is kept on a network error, and a revoked licence or ended seat is recorded (refresh).
+        """
+        return self.refresh()
+
     def ensure_fresh(self) -> LicenseStatus:
         """Refresh when due; on network failure keep working on the current lease (Grace).
 

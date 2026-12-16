@@ -268,7 +268,7 @@ def _roundtrip(url: str) -> None:
                               "VALUES (:id, 'vision-forge', '1.0.0', '[]', CURRENT_TIMESTAMP)"), {"id": rid})
             row = conn.execute(text("SELECT channel, status, row_version FROM releases")).one()
             assert tuple(row) == ("stable", "draft", 1)
-        migrate.downgrade(url, "0007")
+        migrate.downgrade(url, "0008")
         assert "releases" not in inspect(engine).get_table_names()
         assert "organizations" in inspect(engine).get_table_names()
         migrate.upgrade(url)
@@ -277,20 +277,20 @@ def _roundtrip(url: str) -> None:
         engine.dispose()
 
 
-def test_migration_0008_upgrade_downgrade_upgrade_sqlite(tmp_path):
+def test_migration_0009_upgrade_downgrade_upgrade_sqlite(tmp_path):
     _roundtrip(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
 
 
 @pytest.mark.postgres
-def test_migration_0008_upgrade_downgrade_upgrade_postgres():
+def test_migration_0009_upgrade_downgrade_upgrade_postgres():
     from bt_license_server import migrate
 
-    from ..conftest import postgres_url
+    from ..conftest import postgres_url, reset_postgres
 
     url = postgres_url()
     if not url:
         pytest.skip("BT_LICENSE_TEST_POSTGRES_URL not set")
-    migrate.downgrade(url, "base")
+    reset_postgres(url)
     try:
         _roundtrip(url)
     finally:

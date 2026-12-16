@@ -382,7 +382,7 @@ def test_csv_report_is_safe_and_filtered(api):
     assert api.c.get("/v1/admin/reports/customers.csv", params={"sort": "nope"}).status_code == 400
 
 
-# ------------------------------------------------------------------ migration 0007
+# ------------------------------------------------------------------ migration 0008
 
 
 def _roundtrip(url: str) -> None:
@@ -406,7 +406,7 @@ def _roundtrip(url: str) -> None:
                          {"u": user_id, "o": org_id})
             if sqlite:
                 assert conn.execute(text("PRAGMA foreign_keys")).scalar_one() == 1
-        migrate.downgrade(url, "0006")
+        migrate.downgrade(url, "0007")
         cols = {c["name"] for c in inspect(engine).get_columns("organizations")}
         assert cols == {"id", "name", "created_at"}
         migrate.upgrade(url)
@@ -418,20 +418,20 @@ def _roundtrip(url: str) -> None:
         engine.dispose()
 
 
-def test_migration_0007_upgrade_downgrade_upgrade_sqlite(tmp_path):
+def test_migration_0008_upgrade_downgrade_upgrade_sqlite(tmp_path):
     _roundtrip(f"sqlite:///{(tmp_path / 'm.db').as_posix()}")
 
 
 @pytest.mark.postgres
-def test_migration_0007_upgrade_downgrade_upgrade_postgres():
+def test_migration_0008_upgrade_downgrade_upgrade_postgres():
     from bt_license_server import migrate
 
-    from ..conftest import postgres_url
+    from ..conftest import postgres_url, reset_postgres
 
     url = postgres_url()
     if not url:
         pytest.skip("BT_LICENSE_TEST_POSTGRES_URL not set")
-    migrate.downgrade(url, "base")
+    reset_postgres(url)
     try:
         _roundtrip(url)
     finally:

@@ -114,10 +114,11 @@ class AdminLogin(Strict):
 class IssueLicenseRequest(Strict):
     organization_id: uuid.UUID
     product: Product
-    edition: Literal["professional", "enterprise", "runtime-pro"]
+    edition: Literal["professional", "enterprise", "education", "runtime-pro"]
     seats: int = Field(ge=1, le=10000)
-    term: Literal["annual", "lifetime"]
+    term: Literal["annual", "lifetime", "fixed"]
     starts_at: AwareDatetime | None = None
+    expires_at: AwareDatetime | None = None  # term "fixed" only (Education): required, at most policy.FIXED_TERM_MAX
     order_reference: str | None = Field(default=None, max_length=100)
     custom_entitlements: dict[str, bool | int] | None = None
 

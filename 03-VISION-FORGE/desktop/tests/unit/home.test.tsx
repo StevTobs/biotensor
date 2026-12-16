@@ -49,6 +49,17 @@ describe('HomeView', () => {
     expect(screen.getByTestId('home-license-state')).toHaveTextContent('ใช้งานได้');
   });
 
+  it('an Education licence shows the not-for-commercial-use notice; other editions do not', () => {
+    const { unmount } = render(
+      <HomeView license={ctx({ ...ACTIVE_LITE, edition: 'education' })} info={appInfo} />,
+    );
+    expect(screen.getByTestId('home-license')).toHaveTextContent('Vision Forge Education');
+    expect(screen.getByTestId('home-license-education')).toHaveTextContent('ห้ามใช้เชิงพาณิชย์');
+    unmount();
+    render(<HomeView license={ctx(ACTIVE_LITE)} info={appInfo} />);
+    expect(screen.queryByTestId('home-license-education')).not.toBeInTheDocument();
+  });
+
   it('a custom entitlement shows without depending on the edition name', () => {
     const custom = status({
       state: 'active',

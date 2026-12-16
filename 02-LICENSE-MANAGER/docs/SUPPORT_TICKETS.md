@@ -1,6 +1,6 @@
 # Support Ticket (BT-06.01.09)
 
-ระบบแจ้งปัญหาอยู่ใน License Manager (ตาราง `support_tickets`, `ticket_messages`, migration 0009) ลูกค้าเปิดและตอบ Ticket
+ระบบแจ้งปัญหาอยู่ใน License Manager (ตาราง `support_tickets`, `ticket_messages`, migration 0010) ลูกค้าเปิดและตอบ Ticket
 ผ่าน License API (หน้า account บนเว็บไซต์ หรือในโปรแกรม) ทีม BIOTENSOR ตอบในแท็บ "แจ้งปัญหา" ของ Admin Dashboard
 
 ## สถานะ
@@ -42,5 +42,5 @@
 ## การทดสอบ
 
 `tests/server/test_tickets.py` (วงจร Ticket, บันทึกภายในไม่รั่วถึงลูกค้า, อีเมลไม่มีเนื้อหา, 401/403/404/409/422/429, ส่งซ้ำ,
-ค้นหาด้วย `%` `_` `'`, บัญชีปิดแล้ว, อีเมลล่มแต่คำตอบไม่หาย, migration 0009) และ
+ค้นหาด้วย `%` `_` `'`, บัญชีปิดแล้ว, อีเมลล่มแต่คำตอบไม่หาย, migration 0010) และ
 `tests/e2e/test_dashboard_ui.py::test_support_tickets_in_browser` (รวมเน็ตหลุดแล้วลองอีกครั้ง)

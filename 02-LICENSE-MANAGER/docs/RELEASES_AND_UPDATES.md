@@ -1,6 +1,6 @@
 # เวอร์ชันโปรแกรมและ Update Server (BT-06.01.07, BT-06.01.08)
 
-ทั้งสองงานอยู่ใน License Manager (ตาราง `releases`, migration 0008) ไม่มี service ใหม่ ตัวติดตั้งจริงยังเก็บที่
+ทั้งสองงานอยู่ใน License Manager (ตาราง `releases`, migration 0009) ไม่มี service ใหม่ ตัวติดตั้งจริงยังเก็บที่
 โฟลเดอร์ดาวน์โหลดของ gateway (`BT_LICENSE_DOWNLOAD_FILES_DIR/<product>/<version>/<file_name>`, BT-03.01.51) ตาราง
 `releases` เก็บเฉพาะข้อมูลของเวอร์ชันและ SHA-256 เวอร์ชันที่ publish แล้วจะแสดงเมื่อไฟล์อยู่บนเซิร์ฟเวอร์และขนาดตรงกับ
 `size` เท่านั้น
@@ -66,5 +66,5 @@ Schema: [07-SHARED/api-contracts/license-update-manifest.schema.json](../../07-S
 ## การทดสอบ
 
 `tests/server/test_releases.py` (วงจรเวอร์ชัน, สิทธิ์, 400/403/404/409/422, ส่งซ้ำ, ถอนแล้วดาวน์โหลดไม่ได้, manifest ลงลายเซ็น
-ถูกต้อง / ถูกแก้แล้วไม่ผ่าน / ใช้แทน lease ไม่ได้, mandatory, beta, แพลตฟอร์ม, ไม่มีกุญแจ 503, ตรง schema, migration 0008
+ถูกต้อง / ถูกแก้แล้วไม่ผ่าน / ใช้แทน lease ไม่ได้, mandatory, beta, แพลตฟอร์ม, ไม่มีกุญแจ 503, ตรง schema, migration 0009
 upgrade → downgrade → upgrade) และ `tests/e2e/test_dashboard_ui.py::test_release_management_in_browser`

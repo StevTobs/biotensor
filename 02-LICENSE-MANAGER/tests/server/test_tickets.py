@@ -220,7 +220,7 @@ def test_mail_failure_does_not_lose_the_reply(api, monkeypatch):
     assert r.status_code == 201 and r.json()["status"] == "pending_customer"
 
 
-def test_migration_0009_roundtrip_sqlite(tmp_path):
+def test_migration_0010_roundtrip_sqlite(tmp_path):
     from sqlalchemy import inspect
 
     from bt_license_server import migrate
@@ -230,7 +230,7 @@ def test_migration_0009_roundtrip_sqlite(tmp_path):
     migrate.upgrade(url)
     engine = make_engine(url)
     try:
-        migrate.downgrade(url, "0008")
+        migrate.downgrade(url, "0009")
         assert not {"support_tickets", "ticket_messages"} & set(inspect(engine).get_table_names())
         migrate.upgrade(url)
         assert {"support_tickets", "ticket_messages"} <= set(inspect(engine).get_table_names())

@@ -243,6 +243,7 @@ const TERM_LABELS = (): Record<string, string> => ({
   trial: t('ทดลองใช้', 'Trial'),
   annual: t('รายปี', 'Annual'),
   lifetime: t('ตลอดอายุ', 'Lifetime'),
+  fixed: t('เพื่อการศึกษา (กำหนดวันสิ้นสุด)', 'Education (fixed end date)'),
 });
 const STATUS_LABELS = (): Record<string, string> => ({
   active: t('ใช้งานได้', 'Active'),
@@ -252,6 +253,15 @@ const STATUS_LABELS = (): Record<string, string> => ({
   revoked: t('ถูกเพิกถอน', 'Revoked'),
   expired: t('หมดอายุ', 'Expired'),
 });
+
+/** Education edition (owner 2026-12-16): shown to the user only, never used to allow or block anything. */
+export function educationNotice(edition: string | null): string | null {
+  if (edition !== 'education') return null;
+  return t(
+    'License เพื่อการศึกษา ใช้เรียนและฝึกอบรมเท่านั้น ห้ามใช้เชิงพาณิชย์',
+    'Education License: for learning and training only, not for commercial use',
+  );
+}
 
 export function editionLabel(edition: string | null): string {
   if (!edition) return '-';

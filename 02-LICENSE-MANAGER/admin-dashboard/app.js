@@ -283,7 +283,9 @@ loaders.customers = async () => {
       el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button",
         onclick: (e) => { e.stopPropagation(); openLicensesFor(r); } }, "ดู License"),
       can("bt_admin", "bt_sales") && !r.read_only ? el("button", { class: "bt-btn bt-btn--secondary bt-btn--sm", type: "button",
-        onclick: (e) => { e.stopPropagation(); issueLicense(r); } }, "ออก License") : null) },
+        onclick: (e) => { e.stopPropagation(); issueLicense(r); } }, "ออก License") : null,
+      can("bt_admin", "bt_sales") && !r.read_only ? el("button", { class: "bt-btn bt-btn--ghost bt-btn--sm", type: "button",
+        onclick: (e) => { e.stopPropagation(); issueEducation(r); } }, "ออก License Education") : null) },
   ], data.items, (r) => openCustomer(r.organization_id), "ไม่พบลูกค้าตามเงื่อนไขที่เลือก"),
   pager("customers", data.total, loaders.customers));
 };
@@ -572,6 +574,44 @@ async function openUser(id) {
   box.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+// Education (owner 2026-12-16): Professional features for a course, not for commercial use. Staff choose the end
+// date; the server allows at most FIXED_TERM_MAX_DAYS after the start and is the source of truth.
+const FIXED_TERM_MAX_DAYS = 365;
+
+function isoDate(d) { return d.toISOString().slice(0, 10); }
+
+function addDays(date, days) { const d = new Date(date); d.setUTCDate(d.getUTCDate() + days); return d; }
+
+async function issueEducation(org) {
+  const today = new Date();
+  const v = await ask(`ออก License Education ให้ ${org.name}`, [
+    { name: "expires_at", label: "วันสิ้นสุด (ใช้ได้ถึงสิ้นวันนี้ เวลา UTC)", type: "date",
+      value: isoDate(addDays(today, 30)), min: isoDate(addDays(today, 1)),
+      max: isoDate(addDays(today, FIXED_TERM_MAX_DAYS - 1)), required: true,
+      help: "ฟีเจอร์เท่า Professional · ใช้เพื่อการศึกษาเท่านั้น ห้ามใช้เชิงพาณิชย์ · นานสุด 1 ปีนับจากวันออก" },
+    { name: "seats", label: "จำนวน Seat (เครื่อง)", type: "number", value: "1", min: 1, max: 10000, required: true },
+    { name: "order_reference", label: "ชื่อคอร์ส / รุ่น / เลขอ้างอิง", maxlength: 100 },
+  ], "ออก License Education");
+  if (!v) return;
+  const lic = await run(() => api("POST", "/licenses", { organization_id: org.organization_id, product: "vision-forge",
+    edition: "education", term: "fixed", seats: Number(v.seats), expires_at: `${v.expires_at}T23:59:59Z`,
+    order_reference: v.order_reference || null },
+  { "Idempotency-Key": crypto.randomUUID() }), "ออก License Education แล้ว");
+  if (lic) { openLicensesFor(org); openLicense(lic.license_id); }
+}
+
+async function changeFixedEnd(d) {
+  const start = new Date(d.starts_at);
+  const v = await ask("เปลี่ยนวันสิ้นสุด", [{ name: "expires_at", label: "วันสิ้นสุดใหม่ (UTC)", type: "date",
+    value: d.expires_at.slice(0, 10), min: isoDate(addDays(new Date(), 1)),
+    max: isoDate(addDays(start, FIXED_TERM_MAX_DAYS - 1)), required: true,
+    help: "นานสุด 1 ปีนับจากวันเริ่ม ถ้าต้องการนานกว่านั้นให้ออก License ใหม่" },
+  { name: "reason", label: "หมายเหตุ", maxlength: 500 }]);
+  if (!v) return;
+  if (await run(() => api("PATCH", `/licenses/${d.license_id}`, { expires_at: `${v.expires_at}T23:59:59Z`,
+    reason: v.reason || null, expected_updated_at: d.updated_at }), "บันทึกแล้ว") !== undefined) { openLicense(d.license_id); loaders.licenses(); }
+}
+
 // ------------------------------------------------------------------ licences
 
 loaders.licenses = async () => {
@@ -602,6 +642,7 @@ async function openLicense(id) {
   if (d.term === "trial") rows.push(["ระยะ Trial", `${trialDays(d)} วัน${d.starts_at ? "" : " (เริ่มนับเมื่อ Activate)"}`]);
   const acts = [];
   if (can("bt_admin", "bt_sales") && d.term === "annual") acts.push(btn("ต่ออายุ 1 ปี", () => renew(d)));
+  if (can("bt_admin", "bt_sales") && d.term === "fixed" && d.status !== "revoked") acts.push(btn("เปลี่ยนวันสิ้นสุด", () => changeFixedEnd(d)));
   if (can("bt_admin", "bt_sales") && d.term !== "trial") acts.push(btn("เปลี่ยนจำนวน Seat", () => changeSeats(d)));
   if (can("bt_admin", "bt_sales") && d.status !== "revoked") acts.push(btn("แก้เลขคำสั่งซื้อ", async () => {
     const v = await ask("เลขคำสั่งซื้อ / สัญญา", [{ name: "order_reference", label: "เลขอ้างอิง (เว้นว่าง = ลบ)",

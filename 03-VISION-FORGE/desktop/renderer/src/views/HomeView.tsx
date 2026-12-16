@@ -12,6 +12,7 @@ import { can, type LicenseContextValue } from '../license/LicenseContext';
 import {
   LINKS,
   daysUntil,
+  educationNotice,
   editionLabel,
   formatDate,
   formatDateTime,
@@ -276,6 +277,11 @@ function LicenseSummary({ license }: { license: LicenseContextValue | null }) {
         <strong>Vision Forge {editionLabel(status.edition)}</strong> ·{' '}
         <span data-testid="home-license-state">{msg.short}</span>
       </p>
+      {educationNotice(status.edition) ? (
+        <p className="bt-caption" data-testid="home-license-education">
+          {educationNotice(status.edition)}
+        </p>
+      ) : null}
       <p className="bt-caption" data-testid="home-license-expiry">
         {status.license_expires_at
           ? tr(

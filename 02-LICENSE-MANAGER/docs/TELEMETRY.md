@@ -8,7 +8,7 @@ Telemetry ใช้ดูว่าแอปถูกใช้งานอย่�
 |---|---|
 | Endpoint รับข้อมูล | `POST /v1/telemetry` (ไม่ต้องล็อกอิน, จำกัด 120 ครั้ง/ชม./IP) → 202 |
 | รูปแบบข้อมูล | [telemetry-batch.schema.json](../../07-SHARED/api-contracts/telemetry-batch.schema.json) + ตัวอย่างใน `examples/` (**ข้อมูลตัวอย่าง**) |
-| ฝั่ง server | `services/telemetry.py`, ตาราง `telemetry_daily`, `telemetry_installs` (migration 0010) |
+| ฝั่ง server | `services/telemetry.py`, ตาราง `telemetry_daily`, `telemetry_installs` (migration 0011) |
 | ฝั่ง client | `client-sdk/src/bt_license_client/telemetry.py` คลาส `Telemetry` |
 | หน้าดูข้อมูล | Admin Dashboard แท็บ "ดาวน์โหลด" ส่วน "การใช้งานแอป" (`GET /v1/admin/telemetry`, staff ทุกบทบาท) |
 

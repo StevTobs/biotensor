@@ -49,10 +49,10 @@ def test_missing_key_file_and_old_key(api):
 def test_migration_behind_head_is_critical(api):
     from bt_license_server import migrate
     api.admin_login("bt_admin")
-    migrate.downgrade(api.ctx.settings.database_url, "0008")
+    migrate.downgrade(api.ctx.settings.database_url, "0009")
     try:
         c = _checks(api.c.get(SYSTEM).json())["migrations"]
-        assert c["status"] == "critical" and c["current"] == "0008"
+        assert c["status"] == "critical" and c["current"] == "0009"
     finally:
         migrate.upgrade(api.ctx.settings.database_url)
 

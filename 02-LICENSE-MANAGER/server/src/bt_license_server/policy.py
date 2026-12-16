@@ -13,6 +13,7 @@ TRIAL_MAX_DAYS = 365                          # guard against typos when bt_admi
 TRIAL_SOFT_MAX_DAYS = 30                      # owner 2026-12-14: should not exceed 30 days; longer needs a reason
 LEASE_REFRESH = timedelta(days=30)            # BT-03.01.18 monthly validation
 ANNUAL_TERM = timedelta(days=365)             # BT-03.01.21 annual licence
+FIXED_TERM_MAX = timedelta(days=365)          # Education (owner 2026-12-16): staff set the end date, at most 1 year
 
 # Proposed, waiting for decision
 OFFLINE_GRACE = timedelta(days=14)            # D-04 → BT-03.01.23

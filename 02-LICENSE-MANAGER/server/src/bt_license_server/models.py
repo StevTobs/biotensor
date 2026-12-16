@@ -160,12 +160,13 @@ class License(Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     __table_args__ = (
         CheckConstraint("product IN ('vision-forge','vision-runtime')", name="ck_license_product"),
-        CheckConstraint("edition IN ('lite','professional','enterprise','runtime-pro')", name="ck_license_edition"),
-        CheckConstraint("term IN ('trial','annual','lifetime')", name="ck_license_term"),
+        CheckConstraint("edition IN ('lite','professional','enterprise','education','runtime-pro')", name="ck_license_edition"),
+        CheckConstraint("term IN ('trial','annual','lifetime','fixed')", name="ck_license_term"),
         CheckConstraint("seats >= 1", name="ck_license_seats"),
         CheckConstraint("status IN ('pending','active','suspended','revoked')", name="ck_license_status"),
         CheckConstraint("term <> 'trial' OR (edition = 'lite' AND seats = 1)", name="ck_license_trial_lite"),
         CheckConstraint("term <> 'lifetime' OR expires_at IS NULL", name="ck_license_lifetime"),
+        CheckConstraint("term <> 'fixed' OR expires_at IS NOT NULL", name="ck_license_fixed"),
         # One Lite trial per organization.
         Index("ux_one_trial_per_org", "organization_id", unique=True,
               postgresql_where=text("term = 'trial'"), sqlite_where=text("term = 'trial'")),

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: BIOTENSOR License API
-  version: 0.17.0
+  version: 0.18.0
   description: |
     Contract between Website / Vision Forge / Vision Runtime / Business Console and the
     License Manager (BT-01.03.07, BT-02.01.31). Implemented in BT-03 (02-LICENSE-MANAGER/server).
@@ -19,6 +19,10 @@ info:
     (`/account/verify/?token=`, `/account/reset/?token=`) and fail with BT-LIC-0402 (expired) or BT-LIC-0403
     (already used); SMTP failure is BT-LIC-5504 (503, nothing saved, safe to retry). Guide for the website:
     02-LICENSE-MANAGER/docs/WEBSITE_INTEGRATION.md.
+    CHANGELOG 0.18.0 (owner 2026-12-16, merged after 0.17.0): Vision Forge `education` edition (Professional features, not for
+    commercial use) with the new term `fixed`: staff send `expires_at` when they issue it (required for `fixed`,
+    refused for the other terms), at most 365 days after the start. Added to License.edition / term, the licence
+    search filter and IssueLicenseRequest; the lease's `edition` may be `education`.
     CHANGELOG 0.17.0 (BT-03.01.51, merged after 0.16.0): GET /downloads/{token} no longer redirects to a file
     host; it answers 200 with the installer itself (Content-Disposition: attachment), sent by the gateway after the one-time token is spent.
     There is no public file URL. Each release in /releases gains `files` (platform, name, size, sha256); a release
@@ -1142,7 +1146,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Q'
         - { name: product, in: query, schema: { enum: [vision-forge, vision-runtime] } }
-        - { name: edition, in: query, schema: { enum: [lite, professional, enterprise, runtime-pro] } }
+        - { name: edition, in: query, schema: { enum: [lite, professional, enterprise, education, runtime-pro] } }
         - { name: status, in: query, schema: { enum: [not_started, active, expired, suspended, revoked, pending] } }
         - { name: organization_id, in: query, schema: { type: string, format: uuid } }
         - { name: expiring_within_days, in: query, schema: { type: integer, minimum: 1, maximum: 365 }, description: active licences ending within N days }
@@ -1887,8 +1891,8 @@ components:
         license_id: { type: string, format: uuid }
         organization_id: { type: string, format: uuid }
         product: { enum: [vision-forge, vision-runtime] }
-        edition: { enum: [lite, professional, enterprise, runtime-pro] }
-        term: { enum: [trial, annual, lifetime] }
+        edition: { enum: [lite, professional, enterprise, education, runtime-pro] }
+        term: { enum: [trial, annual, lifetime, fixed] }
         status: { enum: [pending, not_started, active, suspended, revoked, expired] }
         seats: { type: integer, minimum: 1 }
         seats_used: { type: integer, minimum: 0 }
@@ -2074,9 +2078,10 @@ components:
       properties:
         organization_id: { type: string, format: uuid }
         product: { enum: [vision-forge, vision-runtime] }
-        edition: { enum: [professional, enterprise, runtime-pro] }
+        edition: { enum: [professional, enterprise, education, runtime-pro] }
         seats: { type: integer, minimum: 1, maximum: 10000 }
-        term: { enum: [annual, lifetime] }
+        term: { enum: [annual, lifetime, fixed] }
         starts_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: 'term fixed only (required there): end date, at most 365 days after the start' }
         order_reference: { type: string, maxLength: 100 }
         custom_entitlements: { $ref: '#/components/schemas/Entitlements' }

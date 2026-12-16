@@ -40,7 +40,7 @@ from ..models import (
 )
 from .accounts import normalize_email
 
-PAID_TERMS = ("annual", "lifetime")  # issued by staff under a commercial agreement; trials are 'trial'
+PAID_TERMS = ("annual", "lifetime", "fixed")  # issued by staff under an agreement (fixed = Education); trials are 'trial'
 ANON_DOMAIN = "deleted.invalid"
 UNUSABLE_HASH = "!"  # not an Argon2 hash: verify_password always fails, so the account can never sign in
 

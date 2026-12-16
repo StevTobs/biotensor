@@ -345,7 +345,7 @@ def test_license_management_in_browser(server, tmp_path):
         _login(page, server)
         page.click("[data-view=customers]")
         row = page.locator("#customers-table tr[data-clickable]", has_text="lic@example.com")
-        row.locator("button:has-text('ออก License')").click()
+        row.locator("button", has_text=re.compile(r"^ออก License$")).click()
         page.fill("#dlg-order_reference", "PO-SAMPLE-1")
         page.click("#dialog-ok")
         page.wait_for_selector("#license-detail:has-text('PO-SAMPLE-1')")
@@ -610,3 +610,43 @@ def test_system_status_in_browser(server, tmp_path):
         page.click("#system-refresh")
         page.wait_for_selector("#system-view:has-text('เซิร์ฟเวอร์ขัดข้อง')")
         browser.close()
+
+
+def test_issue_education_licence_in_browser(server, tmp_path):
+    """Education (owner 2026-12-16): staff pick the end date; the licence gets Professional features."""
+    server.register("edu@example.com")
+    shots = Path(os.environ.get("BT_UI_SCREENSHOTS", tmp_path))
+    shots.mkdir(parents=True, exist_ok=True)
+    with playwright_api.sync_playwright() as p:
+        browser = _browser(p)
+        page = browser.new_page(viewport={"width": 1366, "height": 900})
+        console_errors: list[str] = []
+        page.on("console", lambda m: console_errors.append(m.text) if m.type == "error" else None)
+        page.goto(f"{server.url}/admin/")
+        page.fill("#login-email", "ops@example.com")
+        page.fill("#login-password", PASSWORD)
+        page.fill("#login-totp", totp_now(server.totp_secret))
+        page.click("#login-form button[type=submit]")
+        page.wait_for_selector("#stats .stat")
+
+        page.click("[data-view=customers]")
+        page.wait_for_selector("#customers-table table")
+        row = page.locator("#customers-table tr", has_text="edu@example.com").first
+        row.locator("button:has-text('ออก License Education')").click()
+        end = page.get_attribute("#dlg-expires_at", "max")  # the longest the dialog allows (just under 1 year)
+        page.fill("#dlg-expires_at", end)
+        page.fill("#dlg-seats", "5")
+        page.fill("#dlg-order_reference", "Sample course 2027-01")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#license-detail:has-text('education · fixed')")
+        detail = page.inner_text("#license-detail")
+        assert "0/5" in detail and "forge.export.tensorrt = true" in detail and "forge.export.hailo = false" in detail
+        page.screenshot(path=str(shots / "05-education-issued.png"), full_page=True)
+
+        page.click("#license-detail button:has-text('เปลี่ยนวันสิ้นสุด')")
+        page.fill("#dlg-expires_at", page.get_attribute("#dlg-expires_at", "min"))
+        page.fill("#dlg-reason", "UI test sample: course ends early")
+        page.click("#dialog-ok")
+        page.wait_for_selector("#flash:has-text('บันทึกแล้ว')")
+        browser.close()
+    assert not [e for e in console_errors if "401" not in e], console_errors

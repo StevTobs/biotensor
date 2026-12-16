@@ -21,7 +21,7 @@ Forge ──(4) ทุก 30 วัน: Refresh (ลงชื่อด้วย 
 | ฟิลด์ | ความหมาย |
 |---|---|
 | `lease_id`, `license_id`, `activation_id` | อ้างอิงย้อนกลับไป Server |
-| `edition` | `lite` / `professional` / `enterprise` / `runtime-pro` |
+| `edition` | `lite` / `professional` / `enterprise` / `education` / `runtime-pro` (Education: FEATURE_MATRIX §1.1) |
 | `entitlements` | map ของ feature key → ค่า (ข้อ 4) |
 | `device.fingerprint` | SHA-256 ของข้อมูลเครื่อง + salt ของผลิตภัณฑ์ (ไม่ส่งค่าดิบ) |
 | `device.public_key` | Ed25519 public key ของเครื่อง |

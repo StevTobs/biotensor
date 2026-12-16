@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .dataset_tools import write_jpeg
 from .jobs import Job, JobFailed, Jobs
 from .project_service import TASK_FEATURES, ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
@@ -861,7 +862,7 @@ class TrainingService:
                         if not ok:
                             continue
                         f = tmp / f"{n:05d}.jpg"
-                        if cv2.imwrite(str(f), frame, [cv2.IMWRITE_JPEG_QUALITY, 92]):
+                        if write_jpeg(f, frame, 92):
                             items.append({"id": n, "path": str(f), "frame": index,
                                           "time_s": round(index / fps, 2)})
                         j.progress = 0.2 * (n + 1) / len(picks)

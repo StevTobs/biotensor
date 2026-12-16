@@ -1,6 +1,8 @@
 import { cleanup } from '@testing-library/react';
 import { vi } from 'vitest';
 import type {
+  UpdateBridge,
+  UpdateStatus,
   FlowGraph,
   AppInfo,
   BenchmarkResult,
@@ -760,11 +762,36 @@ export function resetSettings(): void {
   };
 }
 
+export const UPDATE_IDLE: UpdateStatus = {
+  configured: true,
+  current: '0.1.0',
+  phase: 'idle',
+  latest: null,
+  rollback: null,
+  progress: null,
+  target: null,
+  error: null,
+  lastChecked: null,
+  lastInstall: null,
+};
+
+/** A fake updater: `status` is what every call returns unless a test replaces the functions. */
+export function updateBridge(status: UpdateStatus = UPDATE_IDLE): UpdateBridge {
+  return {
+    status: vi.fn(async () => status),
+    check: vi.fn(async () => status),
+    download: vi.fn(async () => status),
+    install: vi.fn(async () => status),
+    cancel: vi.fn(async () => status),
+  };
+}
+
 export function installBridge(
   license: LicenseBridge = licenseBridge(),
   getInfo: () => Promise<AppInfo> = async () => appInfo,
   project: ProjectBridge = projectBridge(),
   work: WorkBridge = workBridge(),
+  update: UpdateBridge = updateBridge(),
 ): ForgeBridge {
   const bridge: ForgeBridge = {
     app: {
@@ -798,6 +825,7 @@ export function installBridge(
     license,
     project,
     work,
+    update,
   };
   Object.defineProperty(window, 'forge', { value: bridge, configurable: true });
   return bridge;

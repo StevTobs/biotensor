@@ -5,6 +5,7 @@ import {
   isExportName,
   isWorkMethod,
   parseImageUrl,
+  parsePreviewUrl,
   sanitizeWorkParams,
   parseRange,
   videoMimeFor,
@@ -98,6 +99,22 @@ describe('work IPC params', () => {
     expect(parseImageUrl('bt-image://full/3')).toEqual({ kind: 'full', id: 3 });
     for (const bad of ['bt-image://thumb/0', 'bt-image://raw/1', 'file:///C:/x.png', 'bt-image://thumb/../1'])
       expect(parseImageUrl(bad)).toBeNull();
+  });
+
+  it('parses only well-formed video test frame URLs (BT-04.06.11)', () => {
+    const job = '0f8e2c1a-1b2c-4d3e-8f90-123456789abc';
+    expect(parsePreviewUrl(`bt-image://preview/${job}/0`)).toEqual({ jobId: job, index: 0 });
+    expect(parsePreviewUrl(`bt-image://preview/${job}/299?x=1`)).toEqual({ jobId: job, index: 299 });
+    for (const bad of [
+      `bt-image://preview/${job}/300`,
+      `bt-image://preview/${job}/-1`,
+      `bt-image://preview/${job}/../1`,
+      'bt-image://preview/../../etc/0',
+      `bt-image://preview/${job.toUpperCase()}/0`,
+      `bt-image://thumb/${job}/0`,
+      'bt-image://thumb/12',
+    ])
+      expect(parsePreviewUrl(bad)).toBeNull();
   });
 
   it('serves only picture content types', () => {

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { LicenseStatus, TrainOptions, TrainingRun } from '../../shared/ipc';
@@ -6,7 +6,7 @@ import type { LicenseContextValue } from '../../renderer/src/license/LicenseCont
 import { DatasetView } from '../../renderer/src/views/DatasetView';
 import { EvaluationView } from '../../renderer/src/views/EvaluationView';
 import { ExportView } from '../../renderer/src/views/ExportView';
-import { frameAt } from '../../renderer/src/views/ModelTests';
+import { FramePlayer, frameAt } from '../../renderer/src/views/ModelTests';
 import { TrainingView } from '../../renderer/src/views/TrainingView';
 import {
   fakeWork,
@@ -293,6 +293,51 @@ describe('Evaluation and export pages', () => {
     const player = await screen.findByTestId('export-video-player');
     expect(player.querySelector('video')?.getAttribute('src')).toMatch(/^bt-video:\/\/clip\//);
     expect(await screen.findByTestId('export-video-label')).toHaveTextContent(/cat\s*91\.0%/);
+    // no per-frame table any more: the result is shown on the video itself
+    expect(screen.queryByText(/Time \(s\)|เวลา \(วินาที\)/)).toBeNull();
+  });
+
+  it('plays the tested frames with their boxes when the video cannot play in the app (AVI, MKV ...)', async () => {
+    const job = '0f8e2c1a-1b2c-4d3e-8f90-123456789abc';
+    render(
+      <FramePlayer
+        jobId={job}
+        result={{
+          video: 'line.avi',
+          fps: 25,
+          total_frames: 500,
+          threshold: 0.5,
+          counts: { bottle: 1 },
+          frames: [
+            {
+              frame: 0,
+              time_s: 0,
+              index: 0,
+              objects: [{ class: 'bottle', score: 0.87, box: [10, 20, 30, 40] }],
+            },
+            { frame: 250, time_s: 10, index: 1, objects: [] },
+          ],
+        }}
+      />,
+    );
+    const img = (await screen.findByTestId('export-video-frames')).querySelector('img') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe(`bt-image://preview/${job}/0`);
+    Object.defineProperty(img, 'naturalWidth', { value: 640 });
+    Object.defineProperty(img, 'naturalHeight', { value: 480 });
+    fireEvent.load(img);
+    const box = await waitFor(() => {
+      const g = document.querySelector('[data-mark="bottle"]');
+      expect(g).not.toBeNull();
+      return g as Element;
+    });
+    expect(box.querySelector('rect')?.getAttribute('x')).toBe('10');
+    expect(box.textContent).toMatch(/bottle\s*87%/);
+    expect(screen.getByTestId('export-video-position')).toHaveTextContent(/1\/2/);
+    await userEvent.click(screen.getByRole('button', { name: /Next frame|เฟรมถัดไป/ }));
+    expect(screen.getByTestId('export-video-position')).toHaveTextContent(/2\/2/);
+    // the next picture has not loaded yet: the old boxes are not drawn on it
+    expect(document.querySelector('[data-mark="bottle"]')).toBeNull();
+    expect(screen.getByTestId('export-video-play')).toHaveTextContent(/Play|เล่น/);
   });
 
   it('frameAt picks the latest tested frame at the playhead', () => {

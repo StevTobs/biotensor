@@ -161,7 +161,13 @@ export function VideoTest({ name }: { name: string }) {
           {workErrorMessage(job.error)}
         </p>
       )}
-      {r && clip && <VideoPlayback src={clip} result={r} />}
+      {r &&
+        jobId &&
+        (clip ? (
+          <VideoPlayback src={clip} result={r} jobId={jobId} />
+        ) : (
+          <FramePlayer jobId={jobId} result={r} />
+        ))}
       {r && (
         <div data-testid="export-video-result">
           <p className="bt-caption">
@@ -173,33 +179,6 @@ export function VideoTest({ name }: { name: string }) {
               .map(([k, v]) => `${k} ${String(v)}`)
               .join(', ') || '-'}
           </p>
-          <table className="bt-table bt-table--compact">
-            <thead>
-              <tr>
-                <th scope="col">{tr('เวลา (วินาที)', 'Time (s)')}</th>
-                <th scope="col">{tr('ผล', 'Result')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r.frames.slice(0, 120).map((f) => (
-                <tr key={f.frame}>
-                  <td className="bt-num">{f.time_s.toFixed(1)}</td>
-                  <td>
-                    {f.error
-                      ? tr('อ่านเฟรมไม่ได้', 'Unreadable frame')
-                      : f.label
-                        ? `${f.label.class ?? '?'} ${percent(f.label.score)}`
-                        : f.objects && f.objects.length > 0
-                          ? f.objects
-                              .slice(0, 6)
-                              .map((o) => `${o.class ?? '?'} ${percent(o.score, 0)}`)
-                              .join(', ') + (f.objects.length > 6 ? ' …' : '')
-                          : tr('ไม่พบวัตถุ', 'No objects')}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
     </div>
@@ -221,7 +200,7 @@ export function frameAt(frames: VideoFrameResult[], t: number): VideoFrameResult
 }
 
 /** Plays the tested video (the tested part only) with the model's result for the current moment drawn on it. */
-function VideoPlayback({ src, result }: { src: string; result: VideoTestResult }) {
+function VideoPlayback({ src, result, jobId }: { src: string; result: VideoTestResult; jobId: string }) {
   const tr = useT();
   const ref = useRef<HTMLVideoElement | null>(null);
   const [t, setT] = useState(0);
@@ -249,15 +228,8 @@ function VideoPlayback({ src, result }: { src: string; result: VideoTestResult }
     };
   }, [end]);
 
-  if (failed)
-    return (
-      <p className="bt-caption" data-testid="export-video-noplay">
-        {tr(
-          'เล่นวิดีโอนี้ในโปรแกรมไม่ได้ (เล่นได้: MP4 H.264, WebM) · ผลทดสอบแต่ละเฟรมอยู่ในตารางด้านล่าง',
-          'This video cannot be played in the app (playable: MP4 H.264, WebM) · results per frame are in the table below',
-        )}
-      </p>
-    );
+  // AVI / MKV / WMV ... cannot play in the app: play the tested frames with their result instead
+  if (failed) return <FramePlayer jobId={jobId} result={result} />;
   const cur = frameAt(result.frames, t);
   const stroke = size ? Math.max(2, Math.round(Math.max(size.w, size.h) / 300)) : 2;
   const font = size ? Math.max(12, Math.round(Math.max(size.w, size.h) / 30)) : 12;
@@ -331,6 +303,171 @@ function VideoPlayback({ src, result }: { src: string; result: VideoTestResult }
               'ผลที่แสดงมาจากเฟรมที่ทดสอบล่าสุด ณ เวลานั้น',
               'The result shown is from the latest tested frame at that time',
             )}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Frames shown per second while the frame player plays (the tested frames are spread over the video). */
+const FRAME_PLAYER_FPS = 2;
+
+/**
+ * BT-04.06.11 for videos the app cannot play itself: the tested frames (kept by the host,
+ * bt-image://preview/<job>/<n>) shown in order with the model's result drawn on each one.
+ */
+export function FramePlayer({ jobId, result }: { jobId: string; result: VideoTestResult }) {
+  const tr = useT();
+  const frames = result.frames.filter((f) => f.index !== undefined);
+  const [pos, setPos] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  // boxes follow the picture that has loaded, so they never sit on the frame before it
+  const [shown, setShown] = useState<{ src: string; w: number; h: number } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const last = frames.length - 1;
+  const at = Math.min(pos, Math.max(0, last));
+
+  useEffect(() => {
+    if (!playing || last < 1) return;
+    const t = setInterval(() => {
+      setPos((p) => (p >= last ? 0 : p + 1));
+    }, 1000 / FRAME_PLAYER_FPS);
+    return () => {
+      clearInterval(t);
+    };
+  }, [playing, last]);
+
+  const f = frames[at];
+  if (!f || f.index === undefined)
+    return (
+      <p className="bt-caption" data-testid="export-video-noplay">
+        {tr('ไม่มีเฟรมให้แสดง', 'No frames to show')}
+      </p>
+    );
+  const src = `bt-image://preview/${jobId}/${String(f.index)}`;
+  const size = shown?.src === src ? shown : null;
+  const stroke = size ? Math.max(2, Math.round(Math.max(size.w, size.h) / 300)) : 2;
+  const font = size ? Math.max(12, Math.round(Math.max(size.w, size.h) / 30)) : 12;
+  const stop = () => {
+    setPlaying(false);
+  };
+
+  return (
+    <figure className="export__clip" data-testid="export-video-frames">
+      <div className="export__clip-frame">
+        {failed === src ? (
+          <p className="bt-caption" role="alert">
+            {tr('แสดงเฟรมนี้ไม่ได้', 'This frame cannot be shown')}
+          </p>
+        ) : (
+          <img
+            src={src}
+            alt={tr(`เฟรมที่ทดสอบ ${String(at + 1)}`, `Tested frame ${String(at + 1)}`)}
+            onLoad={(e) => {
+              setShown({ src, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+            }}
+            onError={() => {
+              setFailed(src);
+            }}
+          />
+        )}
+        {size && f.objects && (
+          <svg viewBox={`0 0 ${String(size.w)} ${String(size.h)}`} aria-hidden="true">
+            {f.objects.slice(0, 20).map((o, i) => (
+              <g key={i} data-mark={o.class ?? '?'}>
+                <rect
+                  x={o.box[0]}
+                  y={o.box[1]}
+                  width={o.box[2]}
+                  height={o.box[3]}
+                  fill="none"
+                  stroke="var(--bt-color-accent, #22d3ee)"
+                  strokeWidth={stroke}
+                />
+                <text
+                  x={o.box[0] + stroke}
+                  y={Math.max(font, o.box[1] - stroke)}
+                  fontSize={font}
+                  fill="var(--bt-color-accent, #22d3ee)"
+                  paintOrder="stroke"
+                  stroke="#000"
+                  strokeWidth={stroke}
+                >
+                  {o.class ?? '?'} {percent(o.score, 0)}
+                </text>
+              </g>
+            ))}
+          </svg>
+        )}
+        {size && (f.label || f.error) && (
+          <span className="export__preview-label" data-testid="export-video-label">
+            {f.error ? (
+              tr('อ่านเฟรมไม่ได้', 'Unreadable frame')
+            ) : (
+              <>
+                {f.label?.class ?? '?'} <span className="bt-num">{percent(f.label?.score ?? 0)}</span>
+              </>
+            )}
+          </span>
+        )}
+      </div>
+      <div className="export__frames-bar">
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          aria-label={tr('เฟรมก่อนหน้า', 'Previous frame')}
+          disabled={at === 0}
+          onClick={() => {
+            stop();
+            setPos(at - 1);
+          }}
+        >
+          ◀
+        </button>
+        <button
+          type="button"
+          className="bt-btn bt-btn--secondary bt-btn--sm"
+          onClick={() => {
+            setPlaying((p) => !p);
+          }}
+          data-testid="export-video-play"
+        >
+          {playing ? tr('หยุด', 'Pause') : tr('เล่น', 'Play')}
+        </button>
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          aria-label={tr('เฟรมถัดไป', 'Next frame')}
+          disabled={at >= last}
+          onClick={() => {
+            stop();
+            setPos(at + 1);
+          }}
+        >
+          ▶
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={Math.max(0, last)}
+          value={at}
+          aria-label={tr('เลือกเฟรม', 'Choose a frame')}
+          onChange={(e) => {
+            stop();
+            setPos(Number(e.target.value));
+          }}
+        />
+        <span className="bt-caption bt-num" data-testid="export-video-position">
+          {tr(
+            `${f.time_s.toFixed(1)} วินาที · เฟรม ${String(at + 1)}/${String(frames.length)}`,
+            `${f.time_s.toFixed(1)} s · frame ${String(at + 1)}/${String(frames.length)}`,
+          )}
+        </span>
+      </div>
+      <figcaption className="bt-caption">
+        {tr(
+          'วิดีโอนี้เล่นในโปรแกรมไม่ได้ (เล่นได้: MP4 H.264, WebM) จึงแสดงเฟรมที่ทดสอบพร้อมผลทีละเฟรม',
+          'This video cannot be played in the app (playable: MP4 H.264, WebM), so the tested frames are shown one by one with their result',
+        )}
       </figcaption>
     </figure>
   );

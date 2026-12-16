@@ -42,6 +42,10 @@ VIDEO_UNREADABLE = "BT-ENG-2115"
 VIDEO_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm")
 MAX_VIDEO_FRAMES = 300
 MAX_VIDEO_SECONDS = 600
+# Tested frames of the latest video tests, played with their boxes when the app cannot play the video itself
+# (AVI, MKV, WMV ...; BT-04.06.11). Kept in <project>/cache/preview/<job id>/ (not in backups), newest few only.
+PREVIEW_KEEP = 4
+_JOB_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 LABEL_TIMEOUT = 6 * 3600
 
 EXPORT_FEATURE = "forge.export.native"
@@ -849,8 +853,10 @@ class TrainingService:
         def work(j: Job) -> dict[str, Any] | None:
             import cv2
 
-            tmp = folder / "cache" / f"video-{j.id}"
+            # the tested frames stay as the preview (bt-image://preview/<job>/<index>)
+            tmp = self._preview_dir(folder, j.id)
             tmp.mkdir(parents=True, exist_ok=True)
+            done = False
             try:
                 cap = cv2.VideoCapture(video)
                 try:
@@ -888,7 +894,7 @@ class TrainingService:
                 out_frames, counts = [], {}
                 for it in items:
                     r = by_id.get(it["id"], {})
-                    entry: dict[str, Any] = {"frame": it["frame"], "time_s": it["time_s"]}
+                    entry: dict[str, Any] = {"frame": it["frame"], "time_s": it["time_s"], "index": it["id"]}
                     if "objects" in r:
                         objs = [{"class": o.get("class"), "score": o.get("score"), "box": o.get("box")}
                                 for o in r["objects"][:50]]
@@ -901,13 +907,46 @@ class TrainingService:
                     elif "error" in r:
                         entry["error"] = r["error"]
                     out_frames.append(entry)
+                done = True
+                self._prune_previews(folder, j.id)
                 return {"video": Path(video).name, "fps": round(fps, 2), "total_frames": total,
                         "frames": out_frames, "counts": counts, "threshold": threshold,
                         "seconds": seconds}
             finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+                if not done:  # failed or cancelled: nothing to show
+                    shutil.rmtree(tmp, ignore_errors=True)
 
         return {"job_id": self.jobs.start("predict_video", str(folder), work).id}
+
+    # ------------------------------------------------------------------ video test frames (BT-04.06.11)
+
+    @staticmethod
+    def _preview_dir(folder: Path, job_id: str) -> Path:
+        return folder / "cache" / "preview" / job_id
+
+    @staticmethod
+    def _prune_previews(folder: Path, keep: str) -> None:
+        """Keeps the newest PREVIEW_KEEP test previews (always ``keep``) and removes the rest."""
+        root = folder / "cache" / "preview"
+        if not root.is_dir():
+            return
+        dirs = [d for d in root.iterdir() if d.is_dir() and d.name != keep]
+        dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+        for d in dirs[PREVIEW_KEEP - 1:]:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def preview_file(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Path of one tested video frame, for the main process (bt-image://preview/...); never sent to the page."""
+        current = self.projects.require_open()
+        job_id, index = params.get("job_id"), params.get("index")
+        if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+            raise RpcError(INVALID_PARAMS, "invalid job_id")
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < MAX_VIDEO_FRAMES:
+            raise RpcError(INVALID_PARAMS, f"index must be 0-{MAX_VIDEO_FRAMES - 1}")
+        f = self._preview_dir(current.path, job_id) / f"{index:05d}.jpg"
+        if not f.is_file():
+            raise RpcError(INVALID_PARAMS, "no such preview")
+        return {"path": str(f)}
 
     def shutdown(self) -> None:
         for proc in list(self._procs.values()):
@@ -919,4 +958,5 @@ class TrainingService:
                 "train.resume": self.resume, "train.queue": self.queue, "train.unqueue": self.unqueue,
                 "train.runs": self.runs, "train.run": self.run_detail, "export.run": self.export,
                 "export.list": self.exports, "export.path": self.export_path, "export.predict": self.predict,
-                "export.speed": self.speed, "export.predictVideo": self.predict_video}
+                "export.speed": self.speed, "export.predictVideo": self.predict_video,
+                "export.previewFile": self.preview_file}

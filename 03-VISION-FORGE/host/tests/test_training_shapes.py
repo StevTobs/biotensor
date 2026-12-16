@@ -212,7 +212,14 @@ def test_speed_and_video_test_of_an_exported_model(tmp_path):
     assert res["status"] == "completed", res
     assert len(res["result"]["frames"]) == 5 and res["result"]["total_frames"] == 20
     assert all("objects" in f for f in res["result"]["frames"])
-    assert not list((_folder / "cache").glob("video-*"))
+    # BT-04.06.11: the tested frames stay for the frame player (bt-image://preview/<job>/<index>)
+    for fr in res["result"]["frames"]:
+        f = Path(tr.preview_file({"job_id": res["id"], "index": fr["index"]})["path"])
+        assert f.is_file() and f.parent == _folder / "cache" / "preview" / res["id"]
+    for bad in ({"job_id": "../x", "index": 0}, {"job_id": res["id"], "index": -1},
+                {"job_id": res["id"], "index": 299}, {"job_id": res["id"], "index": True}, {"index": 0}):
+        with pytest.raises(RpcError):
+            tr.preview_file(bad)
     with pytest.raises(RpcError):
         tr.predict_video({"name": name, "video": str(video), "seconds": 0})
     # the first second only (10 of 20 frames at 10 fps): the preview clip the app plays back
@@ -222,3 +229,21 @@ def test_speed_and_video_test_of_an_exported_model(tmp_path):
     assert clip["result"]["seconds"] == 1
     assert [f["frame"] for f in clip["result"]["frames"]] == [0, 2, 4, 6, 8]
     projects.close({})
+
+
+def test_only_the_newest_video_test_frames_are_kept(tmp_path):
+    import os
+
+    from bt_forge_host.training import PREVIEW_KEEP, TrainingService
+
+    root = tmp_path / "cache" / "preview"
+    for i in range(PREVIEW_KEEP + 3):
+        d = root / f"job-{i}"
+        d.mkdir(parents=True)
+        (d / "00000.jpg").write_bytes(b"x")
+        os.utime(d, (1_000_000 + i, 1_000_000 + i))
+    TrainingService._prune_previews(tmp_path, "job-0")  # the oldest, but it is the test that just finished
+    left = sorted(d.name for d in root.iterdir())
+    assert len(left) == PREVIEW_KEEP and "job-0" in left
+    assert left == sorted(["job-0", *[f"job-{i}" for i in range(PREVIEW_KEEP + 3)][-(PREVIEW_KEEP - 1):]])
+    TrainingService._prune_previews(tmp_path / "missing", "x")  # no preview folder yet: nothing to do

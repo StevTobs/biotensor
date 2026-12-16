@@ -436,6 +436,17 @@ export function parseImageUrl(url: string): { kind: 'thumb' | 'full'; id: number
   return id >= 1 ? { kind: m[1] as 'thumb' | 'full', id } : null;
 }
 
+/** `bt-image://preview/<job uuid>/<n>` -> tested frame n of a video test (BT-04.06.11); anything else -> null. */
+export function parsePreviewUrl(url: string): { jobId: string; index: number } | null {
+  const m =
+    /^bt-image:\/\/preview\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/(\d{1,3})(?:\?.*)?$/.exec(
+      url,
+    );
+  if (!m) return null;
+  const index = Number(m[2]);
+  return index < 300 ? { jobId: m[1] as string, index } : null;
+}
+
 const IMAGE_MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',

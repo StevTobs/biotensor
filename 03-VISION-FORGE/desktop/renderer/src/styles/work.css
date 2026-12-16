@@ -427,6 +427,16 @@
   height: 100%;
 }
 
+.export__frames-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bt-space-2, 8px);
+  margin-top: var(--bt-space-2, 8px);
+}
+.export__frames-bar input[type='range'] {
+  flex: 1 1 200px;
+}
 .export__clip {
   margin: var(--bt-space-3) 0;
 }
@@ -441,7 +451,8 @@
   background: #000;
 }
 
-.export__clip-frame video {
+.export__clip-frame video,
+.export__clip-frame img {
   display: block;
   width: 100%;
   height: auto;
@@ -692,7 +703,10 @@
   gap: var(--bt-space-2, 8px);
   margin-top: var(--bt-space-2, 8px);
 }
-.export__video > div {
+/* results (summary, played video / tested frames) get a row of their own under the controls */
+.export__video > div,
+.export__video > figure,
+.export__video > p {
   flex-basis: 100%;
 }
 .export__camera-view {

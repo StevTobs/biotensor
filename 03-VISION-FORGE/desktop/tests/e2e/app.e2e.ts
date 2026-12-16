@@ -118,7 +118,7 @@ test('renderer is sandboxed: no Node.js, only the fixed bridge', async () => {
   expect(result).toEqual({
     require: 'undefined',
     process: 'undefined',
-    bridge: ['app', 'license', 'project', 'shell', 'work'],
+    bridge: ['app', 'license', 'project', 'shell', 'update', 'work'],
     shellKeys: ['openExternal', 'rendererReady'],
     // BT-04.01.04–07
     projectKeys: [

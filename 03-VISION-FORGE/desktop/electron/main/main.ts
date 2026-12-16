@@ -896,7 +896,9 @@ if (!app.requestSingleInstanceLock()) {
     }
     // Plain http to this computer is accepted only in development / tests; signatures are required always.
     const allowLoopback = !app.isPackaged;
-    const config = parseUpdateConfig(doc, allowLoopback);
+    // Updates are Windows installers (BT-06.03.10). The macOS preview (BT-06.03.16) has no update channel yet:
+    // it reports "not configured" instead of downloading an .exe it cannot run.
+    const config = process.platform === 'win32' ? parseUpdateConfig(doc, allowLoopback) : null;
     if (!config) log('info', 'update_not_configured');
     const u = new Updater({
       config,
@@ -937,7 +939,13 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     logFile.prune();
     log('info', 'app_started', { version: app.getVersion(), packaged: app.isPackaged });
-    if (app.isPackaged || !DEV_SERVER_URL) Menu.setApplicationMenu(null);
+    // No menu bar on Windows. macOS needs the app and Edit menus: without them Cmd+Q, Cmd+C and Cmd+V do nothing.
+    if (app.isPackaged || !DEV_SERVER_URL)
+      Menu.setApplicationMenu(
+        process.platform === 'darwin'
+          ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }])
+          : null,
+      );
     hardenSession();
     serveAppProtocol();
     serveImageProtocol();

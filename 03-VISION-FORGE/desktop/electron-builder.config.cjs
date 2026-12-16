@@ -19,6 +19,21 @@ module.exports = {
     // BT-06.02.31 Code Signing is not done yet: Windows SmartScreen will warn on first run.
     signAndEditExecutable: true,
   },
+  // BT-06.03.16 macOS Preview (Apple silicon). No Apple Developer ID yet: the app is ad-hoc signed in
+  // scripts/after-pack.cjs and not notarized, so macOS asks the user to allow it once (Privacy & Security).
+  mac: {
+    target: [{ target: 'dmg', arch: ['arm64'] }],
+    icon: 'assets/icon/biotensor-app-icon-1024.png',
+    category: 'public.app-category.developer-tools',
+    identity: null,
+    hardenedRuntime: false,
+    gatekeeperAssess: false,
+    minimumSystemVersion: '12.0',
+  },
+  dmg: {
+    artifactName: 'BIOTENSOR-Vision-Forge-${version}-mac-arm64-preview.${ext}',
+  },
+  afterPack: 'scripts/after-pack.cjs',
   nsis: {
     oneClick: false,
     perMachine: false, // per-user install: no administrator rights needed

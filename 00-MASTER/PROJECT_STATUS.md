@@ -7,7 +7,7 @@
 | BT-01 | 00-MASTER | 🟡 กำลังทำ | Blueprint ฉบับ 0.1, เอกสาร Architecture / Standard เป็นร่าง |
 | BT-02 | 01-WEBSITE | 🟡 กำลังทำ | 24 routes TH/EN + ระบบบัญชี / Download เชื่อม License Server (e2e ในเครื่อง 21/21) · production `d27ed4f` (HTTPS + License Server, ระบบบัญชี + Legal ฉบับใช้งาน ขึ้นแล้ว 2026-12-13) · ติดขัด: ชื่อนิติบุคคล + นักกฎหมายตรวจ Legal (ฉบับใช้งาน `2026-12-13-review` ขึ้นแล้ว), Case Studies จริง, ช่องทาง Contact Sales · ตาราง: `01-WEBSITE/docs/BT-02.01-REVIEW.md` |
 | BT-03 | 02-LICENSE-MANAGER | 🟢 ตรวจรับแล้ว (Checklist 51/51, เจ้าของอนุมัติ 2026-12-16) | production: License Server + ระบบบัญชี + Download Vision Forge 0.1.0 (main `7f494bc`) · cron ลบข้อมูล / backup + log ≤ 1 ปี ติดตั้งแล้ว · ค้าง: ให้ผู้ใช้เดิมยอมรับข้อตกลงใหม่ (ออกแบบแล้ว), code sign ตัวติดตั้ง |
-| BT-04 | 03-VISION-FORGE | ⚪ ยังไม่เริ่ม | |
+| BT-04 | 03-VISION-FORGE | 🟢 ตรวจรับแล้ว (Checklist 137/137: BT-04.01–04.07) | production: Vision Forge **0.1.4** บนหน้า Download — Windows `.exe` + Mac (Apple silicon) `.dmg` รุ่นทดลอง (main `d10ee36`, 2026-12-16) · Windows อัปเดตตัวเองได้ตั้งแต่ 0.1.4 (manifest ลงลายเซ็น Ed25519 บน GitHub Releases `forge-update`) · ล่าสุด: ผลทดสอบวิดีโอแสดงบนวิดีโอพร้อมกรอบ ไม่มีตารางรายเฟรม (PR #56) · ยังไม่ได้ทดสอบ: กล้องจริง, วิดีโอจากงานจริง, Windows 10, network drive, การอัปเดตผ่านหน้าจอจริง (รอรุ่น 0.1.5) · ค้าง: code signing ตัวติดตั้ง Windows, notarize ของ Apple, ความแม่นยำวัดด้วยรูปสังเคราะห์เท่านั้น |
 | BT-05 | 04-VISION-RUNTIME | ⚪ ยังไม่เริ่ม | |
 | BT-06 | Integration & Testing | ⚪ ยังไม่เริ่ม | |
 | BT-07 | 05-TGTS | ⚪ ยังไม่เริ่ม | TGTS อยู่ใน repo แยก |

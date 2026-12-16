@@ -14,6 +14,19 @@
           "sha256": "0b11101eb4c17458d7d5d49bdaa4f27013f6a8a6377162433ffd3c70e324d494"
         }
       ]
+    },
+    {
+      "product": "vision-runtime",
+      "version": "0.1.0",
+      "released_at": "2026-12-16",
+      "files": [
+        {
+          "platform": "windows-x64",
+          "name": "BIOTENSOR-Vision-Runtime-Setup-0.1.0.exe",
+          "size": 227753809,
+          "sha256": "31c4cc4c723c5b4a66d50fd454fcb84eeb3a67ad4ba05444264308fd181a5ff6"
+        }
+      ]
     }
   ]
 }

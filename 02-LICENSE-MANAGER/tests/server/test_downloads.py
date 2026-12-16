@@ -143,12 +143,38 @@ def test_releases_list_shows_size_and_checksum(api, sample_release):
                              "sha256": "0" * 64}]
 
 
-def test_packaged_catalog_lists_the_real_0_1_1_installer(api, ctx, tmp_path):
-    """The Git catalog names the real file; without it on disk the release stays hidden (checked in production)."""
+def test_packaged_catalog_lists_the_real_installers(api, ctx, tmp_path):
+    """The Git catalog names the real files; without them on disk the releases stay hidden (checked in production)."""
     set_setting(ctx, download_files_dir=tmp_path / "none")
     assert api.c.get("/v1/releases").json()["releases"] == []
     set_setting(ctx, download_files_dir=None)
-    (rel,) = api.c.get("/v1/releases").json()["releases"]
-    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.1")
-    assert rel["files"][0]["size"] == 207981255
-    assert rel["files"][0]["sha256"] == "1411a9f440bcc7172db59f10ffc3b6c9817b52f69cec873b274f4db96411d7d7"
+    rels = {r["product"]: r for r in api.c.get("/v1/releases").json()["releases"]}
+    assert set(rels) == {"vision-forge", "vision-runtime"}
+    forge, runtime = rels["vision-forge"], rels["vision-runtime"]
+    assert forge["version"] == "0.1.1"
+    assert forge["files"][0]["size"] == 207981255
+    assert forge["files"][0]["sha256"] == "1411a9f440bcc7172db59f10ffc3b6c9817b52f69cec873b274f4db96411d7d7"
+    assert runtime["version"] == "0.1.0" and runtime["platforms"] == ["windows-x64"]
+    assert runtime["files"] == [{"platform": "windows-x64", "name": "BIOTENSOR-Vision-Runtime-Setup-0.1.0.exe",
+                                 "size": 227753809,
+                                 "sha256": "31c4cc4c723c5b4a66d50fd454fcb84eeb3a67ad4ba05444264308fd181a5ff6"}]
+
+
+def test_runtime_download_needs_a_verified_account_like_forge(api, ctx, tmp_path):
+    """Vision Runtime uses the same rule as Vision Forge: signed in with a verified e-mail; a link works once."""
+    d = tmp_path / "vision-runtime" / "0.1.0"
+    d.mkdir(parents=True)
+    with open(d / "BIOTENSOR-Vision-Runtime-Setup-0.1.0.exe", "wb") as f:
+        f.truncate(227753809)  # SAMPLE file of the catalog size (sparse where supported); the content is not read
+    set_setting(ctx, download_files_dir=tmp_path)
+    body = {"product": "vision-runtime", "version": "0.1.0"}
+    assert api.c.post("/v1/downloads", json=body).status_code == 401
+    _, auth = api.user()
+    r = api.c.post("/v1/downloads", headers=auth, json=body)
+    assert r.status_code == 201, r.text
+    url = r.json()["url"].split("127.0.0.1:8080")[1]
+    got = api.c.get(url, follow_redirects=False)
+    assert got.status_code == 200
+    assert got.headers["x-accel-redirect"] == \
+        "/_protected_downloads/vision-runtime/0.1.0/BIOTENSOR-Vision-Runtime-Setup-0.1.0.exe"
+    assert api.c.get(url, follow_redirects=False).status_code == 400  # one-time link

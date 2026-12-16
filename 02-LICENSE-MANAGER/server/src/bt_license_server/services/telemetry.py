@@ -56,6 +56,15 @@ def _check_value(event: str, value: str) -> str:
     return value
 
 
+def _insert(session: Session):
+    """INSERT with ON CONFLICT for the database in use (PostgreSQL in production, SQLite in tests / local)."""
+    if session.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    return insert
+
+
 def record(ctx: AppContext, session: Session, *, install_id: str, product: str, app_version: str, os: str,
            events: list[dict[str, Any]]) -> dict[str, Any]:
     day = ctx.now().date().isoformat()
@@ -63,17 +72,18 @@ def record(ctx: AppContext, session: Session, *, install_id: str, product: str, 
     for e in events:
         key = (e["name"], _check_value(e["name"], e.get("value") or ""))
         rows[key] = rows.get(key, 0) + e["count"]
-    for (event, value), count in rows.items():
-        pk = (day, product, app_version, os, event, value)
-        row = session.get(TelemetryDaily, pk, with_for_update=True)
-        if row is None:
-            session.add(TelemetryDaily(day=day, product=product, app_version=app_version, os=os, event=event,
-                                       value=value, count=count))
-        else:
-            row.count += count
+    # One atomic upsert per counter (sorted, so concurrent reports lock rows in the same order): two devices
+    # sending the first event of a day at the same time must both be counted, not end in an IntegrityError (BT-06.02.08).
+    insert = _insert(session)
+    for (event, value), count in sorted(rows.items()):
+        stmt = insert(TelemetryDaily).values(day=day, product=product, app_version=app_version, os=os, event=event,
+                                             value=value, count=count)
+        session.execute(stmt.on_conflict_do_update(
+            index_elements=["day", "product", "app_version", "os", "event", "value"],
+            set_={"count": TelemetryDaily.count + stmt.excluded.count}))
     h = hashlib.sha256(f"{day}:{install_id}".encode()).hexdigest()
-    if session.get(TelemetryInstall, (day, h)) is None:
-        session.add(TelemetryInstall(day=day, install_hash=h, product=product))
+    session.execute(insert(TelemetryInstall).values(day=day, install_hash=h, product=product)
+                    .on_conflict_do_nothing(index_elements=["day", "install_hash"]))
     session.flush()
     return {"accepted": sum(rows.values())}
 

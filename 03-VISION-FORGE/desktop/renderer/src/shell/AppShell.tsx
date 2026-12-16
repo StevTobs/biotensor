@@ -21,6 +21,7 @@ import { Sidebar } from './Sidebar';
 import { StatusBar } from './StatusBar';
 import { AppSettingsView } from '../settings/AppSettingsView';
 import { SystemLogs } from '../settings/SystemLogs';
+import { UpdatePanel } from '../settings/UpdatePanel';
 
 /** Pages that work on the open Project; each is remounted when another Project opens. */
 const WORK_ROUTES = new Set(['dataset', 'annotation', 'training', 'evaluation', 'export', 'workflow']);
@@ -89,6 +90,7 @@ export function AppShell() {
         {license && <LicenseBanner />}
         {license && route.id === 'settings' && <LicensePanel />}
         {route.id === 'settings' && <AppSettingsView info={info} />}
+        {route.id === 'settings' && <UpdatePanel />}
         {route.id === 'settings' && <SystemLogs />}
         {route.id === 'home' ? (
           <HomeView license={license} info={info} />

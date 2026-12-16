@@ -5,5 +5,9 @@
     "pinned_keys": {
       "lease-20261213-003366": "T5w0M2qnueEPGfedm95v2MsQnsIelQG3owuGYxil1Dg"
     }
+  },
+  "update": {
+    "manifest_url": "https://github.com/StevTobs/biotensor/releases/download/forge-update/forge-update.json",
+    "pinned_keys": {}
   }
 }

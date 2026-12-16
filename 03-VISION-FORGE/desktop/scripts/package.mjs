@@ -40,6 +40,18 @@ if (cfg.environment !== 'production' || !cfg.license?.base_url?.startsWith('http
 if (!cfg.license.pinned_keys || Object.keys(cfg.license.pinned_keys).length === 0)
   throw new Error('production config has no pinned public key: a release build cannot verify licences');
 if (/private|secret/i.test(JSON.stringify(cfg))) throw new Error('config must not carry secrets');
+// BT-06.03.11: an installed copy can only update itself if it trusts the update signing key.
+if (
+  !cfg.update?.manifest_url?.startsWith('https://') ||
+  Object.keys(cfg.update.pinned_keys ?? {}).length === 0
+) {
+  if (process.env.BT_FORGE_ALLOW_NO_UPDATE_KEY !== '1')
+    throw new Error(
+      'production config has no update signing key: run `node scripts/update-sign.mjs keygen --out <folder outside the repo>` ' +
+        'and add the printed public key to update.pinned_keys (set BT_FORGE_ALLOW_NO_UPDATE_KEY=1 only for a test build)',
+    );
+  console.warn('WARNING: building without an update key: this installer will never update itself');
+}
 writeFileSync(path.join(stage, 'forge.config.json'), JSON.stringify(cfg, null, 2) + '\n');
 
 step('bundled Python');

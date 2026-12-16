@@ -20,9 +20,10 @@ import {
   shell,
   type WebContents,
 } from 'electron';
-import { IPC, type AppInfo, type ForgeResult, type SettingsView } from '../../shared/ipc';
+import { IPC, type AppInfo, type ForgeResult, type SettingsView, type UpdateStatus } from '../../shared/ipc';
 import { EngineClient } from './engine';
-import { resolveEngineLaunch } from './engine-launch';
+import { resolveConfigPath, resolveEngineLaunch } from './engine-launch';
+import { Updater, parseUpdateConfig } from './updater';
 import { LICENSE_TIMEOUT_MS, isLicenseMethod, sanitizeLicenseParams } from './license-params';
 import {
   DEFAULT_PROJECTS_FOLDER,
@@ -106,6 +107,7 @@ if (!app.requestSingleInstanceLock()) {
   let splashShownAt = 0;
   let revealed = false;
   let engine: EngineClient | null = null;
+  let updater: Updater | null = null;
   const projectLocations = new ProjectLocations(); // where new Projects may be created
   const openableProjects = new ProjectLocations(); // Projects the user picked, created or opened
 
@@ -820,6 +822,25 @@ if (!app.requestSingleInstanceLock()) {
       if (!folder) return false;
       return (await shell.openPath(folder)) === '';
     });
+    // BT-06.03.10–12 auto update: the page only asks; the source, keys and files stay in main.
+    const updateCall = (
+      channel: string,
+      run: (u: Updater, arg: unknown) => Promise<UpdateStatus> | UpdateStatus,
+    ): void => {
+      ipcMain.handle(channel, async (event, arg: unknown): Promise<UpdateStatus> => {
+        if (!isTrustedSender(event.sender, event.senderFrame?.url)) throw new Error('forbidden');
+        if (!updater) throw new Error('not ready');
+        return run(updater, arg);
+      });
+    };
+    updateCall(IPC.updateStatus, (u) => u.status());
+    updateCall(IPC.updateCheck, (u) => u.check(true));
+    updateCall(IPC.updateDownload, (u, kind) => u.download(kind === 'rollback' ? 'rollback' : 'update'));
+    updateCall(IPC.updateInstall, (u) => u.install());
+    updateCall(IPC.updateCancel, (u) => {
+      u.cancel();
+      return u.status();
+    });
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
     });
@@ -858,6 +879,61 @@ if (!app.requestSingleInstanceLock()) {
     return new EngineClient(plan, spawn, log);
   }
 
+  async function createUpdater(): Promise<Updater> {
+    const configPath = resolveConfigPath({
+      isPackaged: app.isPackaged,
+      appPath: app.getAppPath(),
+      resourcesPath: process.resourcesPath,
+      platform: process.platform,
+      env: process.env,
+      exists: existsSync,
+    });
+    let doc: unknown;
+    try {
+      doc = JSON.parse(await fs.readFile(configPath, 'utf8'));
+    } catch {
+      doc = null;
+    }
+    // Plain http to this computer is accepted only in development / tests; signatures are required always.
+    const allowLoopback = !app.isPackaged;
+    const config = parseUpdateConfig(doc, allowLoopback);
+    if (!config) log('info', 'update_not_configured');
+    const u = new Updater({
+      config,
+      product: 'vision-forge',
+      currentVersion: app.getVersion(),
+      dir: path.join(app.getPath('userData'), 'updates'),
+      fetch: (url, init) => net.fetch(url, init),
+      allowLoopback,
+      launchInstaller: (file, args) =>
+        new Promise<void>((resolve, reject) => {
+          const child = spawn(file, [...args], { detached: true, stdio: 'ignore', windowsHide: true });
+          child.once('error', reject);
+          child.once('spawn', () => {
+            child.unref();
+            resolve();
+          });
+        }),
+      quit: () => {
+        app.quit();
+      },
+      log: (level, event, extra) => {
+        log(level, event, extra ?? {});
+      },
+    });
+    await u.init();
+    // Installed builds look for a new version 30 s after start and once a day, and download it in the
+    // background; installing always waits for the user (a training run may be going on).
+    if (config && app.isPackaged) {
+      const tick = (): void => {
+        void u.check(true);
+      };
+      setTimeout(tick, 30_000).unref();
+      setInterval(tick, 24 * 60 * 60 * 1000).unref();
+    }
+    return u;
+  }
+
   void app.whenReady().then(async () => {
     logFile.prune();
     log('info', 'app_started', { version: app.getVersion(), packaged: app.isPackaged });
@@ -866,6 +942,7 @@ if (!app.requestSingleInstanceLock()) {
     serveAppProtocol();
     serveImageProtocol();
     engine = createEngine();
+    updater = await createUpdater();
     registerIpc();
     createSplash();
     await createMainWindow();

@@ -66,12 +66,18 @@ run('uv', ['python', 'install', PYTHON]);
 const found = run('uv', ['python', 'find', '--managed-python', PYTHON]).trim();
 // Windows: <home>/python.exe; macOS: <home>/bin/python3.12
 const pyHome = realpathSync(WIN ? path.dirname(found) : path.dirname(path.dirname(found)));
-cpSync(pyHome, path.join(stage, 'python'), { recursive: true, dereference: true });
+if (WIN) cpSync(pyHome, path.join(stage, 'python'), { recursive: true, dereference: true });
+// macOS: bin/python3 is a symlink, and Node's cpSync keeps nested symlinks pointing at uv's copy. cp -RL copies
+// real files, so the bundled Python finds its home inside the app.
+else run('cp', ['-RL', pyHome, path.join(stage, 'python')]);
 const py = path.join(stage, 'python', WIN ? 'python.exe' : path.join('bin', 'python3'));
 // python-build-standalone marks itself as externally managed; this copy is ours alone.
 rmSync(path.join(stage, 'python', ...(WIN ? ['Lib'] : ['lib', `python${PYTHON}`]), 'EXTERNALLY-MANAGED'), {
   force: true,
 });
+const prefix = run(py, ['-I', '-c', 'import sys; print(sys.prefix)']).trim();
+if (realpathSync(prefix) !== realpathSync(path.join(stage, 'python')))
+  throw new Error(`bundled Python is not self-contained: its home is ${prefix}`);
 
 step('engine host + locked runtime dependencies');
 const req = path.join(desktop, 'release', 'host-requirements.txt');

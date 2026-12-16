@@ -1,4 +1,6 @@
 // BT-06.03.01 Windows Installer: builds release/BIOTENSOR-Vision-Forge-Setup-<version>.exe
+// BT-06.03.16 macOS Preview: on a Mac (Apple silicon) the same script builds
+//   release/BIOTENSOR-Vision-Forge-<version>-mac-arm64-preview.dmg (ad-hoc signed, not notarized).
 //
 //   npm run package
 //
@@ -21,6 +23,9 @@ const hostDir = path.join(forge, 'host');
 const engineDir = path.join(forge, 'engine');
 const stage = path.join(desktop, 'release', 'stage');
 const PYTHON = '3.12';
+const WIN = process.platform === 'win32';
+const MAC = process.platform === 'darwin';
+if (!WIN && !MAC) throw new Error('installers are built on Windows (exe) or macOS (dmg) only');
 
 const run = (cmd, args, opts = {}) => {
   console.log(`> ${cmd} ${args.join(' ')}`);
@@ -45,11 +50,14 @@ writeFileSync(path.join(stage, 'forge.config.json'), JSON.stringify(cfg, null, 2
 step('bundled Python');
 run('uv', ['python', 'install', PYTHON]);
 const found = run('uv', ['python', 'find', '--managed-python', PYTHON]).trim();
-const pyHome = realpathSync(path.dirname(found));
+// Windows: <home>/python.exe; macOS: <home>/bin/python3.12
+const pyHome = realpathSync(WIN ? path.dirname(found) : path.dirname(path.dirname(found)));
 cpSync(pyHome, path.join(stage, 'python'), { recursive: true, dereference: true });
-const py = path.join(stage, 'python', 'python.exe');
+const py = path.join(stage, 'python', WIN ? 'python.exe' : path.join('bin', 'python3'));
 // python-build-standalone marks itself as externally managed; this copy is ours alone.
-rmSync(path.join(stage, 'python', 'Lib', 'EXTERNALLY-MANAGED'), { force: true });
+rmSync(path.join(stage, 'python', ...(WIN ? ['Lib'] : ['lib', `python${PYTHON}`]), 'EXTERNALLY-MANAGED'), {
+  force: true,
+});
 
 step('engine host + locked runtime dependencies');
 const req = path.join(desktop, 'release', 'host-requirements.txt');
@@ -61,9 +69,11 @@ run('uv', ['pip', 'install', '--no-config', '--no-deps', '--python', py, hostDir
 run(py, ['-I', '-c', 'import bt_forge_host.__main__, bt_license_client, PIL; print("host ok")']);
 
 step('uv (AI engine installer)');
-const uvExe = run('where', ['uv']).split(/\r?\n/)[0].trim();
+const uvExe = run(WIN ? 'where' : 'which', ['uv'])
+  .split(/\r?\n/)[0]
+  .trim();
 mkdirSync(path.join(stage, 'uv'));
-cpSync(uvExe, path.join(stage, 'uv', 'uv.exe'));
+cpSync(uvExe, path.join(stage, 'uv', WIN ? 'uv.exe' : 'uv'));
 
 step('AI engine wheel + weights list');
 mkdirSync(path.join(stage, 'ai'));
@@ -88,7 +98,8 @@ if (!existsSync(path.join(desktop, 'dist', 'renderer', 'index.html')))
   throw new Error('renderer build missing');
 
 step('installer');
-run('npx', ['electron-builder', '--win', 'nsis', '--x64', '--config', 'electron-builder.config.cjs'], {
+const target = WIN ? ['--win', 'nsis', '--x64'] : ['--mac', 'dmg', '--arm64'];
+run('npx', ['electron-builder', ...target, '--config', 'electron-builder.config.cjs'], {
   cwd: desktop,
   shell: true,
   stdio: 'inherit',

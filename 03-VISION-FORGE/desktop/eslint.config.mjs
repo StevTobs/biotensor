@@ -13,6 +13,7 @@ export default tseslint.config(
       'evidence',
       'release',
       'electron-builder.config.cjs',
+      'scripts/after-pack.cjs',
     ],
   },
   js.configs.recommended,

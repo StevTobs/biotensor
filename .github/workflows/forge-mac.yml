@@ -1,0 +1,70 @@
+# BT-06.03.16 Vision Forge macOS Preview (Apple silicon).
+# A dmg can only be built on a Mac, so this runs on a GitHub macOS runner: on pull requests that touch the
+# packaging, on forge-v* tags, and by hand. The dmg is ad-hoc signed and NOT notarized (no Apple Developer ID).
+# It is kept as a workflow artifact; publishing it as a download is a separate, manual step.
+name: Vision Forge macOS preview
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['forge-v*']
+  pull_request:
+    paths:
+      - '03-VISION-FORGE/desktop/scripts/package.mjs'
+      - '03-VISION-FORGE/desktop/scripts/after-pack.cjs'
+      - '03-VISION-FORGE/desktop/electron-builder.config.cjs'
+      - '03-VISION-FORGE/desktop/package.json'
+      - '03-VISION-FORGE/host/uv.lock'
+      - '.github/workflows/forge-mac.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dmg:
+    name: Vision Forge macOS dmg (BT-06.03.16)
+    runs-on: macos-14
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: 03-VISION-FORGE/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: 03-VISION-FORGE/desktop/package-lock.json
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci
+      - run: npm run package
+      - name: Smoke test the packed app
+        run: |
+          set -euo pipefail
+          APP="release/mac-arm64/BIOTENSOR Vision Forge.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          PY="$APP/Contents/Resources/python/bin/python3"
+          "$PY" -I -c 'import bt_forge_host.__main__, bt_license_client, PIL, cv2, numpy; print("host ok")'
+          # start the app and check that it launches its engine host, then close it
+          "$APP/Contents/MacOS/BIOTENSOR Vision Forge" > app.log 2>&1 &
+          APP_PID=$!
+          for i in $(seq 1 30); do
+            if pgrep -f "Contents/Resources/python/bin/python3" > /dev/null; then echo "engine host running"; break; fi
+            sleep 2
+          done
+          pgrep -f "Contents/Resources/python/bin/python3" > /dev/null || { cat app.log; exit 1; }
+          kill "$APP_PID" || true
+          ls -la release/*.dmg
+          shasum -a 256 release/*.dmg | tee release/SHA256SUMS-mac.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vision-forge-mac-arm64-preview
+          path: |
+            03-VISION-FORGE/desktop/release/*.dmg
+            03-VISION-FORGE/desktop/release/SHA256SUMS-mac.txt
+          retention-days: 30
+          if-no-files-found: error

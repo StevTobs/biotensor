@@ -20,6 +20,11 @@ dev = [
     "bt-license-server",
 ]
 
+[tool.uv]
+# Rebuild when the sources change, not only pyproject.toml: this package is installed from a local folder and
+# its version number rarely changes, so uv would otherwise reuse a wheel built from older code.
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]
+
 [tool.uv.sources]
 bt-license-client = { path = "../../02-LICENSE-MANAGER/client-sdk" }
 bt-license-server = { path = "../../02-LICENSE-MANAGER/server" }

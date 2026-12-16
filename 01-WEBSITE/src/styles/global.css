@@ -127,6 +127,65 @@ nav a.active {
   border-color: var(--mint);
   color: var(--mint);
 }
+.nav-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-user[hidden],
+.nav-account[hidden] {
+  display: none;
+}
+.nav-user-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  max-width: 130px;
+  color: #e6edf6;
+  line-height: 1.15;
+  text-align: right;
+}
+.nav-user-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.nav-user-plan {
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: rgba(57, 230, 176, 0.14);
+  color: var(--mint);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.nav-user-link:hover .nav-user-name,
+.nav-user-link.active .nav-user-name {
+  color: var(--mint);
+}
+.nav-sign-out {
+  border: 1px solid #52647c;
+  border-radius: 999px;
+  padding: 7px 12px;
+  background: transparent;
+  color: #e6edf6;
+  font: inherit;
+  font-size: 0.86rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nav-sign-out:hover,
+.nav-sign-out:focus-visible {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.nav-sign-out:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
 .button {
   display: inline-flex;
   align-items: center;
@@ -719,6 +778,27 @@ h3 {
     margin-left: auto;
   }
 }
+/* Signed in, the account area is wider: tighten the header so the menu stays on one line. */
+@media (min-width: 1051px) {
+  .nav-wrap:has(.nav-user:not([hidden])) {
+    gap: 20px;
+  }
+  .nav-wrap:has(.nav-user:not([hidden])) nav {
+    gap: 18px;
+  }
+  .nav-wrap:has(.nav-user:not([hidden])) nav a {
+    white-space: nowrap;
+  }
+  .nav-wrap:has(.nav-user:not([hidden])) .nav-actions {
+    gap: 8px;
+  }
+}
+/* Narrow phones: the license badge stands for the account; the full name is on the Account page. */
+@media (max-width: 480px) {
+  .nav-user-link:has(.nav-user-plan:not([hidden])) .nav-user-name {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -780,9 +860,23 @@ h3 {
     font-size: 0.75rem;
     white-space: nowrap;
   }
-  .nav-account {
+  .nav-account,
+  .nav-sign-out {
     padding: 5px 8px;
     font-size: 0.75rem;
+  }
+  .nav-user {
+    gap: 4px;
+  }
+  .nav-user-link {
+    max-width: 96px;
+  }
+  .nav-user-name {
+    font-size: 0.75rem;
+  }
+  .nav-user-plan {
+    font-size: 0.65rem;
+    padding: 0 6px;
   }
   .nav-actions > .button {
     display: inline-flex;

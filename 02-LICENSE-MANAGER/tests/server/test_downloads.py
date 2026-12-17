@@ -143,20 +143,20 @@ def test_releases_list_shows_size_and_checksum(api, sample_release):
                              "sha256": "0" * 64}]
 
 
-def test_packaged_catalog_lists_the_real_0_1_4_installers(api, ctx, tmp_path):
+def test_packaged_catalog_lists_the_real_0_1_5_installers(api, ctx, tmp_path):
     """The Git catalog names the real files; without them on disk the release stays hidden (checked in production)."""
     set_setting(ctx, download_files_dir=tmp_path / "none")
     assert api.c.get("/v1/releases").json()["releases"] == []
     set_setting(ctx, download_files_dir=None)
     (rel,) = api.c.get("/v1/releases").json()["releases"]
-    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.4")
+    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.5")
     assert rel["platforms"] == ["macos-arm64", "windows-x64"]
     files = {f["platform"]: f for f in rel["files"]}
-    assert files["windows-x64"]["size"] == 208058147
-    assert files["windows-x64"]["sha256"] == "9f539db5f548ef9ee53b42a5e1a7cc21b98accad8ab998c6b487759704a36b2a"
-    assert files["macos-arm64"]["name"] == "BIOTENSOR-Vision-Forge-0.1.4-mac-arm64-preview.dmg"
-    assert files["macos-arm64"]["size"] == 235402542
-    assert files["macos-arm64"]["sha256"] == "ff99fe38b208245f804173a424829cba8059e4e38220c80731cdf5139aef43be"
+    assert files["windows-x64"]["size"] == 208155718
+    assert files["windows-x64"]["sha256"] == "b9bcbcadbfc32365245378cde44b2fdcffe3e35feeadd1f8642c6120f2082a7d"
+    assert files["macos-arm64"]["name"] == "BIOTENSOR-Vision-Forge-0.1.5-mac-arm64-preview.dmg"
+    assert files["macos-arm64"]["size"] == 235338266
+    assert files["macos-arm64"]["sha256"] == "204242cf75015fdeac21af439e7b79a79d6f3955c91e23709b0a6e05bc1b406f"
 
 
 # ---------------------------------------------------------------- Mac dmg next to the Windows installer

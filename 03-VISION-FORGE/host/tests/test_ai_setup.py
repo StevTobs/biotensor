@@ -46,6 +46,9 @@ class Fake:
         (tmp / "res" / "uv.exe").write_bytes(b"")
         (tmp / "res" / "ai" / "biotensor_engine-0.1.0-py3-none-any.whl").write_bytes(b"")
         (tmp / "res" / "ai" / "biotensor_package-1.1.0-py3-none-any.whl").write_bytes(b"")
+        for variant in ("cuda", "cpu"):  # the locked package lists (sample content)
+            (tmp / "res" / "ai" / f"requirements-{variant}.txt").write_text(
+                f"torch==2.14.0+{variant} \\\n    --hash=sha256:{'0' * 64}\n", encoding="utf-8")
         self.manifest = tmp / "res" / "ai" / "weights.json"
         self.manifest.write_text(json.dumps({"weights": {"m": {
             "file": "m-1234.pth", "url": "https://download.pytorch.org/models/m-1234.pth", "bytes": len(WEIGHT),
@@ -55,7 +58,7 @@ class Fake:
     def runner(self, cmd: list[str], job: Any, env: dict[str, str] | None = None) -> None:
         self.calls.append(list(cmd))
         assert env and env["UV_CACHE_DIR"].endswith(".cache")
-        if "torch==2.14.0" in cmd:  # pretend download into uv's cache
+        if "--require-hashes" in cmd:  # pretend download into uv's cache
             Path(env["UV_CACHE_DIR"]).mkdir(parents=True, exist_ok=True)
             (Path(env["UV_CACHE_DIR"]) / "torch.whl").write_bytes(b"x" * 10)
         step = job.detail.get("step")
@@ -92,14 +95,19 @@ def test_install_builds_engine_then_switches_in(tmp_path: Path) -> None:
     assert not (tmp_path / "home" / ".venv-new").exists()
     assert svc.status({})["installed"] is True
     assert fake.ready == [(venv_python(venv), tmp_path / "home")]
-    torch_cmd = next(c for c in fake.calls if "torch==2.14.0" in c)
+    # BT-06.02.33 F-3: everything from the locked list in the installer, each file checked against its hash
+    torch_cmd = next(c for c in fake.calls if "--require-hashes" in c)
+    assert torch_cmd[torch_cmd.index("-r") + 1] == str(tmp_path / "res" / "ai" / "requirements-cuda.txt")
     assert TORCH_INDEX["cuda"] in torch_cmd
-    assert "--extra-index-url" not in torch_cmd  # uv would prefer PyPI's CPU-only torch
+    assert not any(a.startswith(("torch", "onnx", "pillow")) for a in torch_cmd)  # nothing unpinned by name
     verify = next(c for c in fake.calls if c[1:3] == ["-I", "-c"])
     assert "torch.version.cuda" in verify[-1]
     engine_cmd = next(c for c in fake.calls if c[-1].endswith(".whl"))
     assert engine_cmd[-1].endswith("biotensor_engine-0.1.0-py3-none-any.whl")
     assert engine_cmd[-2].endswith("biotensor_package-1.1.0-py3-none-any.whl")  # shared library, not on PyPI
+    # the bundled wheels resolve nothing more from the internet; pip check confirms nothing is missing
+    assert {"--no-deps", "--offline", "--no-index"} <= set(engine_cmd) and "--index-url" not in engine_cmd
+    assert fake.calls.index(engine_cmd) < next(i for i, c in enumerate(fake.calls) if c[1:3] == ["pip", "check"])
     assert (tmp_path / "weights" / "m-1234.pth").read_bytes() == WEIGHT
     assert not (tmp_path / "home" / ".cache").exists()  # download cache freed after success
 
@@ -109,7 +117,17 @@ def test_cpu_when_no_nvidia_driver(tmp_path: Path) -> None:
     started = fake.service(jobs, gpu=False).install({})
     assert started["variant"] == "cpu"
     wait(jobs, started["job_id"])
-    assert TORCH_INDEX["cpu"] in next(c for c in fake.calls if "torch==2.14.0" in c)
+    torch_cmd = next(c for c in fake.calls if "--require-hashes" in c)
+    assert TORCH_INDEX["cpu"] in torch_cmd and torch_cmd[-1].endswith("requirements-cpu.txt")
+
+
+def test_no_locked_package_list_is_refused_before_starting(tmp_path: Path) -> None:
+    fake, jobs = Fake(tmp_path), Jobs()
+    (tmp_path / "res" / "ai" / "requirements-cuda.txt").unlink()
+    with pytest.raises(RpcError) as err:
+        fake.service(jobs).install({})
+    assert err.value.data["code"] == AI_SETUP_UNAVAILABLE
+    assert fake.calls == []
 
 
 def test_existing_good_weights_are_not_downloaded_again(tmp_path: Path) -> None:
@@ -247,8 +265,10 @@ def test_offline_pack_installs_without_network(tmp_path: Path) -> None:
     assert len(pip_calls) == 2
     for c in pip_calls:
         assert "--offline" in c and "--no-index" in c
-        assert c[c.index("--find-links") + 1] == str(pack / "wheels")
         assert "--index-url" not in c
+    # the pack's wheels must match the hashes in the installer's list, not the pack's own manifest
+    assert pip_calls[0][pip_calls[0].index("--find-links") + 1] == str(pack / "wheels")
+    assert "--require-hashes" in pip_calls[0] and pip_calls[0][-1].endswith("requirements-cpu.txt")
     assert fake.fetched == []  # weights came from the pack
     assert (tmp_path / "weights" / "m-1234.pth").read_bytes() == WEIGHT
     assert fake.ready

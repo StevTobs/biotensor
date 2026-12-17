@@ -17,6 +17,7 @@ from typing import Any
 from PIL import Image
 
 from .dataset import CLASS_NOT_FOUND, IMAGE_NOT_FOUND, DatasetService, _ids
+from .project_paths import inside
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error
 
@@ -108,7 +109,10 @@ class ShapeService:
                 s["points"] = json.loads(geo)
             elif kind == "mask" and mask_path:
                 try:
-                    with Image.open(folder / mask_path) as m:
+                    mask_file = inside(folder, mask_path)
+                    if mask_file is None:
+                        continue
+                    with Image.open(mask_file) as m:
                         s["mask"] = rle_encode(m)
                 except OSError:
                     continue
@@ -195,8 +199,9 @@ class ShapeService:
         conn.executemany("INSERT INTO annotation (image_id, class_id, kind, geometry, mask_path, origin, confidence, "
                          "review, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)
         for m in old_masks:  # masks no longer referenced; undo re-creates them from the kept copy
-            if not conn.execute("SELECT 1 FROM annotation WHERE mask_path = ?", (m,)).fetchone():
-                (folder / m).unlink(missing_ok=True)
+            target = inside(folder, m)
+            if target and not conn.execute("SELECT 1 FROM annotation WHERE mask_path = ?", (m,)).fetchone():
+                target.unlink(missing_ok=True)
 
     def save(self, params: dict[str, Any]) -> dict[str, Any]:
         current, _st = self.projects.require_writable()

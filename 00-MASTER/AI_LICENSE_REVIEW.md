@@ -45,7 +45,7 @@ BIOTENSOR ขาย Vision Forge เป็นซอฟต์แวร์ปิ�
 | Detectron2, MMDetection | Apache-2.0 | 🟢 | |
 | SAM 2 (โค้ดและ checkpoint) | Apache-2.0 | 🟢 | ส่วน eval เป็น BSD-3 · ชุดข้อมูล SA-V เป็น CC BY 4.0 ([SAM 2](https://github.com/facebookresearch/sam2)) เหมาะกับ Interactive Segmentation |
 | Backbone ที่ฝึกจาก ImageNet | น้ำหนักมักเป็น BSD / Apache แต่เงื่อนไขของ ImageNet จำกัดการใช้เชิงพาณิชย์ | 🟡 ⚠️ | ความเสี่ยงทางกฎหมายยังไม่ชัด ควรเลือกน้ำหนักที่ฝึกบนข้อมูลที่ใช้เชิงพาณิชย์ได้เมื่อทำได้ และบันทึกที่มาของน้ำหนักทุกตัว |
-| น้ำหนักที่ฝึกบน COCO | Annotation เป็น CC BY 4.0 · ภาพเป็นไปตามเงื่อนไข Flickr | 🟡 | ต้องให้เครดิต และบันทึกที่มา |
+| น้ำหนักที่ฝึกบน COCO | Annotation เป็น CC BY 4.0 · ภาพเป็นไปตามเงื่อนไข Flickr | 🟡 | ต้องให้เครดิต และบันทึกที่มา · ใช้แล้วใน Auto Label ของ Vision Forge (BT-04.04.12): torchvision `FasterRCNN_MobileNet_V3_Large_FPN_Weights.COCO_V1` (BSD-3-Clause) ไฟล์ `fasterrcnn_mobilenet_v3_large_fpn-fb6a3cc7.pth` SHA-256 `fb6a3cc7…df3533` ตรึงใน `weights.json` ดาวน์โหลดเมื่อใช้ครั้งแรก เครดิตแสดงในการ์ด Auto Label และคู่มือ §7.1 ต้องให้นักกฎหมายตรวจก่อนขายจริง (เหมือน L-03) |
 
 ### 2.3 Desktop UI Framework (ส่งต่อให้ BT-01.03.04)
 

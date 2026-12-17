@@ -4,6 +4,9 @@
  * A model exported from this project suggests labels / boxes / masks for pictures that have none yet.
  * Suggestions are saved as "model" annotations waiting for review: the person accepts or rejects them
  * (Annotation Review). Everything runs on this computer; no picture leaves it.
+ *
+ * Detection projects can also use a ready-made COCO detector (80 everyday objects) with no training at all:
+ * it labels Classes whose names match a COCO object (car, person, dog ...). Its weights download once.
  */
 import { useCallback, useRef, useState } from 'react';
 import type {
@@ -62,6 +65,14 @@ export function AutoLabelPanel({
   const loadPending = useCallback(() => call('annotation.pending', { limit: 1 }), []);
   const { value: exportsValue, reload: reloadExports } = useLoad(loadExports);
   const { value: pendingValue, reload: reloadPending } = useLoad(loadPending);
+  const isDetection = project.task === 'detection';
+  const loadCoco = useCallback(
+    () =>
+      isDetection ? call('annotation.cocoInfo', {}) : Promise.resolve({ ok: true as const, value: null }),
+    [isDetection],
+  );
+  const { value: coco, reload: reloadCoco } = useLoad(loadCoco);
+  const [source, setSource] = useState<'model' | 'coco' | 'cycle'>('model');
   const models = (exportsValue?.exports ?? []).filter((e) => sameKind(project.task, e.task));
   const [model, setModel] = useState<string>('');
   const [threshold, setThreshold] = useState(0.5);
@@ -70,10 +81,38 @@ export function AutoLabelPanel({
   const [note, setNote] = useState<string | null>(null);
   const chosen = model || models[0]?.name || '';
 
+  /** Why nothing was suggested, and what to do next. */
+  const noneFound = (from: 'model' | 'coco' | 'cycle'): string =>
+    from === 'coco'
+      ? tr(
+          'AI สำเร็จรูปไม่พบวัตถุของ Class ที่ตรงกันในรูปที่เหลือ ลองลด Confidence Threshold',
+          'The ready-made AI found no objects of the matched Classes in the remaining pictures. Try a lower confidence threshold.',
+        )
+      : tr(
+          'โมเดลยังไม่พบอะไรเลย (ยังเรียนจากตัวอย่างไม่พอ) ติดป้ายเพิ่ม' +
+            (isDetection
+              ? ' แนะนำอย่างน้อย 20–50 รูปต่อ Class สำหรับ Detection'
+              : ' แนะนำอย่างน้อย 10–20 รูปต่อ Class') +
+            ' หรือลด Confidence Threshold แล้วลองใหม่' +
+            (coco?.matches.length ? ' หรือใช้ "AI สำเร็จรูป (COCO)" ด้านบนซึ่งไม่ต้อง Train' : ''),
+          'The model found nothing yet (too few examples). Label more' +
+            (isDetection
+              ? ' (at least 20–50 pictures per Class for Detection)'
+              : ' (at least 10–20 pictures per Class)') +
+            ' or lower the confidence threshold and try again' +
+            (coco?.matches.length ? ', or use the ready-made AI (COCO) above, which needs no training' : '') +
+            '.',
+        );
   const job = useJob<AutoLabelResult>(jobId, (j) => {
     setJobId(null);
     if (j.status === 'completed' && j.result) {
       const r = j.result;
+      if (r.suggestions === 0 && r.unreadable < r.images) {
+        setNote(noneFound(source));
+        if (source === 'coco') reloadCoco();
+        return;
+      }
+      if (source === 'coco') reloadCoco();
       setNote(
         tr(
           `เสนอ Label ให้ ${String(r.labelled)} รูป (${String(r.suggestions)} รายการ) รอตรวจใน Annotation Review` +
@@ -150,6 +189,7 @@ export function AutoLabelPanel({
     }
     reloadExports();
     setModel(exp.value.name);
+    setSource('cycle');
     setCycle({ step: 'label', progress: 0, job: null });
     const label = await call('annotation.autoLabel', { name: exp.value.name, threshold, scope: 'unlabeled' });
     setCycle(null);
@@ -169,10 +209,22 @@ export function AutoLabelPanel({
   const start = async () => {
     setError(null);
     setNote(null);
+    setSource('model');
     const res = await call('annotation.autoLabel', { name: chosen, threshold, scope: 'unlabeled' });
     if (!res.ok) setError(res.error);
     else setJobId(res.value.job_id);
   };
+
+  const startCoco = async () => {
+    setError(null);
+    setNote(null);
+    setSource('coco');
+    const res = await call('annotation.autoLabel', { source: 'coco', threshold, scope: 'unlabeled' });
+    if (!res.ok) setError(res.error);
+    else setJobId(res.value.job_id);
+  };
+  const percent = String(Math.round((job?.progress ?? 0) * 100));
+  const downloading = job?.detail['phase'] === 'downloading';
 
   const review = async (value: 'accepted' | 'rejected') => {
     setError(null);
@@ -231,6 +283,98 @@ export function AutoLabelPanel({
         </p>
       ) : (
         <div className="autolabel__body">
+          <label className="bt-field">
+            <span className="bt-label">
+              {tr('Confidence Threshold', 'Confidence threshold')}: {threshold.toFixed(2)}
+            </span>
+            <input
+              type="range"
+              min={0.05}
+              max={0.99}
+              step={0.01}
+              value={threshold}
+              onChange={(e) => {
+                setThreshold(Number(e.target.value));
+              }}
+              data-testid="autolabel-threshold"
+            />
+            <span className="bt-caption">
+              {tr(
+                'ค่าสูง = เสนอเฉพาะที่โมเดลมั่นใจมาก (น้อยแต่แม่น) · ค่าต่ำ = เสนอมากขึ้นแต่ต้องตรวจมากขึ้น',
+                'Higher = only confident suggestions (fewer, more precise) · lower = more suggestions to review',
+              )}
+            </span>
+          </label>
+          {isDetection && coco?.available && (
+            <div className="autolabel__coco" data-testid="autolabel-coco">
+              <h4 className="bt-h4">
+                {tr('AI สำเร็จรูป (COCO) ไม่ต้อง Train', 'Ready-made AI (COCO), no training')}
+              </h4>
+              {coco.matches.length > 0 ? (
+                <>
+                  <p className="bt-caption" data-testid="autolabel-coco-matches">
+                    {tr('ตีกรอบให้ Class: ', 'Draws boxes for Classes: ')}
+                    {coco.matches
+                      .map((m) =>
+                        m.coco.length === 1 && m.coco[0] === m.class.toLowerCase()
+                          ? m.class
+                          : `${m.class} (${m.coco.join(', ')})`,
+                      )
+                      .join(' · ')}
+                  </p>
+                  <div className="annotate__nav">
+                    <button
+                      type="button"
+                      className="bt-btn bt-btn--primary"
+                      disabled={running || project.read_only}
+                      onClick={() => void startCoco()}
+                      data-testid="autolabel-coco-start"
+                    >
+                      {jobId && source === 'coco'
+                        ? downloading
+                          ? tr(
+                              `กำลังดาวน์โหลดโมเดล COCO… ${percent}%`,
+                              `Downloading the COCO model… ${percent}%`,
+                            )
+                          : tr(`กำลังตีกรอบ… ${percent}%`, `Labelling… ${percent}%`)
+                        : tr('ให้ AI สำเร็จรูปตีกรอบรูปที่ยังไม่มีกรอบ', 'Box the unlabelled pictures')}
+                    </button>
+                    {jobId && source === 'coco' && (
+                      <button
+                        type="button"
+                        className="bt-btn bt-btn--ghost"
+                        onClick={() => void call('job.cancel', { id: jobId })}
+                        data-testid="autolabel-coco-cancel"
+                      >
+                        {tr('ยกเลิก', 'Cancel')}
+                      </button>
+                    )}
+                  </div>
+                  {!coco.downloaded && (
+                    <p className="bt-caption" data-testid="autolabel-coco-download">
+                      {tr(
+                        `ครั้งแรกจะดาวน์โหลดโมเดลประมาณ ${String(Math.round(coco.bytes / 1e6))} MB (ดาวน์โหลดโมเดลเท่านั้น รูปของคุณไม่ถูกส่งออกจากเครื่อง)`,
+                        `The first time downloads a model of about ${String(Math.round(coco.bytes / 1e6))} MB (the model only; your pictures never leave this computer)`,
+                      )}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p className="bt-caption" data-testid="autolabel-coco-nomatch">
+                  {tr(
+                    'รู้จักวัตถุทั่วไป 80 ชนิด เช่น person, car, truck, bus, motorcycle, bicycle, dog, cat, bottle, chair ตั้งชื่อ Class เป็นชื่อวัตถุ (อังกฤษ หรือไทย เช่น รถยนต์ คน) เพื่อใช้ได้ทันที วัตถุเฉพาะทาง เช่น ตำหนิบนชิ้นงาน ให้ใช้ "เรียนรู้และเสนอป้าย" ด้านล่าง',
+                    'Knows 80 everyday objects, e.g. person, car, truck, bus, motorcycle, bicycle, dog, cat, bottle, chair. Name a Class after the object to use it right away. For special objects such as defects, use "Learn and suggest" below.',
+                  )}
+                </p>
+              )}
+              <p className="bt-caption autolabel__credit" data-testid="autolabel-coco-credit">
+                {tr(
+                  'โมเดล Faster R-CNN MobileNetV3 จาก torchvision (BSD-3-Clause) ฝึกด้วยชุดข้อมูล COCO © COCO Consortium (CC BY 4.0)',
+                  'Faster R-CNN MobileNetV3 model from torchvision (BSD-3-Clause), trained on the COCO dataset © COCO Consortium (CC BY 4.0)',
+                )}
+              </p>
+            </div>
+          )}
           <div className="autolabel__cycle" data-testid="autolabel-cycle">
             <p className="bt-caption">
               {tr(
@@ -298,28 +442,6 @@ export function AutoLabelPanel({
                   ))}
                 </select>
               </label>
-              <label className="bt-field">
-                <span className="bt-label">
-                  {tr('Confidence Threshold', 'Confidence threshold')}: {threshold.toFixed(2)}
-                </span>
-                <input
-                  type="range"
-                  min={0.05}
-                  max={0.99}
-                  step={0.01}
-                  value={threshold}
-                  onChange={(e) => {
-                    setThreshold(Number(e.target.value));
-                  }}
-                  data-testid="autolabel-threshold"
-                />
-                <span className="bt-caption">
-                  {tr(
-                    'ค่าสูง = เสนอเฉพาะที่โมเดลมั่นใจมาก (น้อยแต่แม่น) · ค่าต่ำ = เสนอมากขึ้นแต่ต้องตรวจมากขึ้น',
-                    'Higher = only confident suggestions (fewer, more precise) · lower = more suggestions to review',
-                  )}
-                </span>
-              </label>
               <div className="annotate__nav">
                 <button
                   type="button"
@@ -328,14 +450,11 @@ export function AutoLabelPanel({
                   onClick={() => void start()}
                   data-testid="autolabel-start"
                 >
-                  {running
-                    ? tr(
-                        `กำลังเสนอ Label… ${String(Math.round((job?.progress ?? 0) * 100))}%`,
-                        `Labelling… ${String(Math.round((job?.progress ?? 0) * 100))}%`,
-                      )
+                  {jobId && source === 'model'
+                    ? tr(`กำลังเสนอ Label… ${percent}%`, `Labelling… ${percent}%`)
                     : tr('ให้โมเดลช่วย Label รูปที่ยังไม่มี Label', 'Label the unlabelled pictures')}
                 </button>
-                {jobId && (
+                {jobId && source === 'model' && (
                   <button
                     type="button"
                     className="bt-btn bt-btn--ghost"

@@ -266,6 +266,22 @@ export interface FakeWork {
   /** BT-04.05 / 04.06 sample run detail and queue */
   runDetail?: RunDetail;
   exports?: ExportInfo[];
+  /** What the fake Auto Label job returns (default: 2 pictures, 3 suggestions). */
+  autoLabelResult?: {
+    images: number;
+    labelled: number;
+    suggestions: number;
+    unreadable: number;
+    unknown_classes: string[];
+  };
+  /** annotation.cocoInfo answer (default: "car" matches, not downloaded yet). */
+  coco?: {
+    available: boolean;
+    task_ok: boolean;
+    matches: { class: string; coco: string[] }[];
+    downloaded: boolean;
+    bytes: number;
+  };
   pending?: {
     id: number;
     image_id: number;
@@ -385,7 +401,13 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
           status: 'completed',
           progress: 1,
           detail: {},
-          result: { images: 2, labelled: 2, suggestions: 3, unreadable: 0, unknown_classes: [] },
+          result: state.autoLabelResult ?? {
+            images: 2,
+            labelled: 2,
+            suggestions: 3,
+            unreadable: 0,
+            unknown_classes: [],
+          },
           error: null,
         });
         return { job_id: id, images: 2 };
@@ -420,6 +442,16 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       }
       case 'annotation.clearSuggestions':
         return { removed: 3 };
+      case 'annotation.cocoInfo':
+        return (
+          state.coco ?? {
+            available: true,
+            task_ok: true,
+            matches: [{ class: 'car', coco: ['car'] }],
+            downloaded: false,
+            bytes: 77844807,
+          }
+        );
       case 'annotation.quality':
         return { counts: { tiny: 1, no_shapes: 2 }, issues: [] };
       case 'dataset.quality':

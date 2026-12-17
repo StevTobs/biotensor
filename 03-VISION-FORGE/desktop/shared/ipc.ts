@@ -590,6 +590,19 @@ export interface TrainEstimate {
 export type JobSummary = Omit<JobInfo, 'result'>;
 
 /** Result of an Auto Label job (BT-04.04.12). */
+/** BT-04.04.12 What the ready-made COCO detector would label in the open project. */
+export interface CocoInfo {
+  /** This build pins the COCO detector weights. */
+  available: boolean;
+  /** Only Detection projects can use it. */
+  task_ok: boolean;
+  /** Project Class -> the COCO objects it collects. */
+  matches: { class: string; coco: string[] }[];
+  /** The weights are already on this computer (otherwise downloaded once, `bytes` long). */
+  downloaded: boolean;
+  bytes: number;
+}
+
 export interface AutoLabelResult {
   images: number;
   labelled: number;
@@ -977,9 +990,17 @@ export interface WorkMethods {
   };
   /** BT-04.04.12 / .14 / .15 suggestions from an exported model of this project (stored for review) */
   'annotation.autoLabel': {
-    params: { name: string; threshold?: number; scope?: 'unlabeled' | 'selected'; image_ids?: number[] };
+    params: {
+      name?: string;
+      /** "coco": the ready-made COCO detector instead of a model of this project (Detection only). */
+      source?: 'model' | 'coco';
+      threshold?: number;
+      scope?: 'unlabeled' | 'selected';
+      image_ids?: number[];
+    };
     result: { job_id: string; images: number };
   };
+  'annotation.cocoInfo': { params: Record<string, never>; result: CocoInfo };
   /** BT-04.04.13 Interactive Segmentation: cut one object out of a box (hints refine it). */
   'annotation.segmentAssist': {
     params: {

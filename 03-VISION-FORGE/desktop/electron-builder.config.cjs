@@ -11,6 +11,8 @@ module.exports = {
     { from: 'release/stage/uv', to: 'uv' },
     { from: 'release/stage/ai', to: 'ai' },
     { from: 'release/stage/forge.config.json', to: 'forge.config.json' },
+    // BT-06.02.21 Safe update: removes files the previous version shipped and this one does not
+    { from: 'scripts/prune-install.py', to: 'prune-install.py' },
   ],
   asar: true,
   win: {

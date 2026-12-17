@@ -8,7 +8,8 @@
 //   python/   a relocatable CPython 3.12 (python-build-standalone, via uv) with the engine host and its locked
 //             runtime dependencies installed (host/uv.lock, no dev tools)
 //   uv/       uv.exe, used only to install the AI engine on demand (BT-06.03.03)
-//   ai/       the BIOTENSOR AI engine wheel and the pinned pretrained-weights list (weights.json)
+//   ai/       the BIOTENSOR AI engine wheel, the pinned pretrained-weights list (weights.json) and the
+//             locked AI package lists with hashes (requirements-<variant>.txt)
 //   forge.config.json   the production config (License Server URL and public signing key; no secrets)
 // PyTorch itself is NOT bundled: it is downloaded from the official PyTorch index when the user installs the
 // AI engine from the Home page. That keeps the installer small enough to download.
@@ -143,6 +144,18 @@ cpSync(
   path.join(engineDir, 'biotensor_engine', 'models', 'weights.json'),
   path.join(stage, 'ai', 'weights.json'),
 );
+// BT-06.02.33 F-3: the packages the app installs on demand, pinned with SHA-256 (scripts/lock_ai_requirements.py)
+for (const variant of WIN ? ['cuda', 'cpu'] : ['cpu']) {
+  const list = path.join(
+    desktop,
+    'config',
+    'ai-requirements',
+    `${WIN ? 'windows-x64' : 'macos-arm64'}-${variant}.txt`,
+  );
+  if (!existsSync(list) || !readFileSync(list, 'utf8').includes('--hash=sha256:'))
+    throw new Error(`locked AI package list missing: ${list}`);
+  cpSync(list, path.join(stage, 'ai', `requirements-${variant}.txt`));
+}
 
 step('desktop app');
 run('npm', ['run', 'build'], { cwd: desktop, shell: true });

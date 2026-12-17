@@ -4,8 +4,11 @@ The Windows installer stays small (desktop app, Python and this host). PyTorch (
 on demand into the user's local app data:
 
 1. a virtual environment made from the bundled Python with the bundled `uv`,
-2. PyTorch and torchvision from the official PyTorch index (CUDA build when an NVIDIA driver is present, else CPU),
-3. the BIOTENSOR AI engine wheel shipped inside the installer,
+2. PyTorch, torchvision and every package the engine needs, from the locked list shipped in the installer
+   (`requirements-<variant>.txt`: exact versions + SHA-256, made by desktop/scripts/lock_ai_requirements.py from
+   engine/uv.lock), installed with `--require-hashes` (CUDA build when an NVIDIA driver is present, else CPU),
+3. the BIOTENSOR AI engine wheel shipped inside the installer, without resolving anything more (`--no-deps`),
+   then `uv pip check` confirms nothing the engine needs is missing,
 4. the pinned pretrained weights, each checked against its SHA-256.
 
 It is built in a staging folder and switched in only after it imports and the weights check out, so a failed or
@@ -36,7 +39,7 @@ AI_SETUP_FAILED = "BT-ENG-2403"  # reason: venv / packages / engine / verify / w
 AI_SETUP_NO_SPACE = "BT-ENG-2404"
 AI_SETUP_BAD_PACK = "BT-ENG-2405"  # the offline pack is incomplete, altered or for other versions (BT-06.03.09)
 
-TORCH = ("torch==2.14.0", "torchvision==0.29.0")
+TORCH = ("torch==2.14.0", "torchvision==0.29.0")  # builds on the PyTorch index; the locked lists pin them exactly
 TORCH_INDEX = {"cuda": "https://download.pytorch.org/whl/cu130", "cpu": "https://download.pytorch.org/whl/cpu"}
 PYPI = "https://pypi.org/simple"
 WEIGHTS_HOST = "https://download.pytorch.org/"
@@ -233,10 +236,16 @@ class AiSetupService:
             kind = pack.variant if pack else (auto if variant == "auto" else variant)
             assert self.home
             self.home.mkdir(parents=True, exist_ok=True)
+            if not self._requirements(kind).is_file():  # BT-06.02.33 F-3: never install unpinned packages
+                raise app_error(AI_SETUP_UNAVAILABLE, "this build has no locked package list", variant=kind)
             if self.disk_free(self.home) < NEED_BYTES[kind]:
                 raise app_error(AI_SETUP_NO_SPACE, "not enough free space", need_bytes=NEED_BYTES[kind])
             job = self.jobs.start("ai_install", "", lambda j: self._install(j, kind, pack))
         return {"job_id": job.id, "variant": kind, "offline": pack is not None}
+
+    def _requirements(self, kind: str) -> Path:
+        assert self.wheels
+        return self.wheels / f"requirements-{kind}.txt"
 
     # ------------------------------------------------------------------ the install job
 
@@ -265,20 +274,25 @@ class AiSetupService:
                 pack.verify(lambda f: self._pack_progress(job, f))
                 source = ["--offline", "--no-index", "--find-links", str(pack.wheels)]
             self._step(job, "torch", 0.05)
-            # Only the PyTorch index here: uv would prefer an extra index (PyPI), whose Windows torch is CPU-only.
-            # The PyTorch index also carries torch's own dependencies.
+            # BT-06.02.33 F-3: every package (PyTorch and the engine's dependencies) comes from the locked list in
+            # the installer, each file checked against its SHA-256; a changed or unlisted file is refused. Online,
+            # torch (+cpu / +cu130 builds) is only on the PyTorch index and some of its dependencies only on PyPI,
+            # so uv may look in both: the hashes decide what is accepted, not the index.
+            online = ["--index-strategy", "unsafe-best-match", "--index-url", PYPI,
+                      "--extra-index-url", TORCH_INDEX[kind]]
             with _Watch(job, cache, DOWNLOAD_BYTES[kind], 0.05, 0.75):
-                self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
-                             *(source if pack else ["--index-url", TORCH_INDEX[kind]]), *TORCH], job, env=env)
+                self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py), "--require-hashes",
+                             *(source if pack else online), "-r", str(self._requirements(kind))], job, env=env)
             self._step(job, "engine", 0.75)
             wheels = sorted(self.wheels.glob("biotensor_engine-*.whl"))
             if not wheels:
                 raise JobFailed(AI_SETUP_FAILED, "the engine package is missing", reason="engine")
-            # The shared model-package library (07-SHARED, not on PyPI) ships next to the engine wheel.
+            # The shared model-package library (07-SHARED, not on PyPI) ships next to the engine wheel. Both come
+            # from the installer and add nothing: their dependencies are already installed from the locked list.
             shared = sorted(self.wheels.glob("biotensor_package-*.whl"))[-1:]
-            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py),
-                         *(source if pack else ["--index-url", PYPI]), *map(str, shared), str(wheels[-1])],
-                        job, env=env)
+            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py), "--offline", "--no-index",
+                         "--no-deps", *map(str, shared), str(wheels[-1])], job, env=env)
+            self.runner([uv, "pip", "check", "--no-config", "--python", str(env_py)], job, env=env)
             self._step(job, "verify", 0.8)
             check = "import torch, torchvision, biotensor_engine.cli"
             if kind == "cuda":  # the CUDA build really was installed (it still falls back to CPU without a GPU)

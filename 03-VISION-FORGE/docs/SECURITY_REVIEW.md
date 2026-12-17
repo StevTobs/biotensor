@@ -6,7 +6,7 @@
 
 ขอบเขต: `desktop/` (Electron main, preload, IPC, renderer policy, updater, packaging), `host/src/bt_forge_host/` (engine host), `engine/biotensor_engine/` (การโหลดโมเดลและ export) · ไม่รวม License Server (ดู [02-LICENSE-MANAGER/docs/SECURITY_REVIEW.md](../../02-LICENSE-MANAGER/docs/SECURITY_REVIEW.md)) และ Vision Runtime (ดู [04-VISION-RUNTIME/docs/SECURITY_REVIEW.md](../../04-VISION-RUNTIME/docs/SECURITY_REVIEW.md))
 
-ผลรวม: พบ High 1 ข้อ (ลบไฟล์นอก Project ได้จาก Project ที่นำเข้า, F-1) และ Medium F-2 — **แก้แล้วพร้อม regression test (2026-12-17)** · Medium ที่ยังเปิด: F-3 — ดู §3 ข้อที่ต้องแก้ก่อน Release · Code Signing ยังไม่มี (ความเสี่ยงเปิด ต้องใช้คน)
+ผลรวม: พบ High 1 ข้อ (ลบไฟล์นอก Project ได้จาก Project ที่นำเข้า, F-1) และ Medium F-2, F-3 — **แก้แล้วพร้อม regression test (2026-12-17)** — ดู §3 · Code Signing ยังไม่มี (ความเสี่ยงเปิด ต้องใช้คน)
 
 ## 1. สถาปัตยกรรมที่เกี่ยวกับความปลอดภัย (สรุป)
 
@@ -42,7 +42,7 @@
 | Downgrade | อัปเดตอัตโนมัติเฉพาะ `latest` ที่ใหม่กว่ารุ่นที่รันอยู่ (`updater.ts:561-564`, `:617`); `previous` ต้องเก่ากว่า `latest` (`:254-255`); รุ่นเก่ากว่าติดตั้งได้เฉพาะเมื่อผู้ใช้กด Rollback และต้องอยู่ใน manifest ที่ลงนาม (`:566-573`) | `rolls back to the newest signed release older than the running one`, `checks, downloads, installs silently and quits; …` | Low — F-6 |
 | Installer / สิ่งที่รันแบบ elevated | NSIS แบบ assisted, ค่าเริ่มต้น per-user ไม่ต้องใช้สิทธิ์ admin (`electron-builder.config.cjs:37-51`); uninstall ลบเฉพาะ `%LOCALAPPDATA%\BIOTENSOR Vision Forge\ai-engine` (path คงที่) ไม่ลบ Project / License (`installer.nsh:3-7`); อัปเดตรัน installer `/S --updated --force-run` ด้วยสิทธิ์ผู้ใช้ (`updater.ts:56`, `main.ts:988-996`) | ยังไม่ได้ตรวจกับตัวติดตั้งจริงในรอบนี้ (06.03.10 / 06.03.14 ยังเปิดอยู่) | Low — F-10 |
 | Unsigned binaries | ยังไม่มีใบรับรอง Code Signing (`electron-builder.config.cjs:19-20`); macOS ad-hoc sign, ไม่ notarize, `hardenedRuntime: false` (`:24-32`, `scripts/after-pack.cjs`) · การตรวจ update ด้วย Ed25519 ไม่ต้องพึ่ง Authenticode แต่**การติดตั้งครั้งแรก**ไม่มีอะไรยืนยันผู้ผลิต | — | **ความเสี่ยงเปิด — F-4** |
-| Supply chain ตอนติดตั้ง AI engine | PyTorch pin version จาก index ทางการ, engine wheel มากับ installer, offline pack ตรวจ SHA-256 ทุกไฟล์และห้ามไฟล์เกิน (`ai_setup.py:365-439`) | `test_offline_pack_installs_without_network`, `test_offline_pack_damaged_is_refused_and_leaves_nothing`, `test_offline_pack_manifest_is_checked_before_starting` | **Medium — F-3** (dependency ของ engine ไม่ pin / ไม่มี hash) |
+| Supply chain ตอนติดตั้ง AI engine | PyTorch pin version จาก index ทางการ, engine wheel มากับ installer, offline pack ตรวจ SHA-256 ทุกไฟล์และห้ามไฟล์เกิน (`ai_setup.py:365-439`) | `test_offline_pack_installs_without_network`, `test_offline_pack_damaged_is_refused_and_leaves_nothing`, `test_offline_pack_manifest_is_checked_before_starting` | ~~Medium — F-3~~ แก้แล้ว: ติดตั้งจากรายการ lock พร้อม hash ใน installer (`--require-hashes`) |
 | Telemetry / อัปโหลด Dataset | Forge (desktop, host, engine) ไม่มีโค้ด telemetry (grep `telemetry` พบแค่การ**ปิด** telemetry ของ OpenVINO `openvino_backend.py:25-26`); ภาพทดสอบอยู่ในแอป (data URL / temp แล้วลบ `main.ts:784-810`); ข้อมูลที่ส่งออก: ข้อมูล License (`license_service.py:1-8`), version ใน User-Agent ตอนตรวจ update, การดาวน์โหลดแพ็กเกจ / weights | `python 07-SHARED/tools/check_no_cloud_upload.py` → `OK: 15 reviewed network file(s), 0 problem(s)` (รัน 2026-12-17) | Info (ยังไม่มีการจับ traffic ของแอปที่ติดตั้งจริง ตาม [NO_CLOUD_UPLOAD.md](../../00-MASTER/architecture/NO_CLOUD_UPLOAD.md) §3) |
 
 ## 3. ข้อที่ต้องแก้ก่อน Release
@@ -67,6 +67,13 @@
 
 - **ที่:** `ai_setup.py:279-281` ติดตั้ง engine wheel ด้วย `--index-url https://pypi.org/simple` ทำให้ dependency (onnx, onnxruntime ฯลฯ) ถูก resolve จาก PyPI ตามช่วง `>=` ใน `engine/pyproject.toml:7-12` ณ วันที่ลูกค้าติดตั้ง ไม่ใช่รุ่นใน `engine/uv.lock`; PyTorch pin version (`ai_setup.py:39`, `:271-272`) แต่ไม่มี hash · ถ้ามี release ใหม่ที่เสียหรือถูกโจมตีบน PyPI ลูกค้าจะได้รุ่นนั้นทันที (และได้รุ่นที่ไม่เคยทดสอบ)
 - **ข้อเสนอแก้:** ตอน `npm run package` export `engine/uv.lock` เป็น requirements พร้อม hash (`uv export --frozen --no-dev` โดยไม่ใส่ `--no-hashes`) ใส่ใน `resources/ai/` แล้วติดตั้งด้วย `uv pip install --require-hashes -r …` (ทั้ง torch และ dependency) · เช่นเดียวกันกับ host ใน `package.mjs:93` (ตอนนี้ `--no-hashes`, ความเสี่ยงอยู่ที่เครื่อง build — Low)
+- **แก้แล้ว (2026-12-17):**
+  - `desktop/scripts/lock_ai_requirements.py` สร้าง `desktop/config/ai-requirements/<platform>-<variant>.txt` (windows-x64-cuda, windows-x64-cpu, macos-arm64-cpu) จาก `engine/uv.lock`: ทุกแพ็กเกจ pin รุ่นตรงกับ lock และมี SHA-256 ของทุกไฟล์ · torch / torchvision ใช้ build ของ PyTorch index (`2.14.0+cu130` / `+cpu`, torchvision `0.29.0`) ตามที่ installer ติดตั้งมาตลอด · ไฟล์ commit ไว้ในรีโป ตรวจทานได้ใน PR
+  - `package.mjs` คัดลอกรายการของแพลตฟอร์มนั้นเข้า `resources/ai/requirements-<variant>.txt` (ไม่มีไฟล์ = build ล้ม)
+  - `ai_setup.py` ติดตั้งด้วย `uv pip install --require-hashes -r requirements-<variant>.txt` (ไฟล์ที่ hash ไม่ตรงหรือไม่อยู่ในรายการถูกปฏิเสธ) · engine wheel + `biotensor_package` ติดตั้งแบบ `--offline --no-index --no-deps` แล้ว `uv pip check` · ไม่มีรายการ lock → ไม่เริ่มติดตั้ง (`BT-ENG-2401`)
+  - Offline pack ดาวน์โหลดจากรายการเดียวกัน (`--require-hashes`) และตอนติดตั้ง wheel ในชุดถูกตรวจกับ hash ใน **installer** ไม่ใช่ manifest ของชุด (ปิดส่วน wheel ของ F-7)
+  - Test: `tests/test_ai_requirements_locked.py` (ทุกรายการ pin + hash และรุ่นตรง `engine/uv.lock`), `tests/test_ai_setup.py` (คำสั่งติดตั้งใช้ `--require-hashes`, ไม่มีรายการ → ปฏิเสธ) · ทดสอบจริงบน Windows (2026-12-17): ติดตั้ง CPU ออนไลน์ด้วย `--require-hashes` สำเร็จ, สร้าง offline pack CPU จากรายการ (30 ไฟล์ 244 MB) แล้วติดตั้งผ่าน `AiSetupService` จริงสำเร็จ (torch `2.14.0+cpu`, `uv pip check` ผ่าน, import engine ได้), แก้ wheel ใน pack ให้ยังเป็น zip ที่ถูกต้องและอัปเดต manifest ของ pack ให้ตรง → ถูกปฏิเสธด้วย hash mismatch และไม่เหลือ venv ครึ่งๆ · ยังไม่ได้ทดสอบ: CUDA จริง และ macOS จริง
+  - เมื่อแก้ `engine/uv.lock` ต้องรัน `uv run --project ../host python scripts/lock_ai_requirements.py` ใน `desktop/` แล้ว commit (test จะล้มถ้ารุ่นไม่ตรง) · offline pack ที่ทำก่อนรายการเปลี่ยนจะใช้กับแอปรุ่นใหม่ไม่ได้ ต้องทำชุดใหม่
 
 ## 4. ความเสี่ยงที่ยังเหลือ / ข้อสังเกต
 
@@ -75,7 +82,7 @@
 | F-4 | **Medium (เปิด, ต้องใช้คน)** | ไม่มี Code Signing (Windows Authenticode / Apple Developer ID + notarization): SmartScreen / Gatekeeper เตือน ผู้ใช้ตรวจผู้ผลิตของ installer ครั้งแรกไม่ได้, `python.exe` / `uv.exe` ที่มากับแอปไม่ได้ลงนามโดยเรา (`electron-builder.config.cjs:19-32`) | ซื้อใบรับรองและยืนยันตัวตนบริษัท (BT-06.02.31); ระหว่างนี้ประกาศ SHA-256 ของ installer บนหน้าดาวน์โหลด |
 | F-5 | Low | ไม่ได้ตั้ง Electron fuses (ไม่พบ `electronFuses` ใน `electron-builder.config.cjs`): `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, `--inspect` / `--remote-debugging-port` ยังใช้กับตัวที่ติดตั้งได้ และไม่มี ASAR integrity — ผู้ที่รันโค้ดในบัญชีผู้ใช้เดียวกันได้อยู่แล้วจึงได้เพิ่มไม่มาก | เพิ่ม `electronFuses: { runAsNode: false, enableNodeOptionsEnvironmentVariable: false, enableNodeCliInspectArguments: false, enableEmbeddedAsarIntegrityValidation: true, onlyLoadAppFromAsar: true }` (electron-builder 26 รองรับ) แล้วทดสอบ e2e บนตัวติดตั้ง |
 | F-6 | Low | Update manifest ไม่มีการกัน replay / freeze: `issued_at` ถูกตรวจแค่รูปแบบ (`updater.ts:249`) ผู้ที่ควบคุมการตอบของ URL manifest ได้ส่ง manifest เก่าที่ลงนามถูกต้องเพื่อซ่อนรุ่นใหม่ (เช่นรุ่นแก้ช่องโหว่) ได้; Rollback ติดตั้งรุ่นเก่าที่มีช่องโหว่ได้ถ้าผู้ใช้กดเอง (ตั้งใจออกแบบ) | เก็บ `issued_at` สูงสุดที่เคยเห็นใน `state.json` และปฏิเสธที่เก่ากว่า; เตือนเมื่อ manifest อายุเกิน N วัน; เพิ่ม field รุ่นต่ำสุดที่ยอมให้ Rollback · เพิ่ม test redirect ไป URL ที่ไม่อนุญาต |
-| F-7 | Low | AI Engine offline pack ไม่ได้ลงนาม (ตั้งใจ, `ai_setup.py:365-373`): ผู้ที่สลับทั้งชุดได้ (เช่นบน network share) ใส่ wheel ที่รันโค้ดตอนติดตั้งได้ — weights ยังตรวจกับ hash ใน installer | ลงนาม `offline-pack.json` ด้วย key เดียวกับ update หรือ pin hash ของ wheel PyTorch ใน installer |
+| F-7 | Low | AI Engine offline pack ไม่ได้ลงนาม (ตั้งใจ, `ai_setup.py:365-373`): ผู้ที่สลับทั้งชุดได้ (เช่นบน network share) ใส่ wheel ที่รันโค้ดตอนติดตั้งได้ — weights ยังตรวจกับ hash ใน installer | **wheel ปิดแล้ว (F-3):** wheel ในชุดต้องตรง hash ในรายการ lock ของ installer · weights ตรวจกับ hash ใน installer อยู่แล้ว · ที่เหลือคือ manifest ของชุดยังไม่ลงนาม ซึ่งไม่มีผลต่อสิ่งที่ถูกติดตั้งแล้ว |
 | F-8 | Low | Build ติดตั้ง dependency ของ host แบบ `--no-hashes` (`package.mjs:93`) | ดู F-3 |
 | F-9 | Low | macOS preview: license store ไม่มี DPAPI เขียนไฟล์ 0600 อย่างเดียว (`store.py:54`, `:77`) — store ไม่มี token / password อยู่แล้ว | ใช้ Keychain เมื่อ macOS ออกจาก preview |
 | F-10 | Low | ตัวติดตั้ง NSIS `oneClick: false` + `perMachine: false` จะแสดงหน้าเลือก "เฉพาะฉัน / ทุกคน" (ตามเอกสาร `nsisOptions.d.ts` ของ electron-builder) ถ้าผู้ใช้เลือกทุกคน installer ที่ยังไม่ได้ลงนามจะขอสิทธิ์ admin และการอัปเดตแบบ silent จะต้องขอ UAC · `allowToChangeInstallationDirectory: true` | ยังไม่ได้ตรวจกับ installer จริง — ถ้าต้องการ per-user อย่างเดียวให้ตั้ง `allowElevation: false` หรือ `oneClick: true`; ทดสอบใน 06.03.10 / 06.03.14 |
@@ -97,7 +104,7 @@
 
 ## 6. การลงนาม (Release gate)
 
-สถานะ: **ยังไม่ผ่าน** — F-1 / F-2 แก้แล้วพร้อม regression test (2026-12-17) · ยังเหลือ: แก้หรือยอมรับ F-3 และเจ้าของยอมรับความเสี่ยง F-4 (ไม่มี Code Signing) เป็นลายลักษณ์อักษร
+สถานะ: **ยังไม่ผ่าน** — F-1 / F-2 แก้แล้วพร้อม regression test (2026-12-17) · F-3 แก้แล้ว (2026-12-17) · ยังเหลือ: เจ้าของยอมรับความเสี่ยง F-4 (ไม่มี Code Signing) เป็นลายลักษณ์อักษร
 
 | บทบาท | ชื่อ | วันที่ | ลายเซ็น / ความเห็น |
 |---|---|---|---|

@@ -4,7 +4,7 @@
 |---|---|---|---|
 | BT-05.01.01 | Export Native Model | ✅ ติ๊กแล้ว (เจ้าของโครงการอนุมัติ 2026-12-15) | โค้ดอยู่ใน Forge Engine ([spec](NATIVE_MODEL_EXPORT_SPEC.md), [ผลทดสอบ](NATIVE_MODEL_TEST_REPORT.md)) · ทดสอบร่วมกับ BT-04 และ GPU แล้ว |
 | BT-05.01.02 | Export ONNX | ✅ | 3 task × FP32/FP16/INT8 |
-| BT-05.01.03 | Export TensorRT | ✅ รอยืนยัน | classification: engine file · detection / segmentation: TensorRT EP ([MODEL_CONVERSION §5](MODEL_CONVERSION.md)) · ทดสอบบน RTX 5050 |
+| BT-05.01.03 | Export TensorRT | ✅ ติ๊กแล้ว (เจ้าของโครงการอนุมัติ 2026-12-17) | classification: engine file · detection / segmentation: TensorRT EP ([MODEL_CONVERSION §5](MODEL_CONVERSION.md)) · ทดสอบบน RTX 5050 |
 | BT-05.01.04 | Export OpenVINO | ✅ | 3 task |
 | BT-05.01.05 | Export TFLite | 🟡 บางส่วน | classification ผ่าน · R-CNN onnx2tf แปลงไม่ได้ |
 | BT-05.01.06 | Hailo HEF | ⛔ BLOCKED | DFC Linux-only · L-02 |

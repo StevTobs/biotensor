@@ -8,6 +8,9 @@ import {
   mimeTypeFor,
   resolveAppRequest,
   restoreWindowState,
+  nextZoom,
+  zoomKey,
+  MIN_WINDOW,
 } from '../../electron/main/policy';
 
 const root = path.resolve('fixture-root');
@@ -97,7 +100,18 @@ describe('restoreWindowState', () => {
   const screens = [{ x: 0, y: 0, width: 1920, height: 1040 }];
   it('restores a valid state', () => {
     const saved = { bounds: { x: 100, y: 50, width: 1280, height: 800 }, maximized: true };
-    expect(restoreWindowState(saved, screens)).toEqual(saved);
+    expect(restoreWindowState(saved, screens)).toEqual({ ...saved, zoom: 0 });
+  });
+  it('keeps the app zoom, within limits', () => {
+    const bounds = { x: 100, y: 50, width: 1280, height: 800 };
+    expect(restoreWindowState({ bounds, zoom: -1 }, screens)?.zoom).toBe(-1);
+    expect(restoreWindowState({ bounds, zoom: 99 }, screens)?.zoom).toBe(3);
+    expect(restoreWindowState({ bounds, zoom: 'big' }, screens)?.zoom).toBe(0);
+  });
+  it('allows a small window', () => {
+    const small = { bounds: { x: 0, y: 0, width: MIN_WINDOW.width, height: MIN_WINDOW.height } };
+    expect(MIN_WINDOW.width).toBeLessThanOrEqual(800);
+    expect(restoreWindowState(small, screens)).not.toBeNull();
   });
   it.each([
     ['damaged file', 'garbage'],
@@ -111,5 +125,31 @@ describe('restoreWindowState', () => {
   it('accepts a window on a second monitor', () => {
     const two = [...screens, { x: 1920, y: 0, width: 2560, height: 1400 }];
     expect(restoreWindowState({ bounds: { x: 2200, y: 100, width: 1400, height: 900 } }, two)).not.toBeNull();
+  });
+});
+
+describe('app zoom (Ctrl + / Ctrl - / Ctrl 0)', () => {
+  const key = (k: string, over: Partial<Parameters<typeof zoomKey>[0]> = {}) =>
+    zoomKey({ type: 'keyDown', control: true, meta: false, alt: false, key: k, code: '', ...over });
+  it('reads the keys', () => {
+    expect(key('=')).toBe('in');
+    expect(key('+')).toBe('in');
+    expect(key('-')).toBe('out');
+    expect(key('0')).toBe('reset');
+    expect(key('', { code: 'NumpadAdd' })).toBe('in');
+    expect(key('=', { control: false, meta: true })).toBe('in');
+  });
+  it('ignores keys without Ctrl, with Alt, key up and other keys', () => {
+    expect(key('=', { control: false })).toBeNull();
+    expect(key('=', { alt: true })).toBeNull();
+    expect(key('=', { type: 'keyUp' })).toBeNull();
+    expect(key('z')).toBeNull();
+  });
+  it('steps within limits', () => {
+    expect(nextZoom(0, 'in')).toBe(0.5);
+    expect(nextZoom(0, 'out')).toBe(-0.5);
+    expect(nextZoom(3, 'in')).toBe(3);
+    expect(nextZoom(-3, 'out')).toBe(-3);
+    expect(nextZoom(2, 'reset')).toBe(0);
   });
 });

@@ -25,7 +25,8 @@ import {
 import { useT } from '../i18n';
 import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
-import { call, useLoad, workErrorMessage } from '../work/work';
+import { call, workErrorMessage } from '../work/work';
+import { ImagePager, usePagedImages } from './ImagePager';
 import {
   BOX_HANDLES,
   boxHandlePoint,
@@ -49,7 +50,6 @@ import {
   type Grip,
 } from './geometry';
 
-const BATCH = 200;
 const SAVE_DELAY_MS = 700;
 const HISTORY_MAX = 50;
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
@@ -118,12 +118,8 @@ export function ShapeEditor({
   const readOnly = project.read_only;
   const tools = toolsFor(project.task, assist);
   const [filter, setFilter] = useState<ImageFilter>('all');
-  const [index, setIndex] = useState(0);
-  const listImages = useCallback(() => call('dataset.list', { offset: 0, limit: BATCH, filter }), [filter]);
-  const { value: list, error: listError, reload: reloadList } = useLoad(listImages);
-  const items = list?.items ?? [];
-  const at = Math.max(0, Math.min(index, items.length - 1));
-  const item = items[at] ?? null;
+  const pages = usePagedImages(filter);
+  const { at, total, item, go: setIndex, reload: reloadList, error: listError } = pages;
 
   const [tool, setTool] = useState<Tool>('box');
   const [classId, setClassId] = useState<number | null>(null);
@@ -586,7 +582,7 @@ export function ShapeEditor({
     ]);
   };
   const copyPrevious = async () => {
-    const prev = items[at - 1];
+    const prev = pages.previous;
     if (!prev) return;
     const res = await call('annotation.shapes', { image_id: prev.id });
     if (res.ok) paste(res.value.shapes);
@@ -651,7 +647,7 @@ export function ShapeEditor({
     else if (e.key === '+' || e.key === '=') setZoom((z) => ZOOMS.find((v) => v > z) ?? z);
     else if (e.key === '-') setZoom((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z);
     else if (e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey ? 10 : 1)) e.preventDefault();
-    else if (e.key === 'ArrowRight') setIndex(Math.min(at + 1, Math.max(items.length - 1, 0)));
+    else if (e.key === 'ArrowRight') setIndex(at + 1);
     else if (e.key === 'ArrowLeft') setIndex(Math.max(at - 1, 0));
   };
 
@@ -712,12 +708,9 @@ export function ShapeEditor({
           </select>
         </label>
         <span className="work__summary">
-          {items.length === 0
+          {total === 0
             ? tr('ไม่มีรูป', 'No images')
-            : tr(
-                `รูปที่ ${String(at + 1)} จาก ${String(list?.total ?? 0)}`,
-                `Image ${String(at + 1)} of ${String(list?.total ?? 0)}`,
-              )}
+            : tr(`รูปที่ ${String(at + 1)} จาก ${String(total)}`, `Image ${String(at + 1)} of ${String(total)}`)}
         </span>
         <span className="work__summary" data-testid="shape-save-status" aria-live="polite">
           {status === 'saved'
@@ -730,9 +723,9 @@ export function ShapeEditor({
 
       {!item || !size ? (
         <div className="bt-empty" data-testid="annotation-done">
-          {items.length === 0 && filter === 'all'
+          {total === 0 && filter === 'all'
             ? tr('ยังไม่มีรูปภาพ นำเข้าที่หน้า Dataset', 'No images yet. Import them on the Dataset page.')
-            : items.length === 0
+            : total === 0
               ? tr('ไม่มีรูปในตัวกรองนี้', 'No images in this filter')
               : tr('กำลังโหลด…', 'Loading…')}
         </div>
@@ -1166,13 +1159,14 @@ export function ShapeEditor({
             <button
               type="button"
               className="bt-btn bt-btn--ghost"
-              disabled={at + 1 >= items.length}
+              disabled={at + 1 >= total}
               onClick={() => {
                 setIndex(at + 1);
               }}
             >
               {tr('ถัดไป', 'Next')} →
             </button>
+            <ImagePager at={at} total={total} onGo={setIndex} />
             <span className="work__hint">
               {tr(
                 'คีย์ลัด: 1–9 Class · Delete ลบ · Ctrl+C / Ctrl+V คัดลอก · Ctrl+Z / Ctrl+Y ย้อน / ทำซ้ำ · + / − ซูม · ← / → เปลี่ยนรูป (เครื่องมือเลือก: ลูกศรเลื่อนกรอบ)',

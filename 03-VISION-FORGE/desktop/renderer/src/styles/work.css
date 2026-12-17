@@ -914,3 +914,61 @@
 .shape__hint {
   margin: 0;
 }
+
+/* ---------------------------------------------------------------- image pager (Annotation Studio) */
+
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bt-space-1);
+}
+
+.pager__num {
+  min-width: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--bt-border);
+  border-radius: var(--bt-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pager__num:focus-visible {
+  outline: 2px solid var(--bt-focus);
+  outline-offset: 1px;
+}
+
+.pager__num:hover {
+  border-color: var(--bt-accent);
+}
+
+.pager__num--on {
+  background: var(--bt-accent);
+  border-color: var(--bt-accent);
+  color: var(--bt-on-accent);
+  font-weight: 600;
+}
+
+.pager__gap {
+  padding: 0 0.25rem;
+  opacity: 0.6;
+}
+
+.pager__go {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-1);
+  margin-left: var(--bt-space-2);
+}
+
+.pager__go label {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-1);
+}
+
+.pager__input {
+  width: 6rem;
+}

@@ -38,7 +38,11 @@ export function trackWindowState(win: BrowserWindow, restored: Rect | null): () 
     win.on('resize', update);
     win.on('move', update);
   });
-  return () => ({ bounds: normal, maximized: !win.isDestroyed() && win.isMaximized() });
+  return () => ({
+    bounds: normal,
+    maximized: !win.isDestroyed() && win.isMaximized(),
+    zoom: win.isDestroyed() ? 0 : win.webContents.getZoomLevel(),
+  });
 }
 
 /**

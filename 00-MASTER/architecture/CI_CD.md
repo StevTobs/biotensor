@@ -13,6 +13,7 @@
 | License Server schema | โหลด schema เข้า PostgreSQL 16 จริงและรัน constraint tests (1 device ต่อ seat, trial 1 ครั้ง ฯลฯ) |
 | Design tokens and brand assets | `tokens.css` ตรงกับ `tokens.json` + contrast WCAG 30 คู่ · SVG โลโก้สร้างซ้ำได้ตรงกับที่ commit |
 | Website | `astro check` (TypeScript) + `npm run build` |
+| Vision Runtime (BT-05) | ruff + pytest ของ Runtime engine (รวมกล้อง / RTSP หลุดแล้วเชื่อมต่อใหม่แบบจำลอง) · Player: ESLint, Prettier, typecheck, Vitest, `npm audit --audit-level=high` บน Windows runner |
 
 **เพิ่ม job ต่อระบบเมื่อเริ่ม Step นั้น:** BT-03 (ruff, mypy, pytest + PostgreSQL, schemathesis เทียบ OpenAPI), BT-04 (ESLint, Vitest, pytest Engine แบบ CPU, Playwright Electron), BT-05 (pytest Runtime + โหลด `.btpkg` ตัวอย่าง)
 

@@ -153,8 +153,7 @@ def test_signature_policy(make_pkg: Any, signing_key: Any) -> None:
 
 @pytest.mark.parametrize("prefer", ["onnx", "openvino"])
 def test_extracted_files_are_removed_on_close(prefer: str, make_pkg: Any, tmp_path: Path) -> None:
-    if prefer == "openvino":
-        pytest.importorskip("openvino")
+    pytest.importorskip("openvino")  # the package holds an OpenVINO copy, which needs openvino to build
     work = tmp_path / "work"
     work.mkdir()
     m = load_package(make_pkg("detection", openvino=True), work_dir=work, prefer=prefer, device="cpu")

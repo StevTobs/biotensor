@@ -25,6 +25,12 @@ from biotensor_runtime.pipeline import open_picture
 PICTURE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 VIDEO_EXT = {".mp4", ".avi", ".mov", ".mkv", ".m4v", ".wmv"}
 BACKOFF = (1, 2, 4, 8, 16, 30)
+OPEN_TIMEOUT_MS = 10_000  # RTSP/HTTP: give up connecting after 10 s, then back off and retry
+READ_TIMEOUT_MS = 5_000  # RTSP/HTTP: no frame for 5 s = signal lost (measured: FFmpeg default is 30 s)
+
+
+def stream_timeouts(cv2: Any) -> list[int]:
+    return [cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, OPEN_TIMEOUT_MS, cv2.CAP_PROP_READ_TIMEOUT_MSEC, READ_TIMEOUT_MS]
 
 
 @dataclass
@@ -98,7 +104,14 @@ def frames(
         cv2 = _cv2()
         target: int | str = int(source) if source.isdigit() else source
         label = f"camera{source}" if source.isdigit() else "stream"  # never echo a URL: it may hold a password
-        yield from _video(lambda: cv2.VideoCapture(target), label, live=True, every=every, max_frames=max_frames, sleep=sleep, stop=stop)
+
+        def open_cap() -> Any:
+            if isinstance(target, int):
+                return cv2.VideoCapture(target)
+            # A camera that goes silent (cable pulled, no TCP reset) would block read() for FFmpeg's 30 s default.
+            return cv2.VideoCapture(target, cv2.CAP_FFMPEG, stream_timeouts(cv2))
+
+        yield from _video(open_cap, label, live=True, every=every, max_frames=max_frames, sleep=sleep, stop=stop)
         return
     path = Path(source)
     if path.is_dir():

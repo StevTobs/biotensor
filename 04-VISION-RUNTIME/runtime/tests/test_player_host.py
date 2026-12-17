@@ -366,6 +366,125 @@ def test_rtsp_drop_reconnects_without_leaking_the_address(tmp_path: Path, make_p
     assert "S3cretPass" not in out.getvalue() and "S3cretPass" not in capsys.readouterr().err
 
 
+def test_camera_drops_mid_stream_then_recovers(tmp_path: Path, make_pkg: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """BT-06.02.19: frames stop, the camera is gone for two tries, then it is back and frames continue."""
+    cv2 = pytest.importorskip("cv2")
+    from biotensor_runtime import sources
+
+    monkeypatch.setattr(sources, "BACKOFF", (0.05, 0.05, 0.05, 0.05, 0.05, 0.05))
+    red = np.zeros((48, 64, 3), np.uint8)
+    red[:, :, 2] = 220  # BGR red
+    opens = itertools.count()
+
+    class Camera:
+        """Open 0: three frames then the signal is lost · opens 1-2: unplugged · open 3+: back."""
+
+        def __init__(self, *_a: Any, **_k: Any) -> None:
+            self.k = next(opens)
+            self.left = 3 if self.k == 0 else 10_000
+
+        def isOpened(self) -> bool:  # noqa: N802 - OpenCV name
+            return self.k not in (1, 2)
+
+        def read(self) -> tuple[bool, Any]:
+            if self.left <= 0:
+                return False, None
+            self.left -= 1
+            time.sleep(0.01)
+            return True, red.copy()
+
+        def release(self) -> None:
+            return None
+
+    monkeypatch.setattr(cv2, "VideoCapture", Camera)
+    host, out = make_host(tmp_path)
+    ok(call(host, out, "model.open", {"path": str(make_pkg("detection"))}))
+    ok(call(host, out, "stream.start", {"kind": "webcam", "index": 0}))
+    end = time.time() + 30
+    while time.time() < end and sum(m.get("method") == "stream.frame" for m in out.messages()) < 8:
+        time.sleep(0.02)
+    ok(call(host, out, "stream.stop"))
+    assert wait_status(out, {"stopped"})
+    events = [m for m in out.messages() if m.get("method") in ("stream.status", "stream.frame")]
+    states = [m["params"]["state"] for m in events if m["method"] == "stream.status"]
+    frames = [m["params"] for m in events if m["method"] == "stream.frame"]
+    assert states[0] == "running" and states[-1] == "stopped"
+    assert "error" not in states
+    assert states.count("reconnecting") >= 3  # drop + two failed opens
+    first_drop = next(i for i, m in enumerate(events) if m["method"] == "stream.status" and m["params"]["state"] == "reconnecting")
+    assert sum(m["method"] == "stream.frame" for m in events[:first_drop]) == 3
+    back = [i for i, s in enumerate(states) if s == "running"]
+    assert len(back) >= 2  # "running" again once frames flow after the drop
+    assert len(frames) >= 8 and [f["count"] for f in frames] == list(range(1, len(frames) + 1))
+    assert all(f["result"]["results"] for f in frames)  # inference kept working after reconnect
+    assert all(f["result"]["image_name"].startswith("camera#") for f in frames)  # label, never the source
+
+
+def test_silent_network_camera_is_detected_and_reconnected(tmp_path: Path, make_pkg: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """BT-06.02.19 with real OpenCV/FFmpeg: a local MJPEG 'camera' sends 3 frames then goes silent without
+    closing the socket (cable pulled). The read timeout must notice, reconnect, and frames must flow again."""
+    import socket
+    import threading
+
+    cv2 = pytest.importorskip("cv2")
+    from biotensor_runtime import sources
+
+    monkeypatch.setattr(sources, "READ_TIMEOUT_MS", 1500)
+    monkeypatch.setattr(sources, "BACKOFF", (0.1, 0.1, 0.1, 0.1, 0.1, 0.1))
+    bgr = np.zeros((48, 64, 3), np.uint8)
+    bgr[:, :, 2] = 220
+    jpg = cv2.imencode(".jpg", bgr)[1].tobytes()
+    part = b"--f\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(jpg) + jpg + b"\r\n"
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(5)
+    done = threading.Event()
+    conns = itertools.count()
+
+    def handle(c: socket.socket, k: int) -> None:
+        with c:
+            try:
+                c.recv(4096)
+                c.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=f\r\n\r\n")
+                for _ in range(3 if k == 0 else 10_000):
+                    if done.is_set():
+                        return
+                    c.sendall(part)
+                    time.sleep(0.05)
+                done.wait(60)  # first connection: silent, socket stays open
+            except OSError:
+                return
+
+    def serve() -> None:
+        srv.settimeout(0.2)
+        while not done.is_set():
+            try:
+                c, _ = srv.accept()
+            except OSError:
+                continue
+            threading.Thread(target=handle, args=(c, next(conns)), daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    host, out = make_host(tmp_path)
+    try:
+        ok(call(host, out, "model.open", {"path": str(make_pkg("detection"))}))
+        ok(call(host, out, "stream.start", {"kind": "rtsp", "url": f"http://127.0.0.1:{srv.getsockname()[1]}/cam.mjpg"}))
+        end = time.time() + 60
+        while time.time() < end and sum(m.get("method") == "stream.frame" for m in out.messages()) < 8:
+            time.sleep(0.05)
+        ok(call(host, out, "stream.stop"))
+        assert wait_status(out, {"stopped"})
+    finally:
+        done.set()
+        srv.close()
+    events = [m for m in out.messages() if m.get("method") in ("stream.status", "stream.frame")]
+    states = [m["params"]["state"] for m in events if m["method"] == "stream.status"]
+    assert "error" not in states and "reconnecting" in states
+    drop = next(i for i, m in enumerate(events) if m["method"] == "stream.status" and m["params"]["state"] == "reconnecting")
+    assert sum(m["method"] == "stream.frame" for m in events[:drop]) == 3
+    assert sum(m["method"] == "stream.frame" for m in events[drop:]) >= 5  # frames again after reconnecting
+
+
 def test_stream_requests_are_checked(tmp_path: Path, make_pkg: Any) -> None:
     host, out = make_host(tmp_path)
     assert err(call(host, out, "stream.start", {"kind": "folder", "path": str(tmp_path)})) == "BT-RUN-0304"

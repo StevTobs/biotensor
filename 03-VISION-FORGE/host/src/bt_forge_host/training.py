@@ -781,12 +781,30 @@ class TrainingService:
     def label_images(self, job: Job, workdir: Path, artifact: Path, items: list[dict[str, Any]],
                      threshold: float, share: float = 0.95) -> list[dict[str, Any]] | None:
         """Runs the engine `label` command on pictures; returns one result per picture, None when cancelled."""
+        return self._label(job, workdir, items, share, "label", "--artifact", str(artifact),
+                           "--threshold", str(threshold))
+
+    def coco_label_images(self, job: Job, workdir: Path, weights: Path, sha256: str, mapping: dict[str, str],
+                          items: list[dict[str, Any]], threshold: float,
+                          share: float = 0.95) -> list[dict[str, Any]] | None:
+        """BT-04.04.12 Runs the ready-made COCO detector (engine `coco-label`) for the matched Classes."""
+        workdir.mkdir(parents=True, exist_ok=True)
+        mp = workdir / f"label-{job.id}-map.json"
+        mp.write_text(json.dumps(mapping), encoding="utf-8")
+        try:
+            return self._label(job, workdir, items, share, "coco-label", "--weights", str(weights),
+                               "--sha256", sha256, "--map", str(mp), "--threshold", str(threshold))
+        finally:
+            with contextlib.suppress(OSError):
+                mp.unlink(missing_ok=True)
+
+    def _label(self, job: Job, workdir: Path, items: list[dict[str, Any]], share: float,
+               *args: str) -> list[dict[str, Any]] | None:
         workdir.mkdir(parents=True, exist_ok=True)
         lst, out = workdir / f"label-{job.id}.json", workdir / f"label-{job.id}-out.json"
         lst.write_text(json.dumps(items), encoding="utf-8")
         try:
-            proc = self._spawn("label", "--artifact", str(artifact), "--list", str(lst), "--out", str(out),
-                               "--threshold", str(threshold))
+            proc = self._spawn(*args, "--list", str(lst), "--out", str(out))
             self._procs[job.id] = proc
             job.on_cancel = proc.kill
             error: dict[str, Any] | None = None

@@ -425,6 +425,19 @@ You need at least one model of this Project that has been trained and exported.
 5. Results are saved as model suggestions waiting for review. Manual work is never replaced.
 6. Handle suggestions with **Accept all**, **Reject all** (not used for training), **Remove unreviewed suggestions**, or one by one as in section 6.4.
 
+#### Ready-made AI (COCO) for Detection Projects, no training
+
+Works right away when the objects are among the 80 everyday kinds the COCO dataset knows, e.g. person, car, truck, bus, motorcycle, bicycle, dog, cat, bottle, chair.
+
+1. Name the Class after the object, in English (car, cars, Car all work) or common Thai words · a Class named vehicle collects car, truck, bus and motorcycle.
+2. The card shows which Class matches which object. Click **Box the unlabelled pictures**.
+3. The first time, the app downloads a model of about 78 MB from download.pytorch.org and checks its SHA-256 before use (the model only; your pictures never leave this computer). Later runs do not download again.
+4. Results are suggestions waiting for review, as in steps 5–6 above.
+
+For special objects (such as defects) use **Learn and suggest** instead. When the Project's model finds nothing yet, the card says to label more (for Detection at least 20–50 pictures per Class) or lower the confidence threshold.
+
+Credit: Faster R-CNN MobileNetV3 model from torchvision (BSD-3-Clause), trained on the COCO dataset © COCO Consortium (CC BY 4.0) · computers without internet (installed from an Offline Pack) cannot use this part yet.
+
 ### 7.2 Smart Select for Segmentation
 
 1. Choose the **Smart Select (M)** tool.

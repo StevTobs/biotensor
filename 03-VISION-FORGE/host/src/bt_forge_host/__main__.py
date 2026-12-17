@@ -63,7 +63,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
             and follow_base_python(ai_home / ".venv", Path(sys.executable)):
         ai_python, ai_dir = venv_python(ai_home / ".venv"), ai_home
     training = TrainingService(projects, jobs, ai_python, ai_dir, data_dir / "weights")
-    autolabel = AutoLabelService(projects, jobs, dataset, shapes, training)
+    autolabel = AutoLabelService(projects, jobs, dataset, shapes, training, weights_manifest, data_dir / "weights")
     segment_assist = SegmentAssistService(projects)
     workflow = WorkflowService(projects, jobs, training, service.check_workflow)
     training.tools = tools

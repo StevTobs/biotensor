@@ -195,9 +195,16 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     }
     return out;
   }),
-  'annotation.autoLabel': only(['name', 'threshold', 'scope', 'image_ids'], (r) => {
-    if (!isExportName(r['name'])) return null;
-    const out: Record<string, unknown> = { name: r['name'] };
+  'annotation.autoLabel': only(['name', 'source', 'threshold', 'scope', 'image_ids'], (r) => {
+    const out: Record<string, unknown> = {};
+    if (r['source'] === 'coco') {
+      if (r['name'] !== undefined) return null;
+      out['source'] = 'coco';
+    } else {
+      if (r['source'] !== undefined && r['source'] !== 'model') return null;
+      if (!isExportName(r['name'])) return null;
+      out['name'] = r['name'];
+    }
     const th = r['threshold'];
     if (th !== undefined) {
       if (!isNum(th) || th < 0.05 || th > 0.99) return null;
@@ -217,6 +224,7 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     return out;
   }),
   'annotation.clearSuggestions': none,
+  'annotation.cocoInfo': none,
   'annotation.quality': none,
   'dataset.quality': none,
   'dataset.qualityReport': none,

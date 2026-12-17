@@ -14,6 +14,21 @@ import {
 const JOB = '7a3c2f4e-0000-4000-8000-000000000001';
 
 describe('work IPC params', () => {
+  it('BT-04.04.12 auto label takes a model name or the COCO source, never both', () => {
+    expect(isWorkMethod('annotation.cocoInfo')).toBe(true);
+    expect(sanitizeWorkParams('annotation.cocoInfo', {})).toEqual({});
+    expect(sanitizeWorkParams('annotation.autoLabel', { source: 'coco', threshold: 0.4 })).toEqual({
+      source: 'coco',
+      threshold: 0.4,
+    });
+    expect(sanitizeWorkParams('annotation.autoLabel', { name: 'model-1', source: 'model' })).toEqual({
+      name: 'model-1',
+    });
+    expect(sanitizeWorkParams('annotation.autoLabel', { name: 'model-1', source: 'coco' })).toBeNull();
+    expect(sanitizeWorkParams('annotation.autoLabel', { source: 'yolo', name: 'model-1' })).toBeNull();
+    expect(sanitizeWorkParams('annotation.autoLabel', {})).toBeNull();
+  });
+
   it('knows only the listed methods', () => {
     expect(isWorkMethod('dataset.list')).toBe(true);
     expect(isWorkMethod('train.start')).toBe(true);

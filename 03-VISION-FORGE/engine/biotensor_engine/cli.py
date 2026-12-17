@@ -330,6 +330,13 @@ def cmd_label(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) 
     emit({"event": "result", "images": len(results)})
 
 
+def cmd_coco_label(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
+    """BT-04.04.12: suggest boxes with the ready-made COCO detector for Classes that match a COCO name."""
+    from biotensor_engine.coco_label import cmd
+
+    cmd(args, emit)
+
+
 def cmd_speed(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) -> None:
     """BT-04.06.13: time one picture through an exported model (batch 1, after warm-up) on CPU or GPU."""
     import statistics
@@ -416,6 +423,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--threshold", type=float, default=0.5)
     p.add_argument("--max-objects", type=int, default=100)
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
+    p = sub.add_parser("coco-label")
+    p.add_argument("--weights", required=True)
+    p.add_argument("--sha256", required=True)
+    p.add_argument("--map", required=True)
+    p.add_argument("--list", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--max-objects", type=int, default=100)
+    p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     p = sub.add_parser("speed")
     p.add_argument("--artifact", required=True)
     p.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
@@ -431,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
     emit = _emitter(_protocol_stream())
     commands = {"probe": cmd_probe, "train": cmd_train, "export": cmd_export, "predict": cmd_predict,
                 "targets": cmd_targets, "convert": cmd_convert, "package": cmd_package, "verify": cmd_verify,
-                "label": cmd_label, "speed": cmd_speed, "benchmark": cmd_benchmark}
+                "label": cmd_label, "coco-label": cmd_coco_label, "speed": cmd_speed, "benchmark": cmd_benchmark}
     from biotensor_engine.errors import EngineError, TrainErrorCode
 
     try:

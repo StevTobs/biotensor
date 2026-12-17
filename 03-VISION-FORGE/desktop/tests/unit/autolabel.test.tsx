@@ -114,7 +114,13 @@ describe('Auto Label panel', () => {
     expect(await screen.findByTestId('autolabel-note', {}, { timeout: 5000 })).toHaveTextContent('3');
     const calls = work.state.calls
       .map((c) => c.method)
-      .filter((m) => !m.startsWith('job.') && !m.endsWith('.list') && m !== 'annotation.pending');
+      .filter(
+        (m) =>
+          !m.startsWith('job.') &&
+          !m.endsWith('.list') &&
+          m !== 'annotation.pending' &&
+          m !== 'annotation.cocoInfo',
+      );
     expect(calls).toEqual(['train.start', 'train.runs', 'export.run', 'annotation.autoLabel']);
     expect(work.state.calls.find((c) => c.method === 'train.start')?.params).toEqual({
       epochs: 15,
@@ -181,5 +187,83 @@ describe('Auto Label panel', () => {
         review: 'accepted',
       }),
     );
+  });
+
+  it('offers the ready-made COCO detector for matching Classes (no training)', async () => {
+    const work = setup(workBridge(fakeWork({ exports: [] })));
+    render(
+      <AutoLabelPanel
+        project={openProject({ task: 'detection' })}
+        license={PRO}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(await screen.findByTestId('autolabel-coco-matches')).toHaveTextContent('car');
+    expect(screen.getByTestId('autolabel-coco-download')).toHaveTextContent('78 MB');
+    expect(screen.getByTestId('autolabel-coco-credit')).toHaveTextContent('COCO');
+    await userEvent.click(screen.getByTestId('autolabel-coco-start'));
+    await waitFor(() =>
+      expect(work.state.calls.find((c) => c.method === 'annotation.autoLabel')?.params).toEqual({
+        source: 'coco',
+        threshold: 0.5,
+        scope: 'unlabeled',
+      }),
+    );
+    expect(await screen.findByTestId('autolabel-note')).toHaveTextContent('3');
+  });
+
+  it('explains how to name Classes when none matches COCO', async () => {
+    setup(
+      workBridge(
+        fakeWork({
+          coco: { available: true, task_ok: true, matches: [], downloaded: true, bytes: 1 },
+        }),
+      ),
+    );
+    render(
+      <AutoLabelPanel
+        project={openProject({ task: 'detection' })}
+        license={PRO}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(await screen.findByTestId('autolabel-coco-nomatch')).toHaveTextContent('person');
+    expect(screen.queryByTestId('autolabel-coco-start')).not.toBeInTheDocument();
+  });
+
+  it('does not offer COCO to classification projects', async () => {
+    const work = setup(workBridge(fakeWork({ exports: [] })));
+    render(
+      <AutoLabelPanel
+        project={openProject({ task: 'classification' })}
+        license={PRO}
+        onChanged={() => undefined}
+      />,
+    );
+    expect(await screen.findByTestId('autolabel-cycle')).toBeInTheDocument();
+    expect(screen.queryByTestId('autolabel-coco')).not.toBeInTheDocument();
+    expect(work.state.calls.some((c) => c.method === 'annotation.cocoInfo')).toBe(false);
+  });
+
+  it('says why nothing was suggested and what to do', async () => {
+    setup(
+      workBridge(
+        fakeWork({
+          exports: [MODEL],
+          autoLabelResult: { images: 5, labelled: 0, suggestions: 0, unreadable: 0, unknown_classes: [] },
+        }),
+      ),
+    );
+    render(
+      <AutoLabelPanel
+        project={openProject({ task: 'detection' })}
+        license={PRO}
+        onChanged={() => undefined}
+      />,
+    );
+    await userEvent.click(await screen.findByTestId('autolabel-start'));
+    const note = await screen.findByTestId('autolabel-note');
+    expect(note).toHaveTextContent('20–50');
+    expect(note).toHaveTextContent('COCO');
   });
 });

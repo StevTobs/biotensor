@@ -194,6 +194,15 @@ function workErrors(code: string): string | undefined {
       'ชุดติดตั้งออฟไลน์ใช้ไม่ได้ (ไฟล์ไม่ครบ ถูกแก้ไข หรือเป็นของรุ่นอื่น) ขอชุดใหม่จากทีม IT หรือ BIOTENSOR แล้วคัดลอกทั้งโฟลเดอร์อีกครั้ง',
       'The offline pack cannot be used (missing or changed files, or made for another version). Get a new pack from your IT team or BIOTENSOR and copy the whole folder again.',
     ],
+    'BT-ENG-2122': [
+      'โมเดลนี้ Train มาสำหรับ Project คนละประเภท',
+      'This model was trained for another kind of Project',
+    ],
+    'BT-ENG-2123': ['ไม่มีรูปที่ต้องติดป้ายแล้ว', 'There are no pictures left to label'],
+    'BT-ENG-2124': [
+      'Auto Label กำลังทำงานอยู่ รอให้เสร็จก่อน',
+      'Auto Label is already running. Wait for it to finish.',
+    ],
     'BT-ENG-3002': ['ข้อมูลไม่พอสำหรับ Train', 'Not enough data for Training'],
     'BT-ENG-3003': ['มีรูปภาพที่อ่านไม่ได้ใน Dataset', 'The Dataset contains images that cannot be read'],
     'BT-ENG-3004': ['ยังไม่ได้ติดตั้งน้ำหนักโมเดลตั้งต้น (Pretrained)', 'Pretrained model weights are not installed'],
@@ -247,6 +256,31 @@ export function workErrorMessage(error: ForgeError): string {
         `The AI Engine failed (${error.engine_code ?? error.code})`,
       )
     );
+  }
+  if (error.code === 'BT-ENG-2125')
+    return error.reason === 'task'
+      ? t(
+          'AI สำเร็จรูป (COCO) ใช้ได้กับ Project แบบ Detection เท่านั้น',
+          'The ready-made AI (COCO) works with Detection Projects only',
+        )
+      : t(
+          'ไม่มีชื่อ Class ที่ตรงกับวัตถุที่ COCO รู้จัก ตั้งชื่อ Class เป็นชื่อวัตถุ เช่น car, person, dog, bottle',
+          'No Class name matches an object COCO knows. Name Classes after the object, e.g. car, person, dog, bottle',
+        );
+  if (error.code === 'BT-ENG-2126') {
+    if (error.reason === 'network')
+      return t(
+        'ดาวน์โหลดโมเดล COCO ไม่สำเร็จ ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่',
+        'Could not download the COCO model. Check the internet connection and try again.',
+      );
+    if (error.reason === 'checksum')
+      return t(
+        'ไฟล์โมเดล COCO ที่ดาวน์โหลดไม่ตรงกับที่รับรองไว้ จึงไม่ถูกใช้ ลองใหม่อีกครั้ง',
+        'The downloaded COCO model does not match the pinned file and was not used. Try again.',
+      );
+    if (error.reason === 'space')
+      return t('บันทึกโมเดล COCO ไม่ได้ (ดิสก์อาจเต็ม)', 'Could not save the COCO model (the disk may be full)');
+    return t('รุ่นนี้ไม่มี AI สำเร็จรูป (COCO)', 'This build has no ready-made AI (COCO)');
   }
   if (error.code === 'BT-ENG-2403') {
     if (error.reason === 'network')

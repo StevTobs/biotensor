@@ -8,12 +8,14 @@ Run on a machine WITH internet, from 03-VISION-FORGE/desktop:
 The result is a folder `BIOTENSOR-AI-Engine-Offline-<variant>-<platform>/` with
 
     offline-pack.json   format, PyTorch pins, platform and the SHA-256 of every file
-    wheels/             PyTorch, torchvision and every package the AI engine needs (Windows, Python 3.12)
+    wheels/             PyTorch, torchvision and every package the AI engine needs (Windows, Python 3.12): exactly
+                        the files of config/ai-requirements/windows-x64-<variant>.txt, checked against its hashes
     weights/            the pinned pretrained weights (checked against weights.json while downloading)
 
 Copy the whole folder to the offline machine (USB drive or file share) and pick it in Vision Forge:
 Home → สถานะระบบ → AI Engine → "ติดตั้งจากชุดออฟไลน์". Only public packages and weights are in the pack:
-no licence, customer data or keys.
+no licence, customer data or keys. The app installs the wheels against the hashes of the list inside the installer
+(BT-06.02.33 F-3), so a pack made for another app version is refused: make a new pack after the list changes.
 """
 from __future__ import annotations
 
@@ -25,6 +27,8 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
+
+from lock_ai_requirements import OUT as LISTS
 
 from bt_forge_host.ai_setup import (
     PACK_FORMAT,
@@ -38,23 +42,9 @@ from bt_forge_host.ai_setup import (
 
 HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent.parent / "engine"
-SHARED_PACKAGE = HERE.parent.parent.parent / "07-SHARED" / "shared-sdk" / "btpkg"
 WEIGHTS_JSON = ENGINE / "biotensor_engine" / "models" / "weights.json"
 PIP = "pip==25.3"
 TARGET = ["--platform", "win_amd64", "--python-version", "3.12", "--only-binary=:all:"]
-
-
-def engine_requirements() -> list[str]:
-    """The engine's own runtime dependencies other than torch / torchvision (those come from the PyTorch index)."""
-    import tomllib
-
-    def deps(pyproject: Path) -> list[str]:
-        return tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["dependencies"]
-
-    # biotensor-package (07-SHARED) is not on PyPI: its wheel ships next to the engine wheel, so only its own
-    # dependencies go into the pack.
-    names = deps(ENGINE / "pyproject.toml") + deps(SHARED_PACKAGE / "pyproject.toml")
-    return [d.split("#")[0].strip() for d in names if not d.startswith(("torch", "torchvision", "biotensor-"))]
 
 
 def download(args: list[str], dest: Path) -> None:
@@ -93,8 +83,9 @@ def main() -> int:
     wheels.mkdir(parents=True)
     weights.mkdir()
 
-    download(["--index-url", TORCH_INDEX[a.variant], *TORCH], wheels)
-    download(["--index-url", PYPI, *engine_requirements()], wheels)
+    # exactly the locked list the installer checks against (torch from the PyTorch index, the rest from PyPI)
+    download(["--require-hashes", "--no-deps", "--index-url", PYPI, "--extra-index-url", TORCH_INDEX[a.variant],
+              "-r", str(LISTS / f"windows-x64-{a.variant}.txt")], wheels)
 
     pinned = json.loads(WEIGHTS_JSON.read_text(encoding="utf-8"))["weights"]
     for entry in pinned.values():

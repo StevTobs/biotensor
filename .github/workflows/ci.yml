@@ -194,3 +194,34 @@ jobs:
       - run: npm test
       - run: npm audit --audit-level=high
       - run: npm run test:e2e
+
+  vision-runtime:
+    name: Vision Runtime engine and Player (BT-05)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.11.21'
+      - run: uv sync --frozen --python 3.11
+        working-directory: 04-VISION-RUNTIME/runtime
+      - run: uv run ruff check .
+        working-directory: 04-VISION-RUNTIME/runtime
+      # Camera / RTSP disconnect and reconnect (BT-06.02.19) are simulated in these tests
+      - run: uv run pytest -q
+        working-directory: 04-VISION-RUNTIME/runtime
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: 04-VISION-RUNTIME/player/package-lock.json
+      - run: npm ci
+        working-directory: 04-VISION-RUNTIME/player
+      - run: npm run lint
+        working-directory: 04-VISION-RUNTIME/player
+      - run: npm run typecheck
+        working-directory: 04-VISION-RUNTIME/player
+      - run: npm test
+        working-directory: 04-VISION-RUNTIME/player
+      - run: npm audit --audit-level=high
+        working-directory: 04-VISION-RUNTIME/player

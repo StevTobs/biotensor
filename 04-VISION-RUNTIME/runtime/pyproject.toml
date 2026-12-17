@@ -1,6 +1,6 @@
 [project]
 name = "biotensor-runtime"
-version = "0.1.0"
+version = "0.1.1"
 description = "BIOTENSOR Vision Runtime Free / Pro: run Vision Forge model packages locally (BT-05.01.18 / .19)"
 requires-python = ">=3.11"
 dependencies = [

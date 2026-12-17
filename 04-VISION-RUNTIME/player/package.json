@@ -2,7 +2,7 @@
   "name": "biotensor-vision-runtime",
   "productName": "BIOTENSOR Vision Runtime",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "BIOTENSOR Vision Runtime Player (BT-05): run Vision Forge model packages on this computer",
   "license": "UNLICENSED",
   "main": "dist-electron/electron/main/main.js",

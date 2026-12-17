@@ -5,4 +5,4 @@ Runtime Pro (licence ``runtime-pro``): several models in one process, REST API a
 No picture, result or model ever leaves the computer; the only network use is the optional licence refresh.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"

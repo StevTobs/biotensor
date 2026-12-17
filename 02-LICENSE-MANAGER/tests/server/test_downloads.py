@@ -143,13 +143,22 @@ def test_releases_list_shows_size_and_checksum(api, sample_release):
                              "sha256": "0" * 64}]
 
 
-def test_packaged_catalog_lists_the_real_0_1_5_installers(api, ctx, tmp_path):
+def test_packaged_catalog_lists_the_real_installers(api, ctx, tmp_path):
     """The Git catalog names the real files; without them on disk the release stays hidden (checked in production)."""
     set_setting(ctx, download_files_dir=tmp_path / "none")
     assert api.c.get("/v1/releases").json()["releases"] == []
     set_setting(ctx, download_files_dir=None)
-    (rel,) = api.c.get("/v1/releases").json()["releases"]
-    assert (rel["product"], rel["version"]) == ("vision-forge", "0.1.5")
+    releases = {r["product"]: r for r in api.c.get("/v1/releases").json()["releases"]}
+    assert set(releases) == {"vision-forge", "vision-runtime"}
+    runtime = releases["vision-runtime"]
+    assert runtime["version"] == "0.1.0"
+    assert runtime["platforms"] == ["windows-x64"]
+    (exe,) = runtime["files"]
+    assert exe["name"] == "BIOTENSOR-Vision-Runtime-Setup-0.1.0.exe"
+    assert exe["size"] == 227790584
+    assert exe["sha256"] == "dc1a2f4ed0d50c5ca3c774fe4aec8dcf5f318bc26ce3e73801c766718f7609d3"
+    rel = releases["vision-forge"]
+    assert rel["version"] == "0.1.5"
     assert rel["platforms"] == ["macos-arm64", "windows-x64"]
     files = {f["platform"]: f for f in rel["files"]}
     assert files["windows-x64"]["size"] == 208155718

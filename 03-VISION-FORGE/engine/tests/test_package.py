@@ -193,3 +193,20 @@ def test_cli_verify(converted: Callable[[str], Path], registry: ArchitectureRegi
         timeout=300,
     )
     assert out.returncode == 1 and json.loads(out.stdout.strip().splitlines()[-1])["code"] == "BT-ENG-4109"
+
+
+def test_tensorrt_ep_variant_is_packaged_as_onnx_file(
+    converted: Callable[[str], Path], registry: ArchitectureRegistry, tmp_path: Path
+) -> None:
+    """BT-05.01.03: the TensorRT EP variant keeps its .onnx name; format tensorrt, target 'ep'."""
+    from biotensor_engine.export.backends import get_backend
+
+    if get_backend("tensorrt").missing():
+        pytest.skip("TensorRT / CUDA not installed")
+    nd = converted("detection")
+    convert(ConvertRequest(nd, "tensorrt", "fp32"), registry)
+    res = build_package(_req(nd, tmp_path, variants=["tensorrt-fp32-ep", "onnx-fp32"]), registry)
+    trt, onnx_entry = res.manifest["models"]
+    assert trt["path"] == "models/tensorrt-fp32-ep.onnx" and trt["format"] == "tensorrt" and trt["target"] == "ep"
+    assert onnx_entry["format"] == "onnx"
+    assert verify_package(res.path)["signature"] == "unsigned"

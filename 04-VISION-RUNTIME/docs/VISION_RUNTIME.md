@@ -8,7 +8,7 @@ Python 3.11 + ONNX Runtime (TECH_STACK) · **ไม่มี PyTorch และ�
 
 ```text
 .btpkg → biotensor_package.open_package (ตรวจทั้งหมด, แตกไฟล์ลงโฟลเดอร์ชั่วคราวส่วนตัว)
-       → เลือกไฟล์โมเดล: TensorRT (target ตรงกับ GPU) > OpenVINO > ONNX (CUDA → DirectML → CPU) > TFLite
+       → เลือกไฟล์โมเดล: TensorRT (engine ที่ target ตรงกับ GPU หรือ graph สำหรับ TensorRT EP) > OpenVINO > ONNX (CUDA → DirectML → CPU) > TFLite
        → preprocess / decode ตาม manifest เท่านั้น → ผลลัพธ์ JSON (RUNTIME_ARCHITECTURE §3)
 ```
 

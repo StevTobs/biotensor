@@ -141,7 +141,7 @@ def build_package(request: PackageRequest, registry: ArchitectureRegistry) -> Pa
             raise _err(ConvertErrorCode.PACKAGE_INVALID, f"'{variant}' was converted from a different model.")
         target = vdesc["target"]
         main = vdir / vdesc["file"]
-        arc = f"models/{variant}{EXTENSIONS[target]}"
+        arc = f"models/{variant}{main.suffix if target == 'tensorrt' else EXTENSIONS[target]}"  # TensorRT EP: .onnx
         entry: dict[str, Any] = {**file_entry(arc, main), "format": target, "precision": vdesc["precision"]}
         files[arc] = main
         if target == "onnx" and vdesc.get("opset"):

@@ -37,7 +37,7 @@ class HailoBackend(Backend):
             return "Hailo HEF conversion needs the Hailo Dataflow Compiler, which runs on Linux only."
         return super().missing()
 
-    def hardware_tag(self, device: torch.device) -> str | None:
+    def hardware_tag(self, device: torch.device, task: str = "") -> str | None:
         return HW_ARCH
 
     def build(self, ctx: BuildContext) -> Path:

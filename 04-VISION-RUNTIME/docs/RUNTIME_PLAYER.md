@@ -52,9 +52,9 @@
 ทั้งสองใช้ชื่อ module `onnxruntime` เดียวกัน ติดตั้งในที่เดียวกันไม่ได้ จึงแยกแบบนี้:
 
 - **ตัวติดตั้ง:** ใส่เฉพาะ `onnxruntime` (CPU) · `scripts/package.mjs` หยุดถ้าพบ `onnxruntime-gpu` หรือ CUDA provider ใน bundle
-- **เครื่องที่มี driver NVIDIA** (`nvcuda.dll`): หน้า License และ GPU → **ติดตั้ง GPU pack** → ดาวน์โหลด `onnxruntime-gpu` (version เดียวกับตัว CPU, `--no-deps`) + NVIDIA CUDA 13 / cuDNN 9 จาก PyPI ด้วย `uv` ที่มากับตัวติดตั้ง ลงโฟลเดอร์ชั่วคราว → รันโมเดลทดสอบ 1 node บน `CUDAExecutionProvider` ในอีก process → ผ่านจึงสลับเข้า `%LOCALAPPDATA%\BIOTENSOR\VisionRuntime\gpu-pack` ไม่ผ่าน = ลบทิ้ง ไม่มีของค้าง
+- **เครื่องที่มี driver NVIDIA** (`nvcuda.dll`): หน้า License และ GPU → **ติดตั้ง GPU pack** → ดาวน์โหลด `onnxruntime-gpu` (version เดียวกับตัว CPU, `--no-deps`) + NVIDIA CUDA 13 / cuDNN 9 จาก PyPI ด้วย `uv` ที่มากับตัวติดตั้ง ลงโฟลเดอร์ชั่วคราว พร้อม TensorRT 10 (`tensorrt-cu13-libs`, pinned, `--no-deps`) จาก pypi.nvidia.com สำหรับ TensorRT EP (ไม่บังคับ: โหลดไม่ได้หรือเริ่มไม่ได้จะใช้ CUDA อย่างเดียว) → รันโมเดลทดสอบ 1 node บน `CUDAExecutionProvider` (และ `TensorrtExecutionProvider`) ในอีก process → ผ่านจึงสลับเข้า `%LOCALAPPDATA%\BIOTENSOR\VisionRuntime\gpu-pack` ไม่ผ่าน = ลบทิ้ง ไม่มีของค้าง
 - เริ่ม Runtime ใหม่ → host ใส่โฟลเดอร์ pack ไว้หน้าสุดของ `sys.path` **ก่อน** import onnxruntime จึงโหลดตัว GPU ตัวเดียว · ลบ pack = กลับเป็น CPU
-- ขนาด ~1.8 GB ต้องมีพื้นที่ว่าง 6 GB · ต้องใช้อินเทอร์เน็ตครั้งเดียว · ไม่ส่งข้อมูลผู้ใช้ออกไป
+- ขนาด ~1.8 GB (~4 GB รวม TensorRT) ต้องมีพื้นที่ว่าง 10 GB · ต้องใช้อินเทอร์เน็ตครั้งเดียว · ไม่ส่งข้อมูลผู้ใช้ออกไป
 - เลือก "GPU" แต่ GPU ใช้ไม่ได้ → แจ้ง `BT-RUN-0301` (เดิม ONNX Runtime จะกลับไปใช้ CPU เงียบ ๆ)
 
 ## 5. สร้างตัวติดตั้ง

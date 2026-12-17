@@ -295,7 +295,7 @@ def convert(request: ConvertRequest, registry: ArchitectureRegistry, options: Co
     native = load_native(native_dir, registry, device="cpu")  # hash-checked; raises 40xx if damaged
     desc = native.descriptor
     task, input_cfg = desc["task"], desc["input"]
-    hw = backend.hardware_tag(dev)
+    hw = backend.hardware_tag(dev, task)
     variant = variant_name(request.target, request.precision, hw)
     validate_name(variant)
     out_root = native_dir / CONVERTED_DIR

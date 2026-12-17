@@ -5,6 +5,13 @@ variant name carries the compute capability (e.g. ``tensorrt-fp16-sm120``) and t
 The network is built strongly typed: precision comes from the ONNX graph (FP32, the FP16 graph of
 BT-05.01.07, or the calibrated QDQ INT8 graph), which is the form newer TensorRT versions require.
 TensorRT is NVIDIA-licensed (AI_LICENSE_REVIEW: 🟡); it is used on the customer's computer, never shipped here.
+
+R-CNN detectors (detection, instance segmentation) cannot become a TensorRT engine file: RoiAlign needs a plugin
+library that the pip TensorRT lacks, and the post-processing has data-dependent shapes inside ``If`` subgraphs that
+the TensorRT builder refuses (MODEL_CONVERSION §5). For them the TensorRT target produces the ONNX graph for the
+ONNX Runtime TensorRT Execution Provider (variant ``tensorrt-<precision>-ep``): the Runtime builds the TensorRT
+engine for the GPU it runs on (cached) and leaves the operators in ``EP_EXCLUDED_OPS`` to CUDA. Measured on an
+RTX 5050: Faster R-CNN 361 ms CPU -> 14.5 ms, Mask R-CNN 1377 ms -> 21.5 ms per picture.
 """
 
 from __future__ import annotations
@@ -22,6 +29,9 @@ if TYPE_CHECKING:
     from biotensor_engine.export.convert import BuildContext, Runner
 
 WORKSPACE_BYTES = 1 << 30
+EP_TASKS = frozenset({"detection", "instance-segmentation"})
+EP_TAG = "ep"
+EP_EXCLUDED_OPS = ("RoiAlign", "NonMaxSuppression", "NonZero")  # run by CUDA inside the TensorRT EP session
 MAX_DYNAMIC_BATCH = 16
 
 
@@ -51,13 +61,17 @@ class TensorRtBackend(Backend):
             return "TensorRT needs an NVIDIA GPU with CUDA, which this computer does not have."
         return reason
 
-    def hardware_tag(self, device: torch.device) -> str | None:
+    def hardware_tag(self, device: torch.device, task: str = "") -> str | None:
+        if task in EP_TASKS:
+            return EP_TAG  # the engine is built by the Runtime on the GPU it runs on
         if device.type != "cuda":
             raise EngineError(ConvertErrorCode.UNSUPPORTED_TARGET, "TensorRT engines are built on a GPU: choose device cuda.")
         major, minor = torch.cuda.get_device_capability(device)
         return f"sm{major}{minor}"
 
     def build(self, ctx: BuildContext) -> Path:
+        if ctx.task in EP_TASKS:
+            return self._build_ep(ctx)
         trt = _trt()
         src = ctx.onnx_path
         if ctx.precision != "fp32":
@@ -109,7 +123,28 @@ class TensorRtBackend(Backend):
         ctx.info["tensorrt_version"] = trt.__version__
         return out
 
+    def _build_ep(self, ctx: BuildContext) -> Path:
+        from biotensor_engine.export.backends.onnx_backend import OnnxBackend
+
+        if ctx.precision == "int8":
+            raise EngineError(
+                ConvertErrorCode.UNSUPPORTED_TARGET,
+                "TensorRT for detection / segmentation models supports fp32 and fp16; int8 is available as ONNX.",
+            )
+        out = OnnxBackend().build(ctx)
+        ctx.info["execution"] = {
+            "runtime": "onnxruntime",
+            "provider": "TensorrtExecutionProvider",
+            "excluded_operators": list(EP_EXCLUDED_OPS),
+            "note": "the TensorRT engine is built for the GPU of the computer that runs the model, on first load",
+        }
+        return out
+
     def check(self, ctx: BuildContext, artifact: Path) -> list[dict[str, Any]]:
+        if artifact.suffix == ".onnx":
+            from biotensor_engine.export.backends.onnx_backend import OnnxBackend
+
+            return OnnxBackend().check(ctx, artifact)
         trt = _trt()
         runtime = trt.Runtime(_logger(trt))
         engine = runtime.deserialize_cuda_engine(artifact.read_bytes())
@@ -134,6 +169,10 @@ class TensorRtBackend(Backend):
         return checks
 
     def runner(self, artifact: Path, device: torch.device) -> Runner:
+        if artifact.suffix == ".onnx":  # TensorRT EP graph: checked here with ONNX Runtime; the GPU run is the Runtime's
+            from biotensor_engine.export.backends.onnx_backend import OnnxBackend
+
+            return OnnxBackend().runner(artifact, torch.device("cpu"))
         trt = _trt()
         runtime = trt.Runtime(_logger(trt))
         engine = runtime.deserialize_cuda_engine(artifact.read_bytes())

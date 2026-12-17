@@ -34,7 +34,7 @@ class Backend:
             return f"{self.label} conversion needs {', '.join(absent)}, which is not installed on this computer."
         return None
 
-    def hardware_tag(self, device: torch.device) -> str | None:
+    def hardware_tag(self, device: torch.device, task: str = "") -> str | None:
         return None
 
     def build(self, ctx: BuildContext) -> Path:

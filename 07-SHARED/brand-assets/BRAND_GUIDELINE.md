@@ -45,6 +45,11 @@
 - Windows: `ico/biotensor-app-icon.ico` (16, 20, 24, 32, 40, 48, 64, 128, 256) · Favicon: `ico/favicon.ico` (16, 32, 48)
 - PNG สำหรับ Installer / Store: `png/biotensor-app-icon-{16…1024}.png`
 
+**ไอคอนแยกตามผลิตภัณฑ์ (2026-12-17):** Vision Forge ใช้ไอคอนข้างบน (พื้น Deep Ink) · **Vision Runtime ใช้พื้นม่วงจาง Runtime Lavender `#E6DFF7`** สัญลักษณ์สีแบบพื้นสว่าง (Deep Ink `#070E19` + จุด Mint) เพื่อให้แยกสองโปรแกรมได้ในทาสก์บาร์ เดสก์ท็อป และตัวติดตั้ง
+- `logo/biotensor-vision-runtime-app-icon.svg` / `-small.svg` (รูปทรงเดียวกับไอคอนแอป เปลี่ยนแค่สี)
+- ไฟล์ .ico / .png ของโปรแกรมสร้างด้วย `04-VISION-RUNTIME/player/scripts/make-icon.py` (16–32 px ใช้แบบ small)
+- ห้ามใช้ไอคอนพื้น Deep Ink กับ Vision Runtime และห้ามใช้พื้นม่วงกับ Vision Forge
+
 ## 4. สี (BT-01.02.07)
 
 ค่าสีจริงอยู่ใน `07-SHARED/design-system/tokens/tokens.json` (single source of truth)

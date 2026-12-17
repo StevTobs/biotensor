@@ -321,7 +321,10 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
                 ? i.class_id === f
                 : true,
         );
-        return { total: items.length, items };
+        // like the host: one page of the list (LIMIT / OFFSET)
+        const offset = typeof params['offset'] === 'number' ? params['offset'] : 0;
+        const limit = typeof params['limit'] === 'number' ? params['limit'] : 200;
+        return { total: items.length, items: items.slice(offset, offset + limit) };
       }
       case 'dataset.stats': {
         const labeled = state.images.filter((i) => i.class_id !== null);

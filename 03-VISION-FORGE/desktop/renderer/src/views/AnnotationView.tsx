@@ -3,23 +3,16 @@
  * class and moves to the next picture, 0 clears, ← / → move. Detection and Segmentation Projects use the
  * shape editor (boxes, polygons, brush / eraser masks).
  */
-import { useCallback, useState, type KeyboardEvent } from 'react';
-import {
-  imageUrl,
-  type ForgeError,
-  type ImageItem,
-  type LicenseStatus,
-  type OpenProjectInfo,
-} from '../../../shared/ipc';
+import { useState, type KeyboardEvent } from 'react';
+import { imageUrl, type ForgeError, type LicenseStatus, type OpenProjectInfo } from '../../../shared/ipc';
 import { readOnlyMessage } from '../project/project';
 import { useT } from '../i18n';
 import { hrefFor } from '../routes';
-import { call, useLoad, workErrorMessage } from '../work/work';
+import { call, workErrorMessage } from '../work/work';
 import { useClasses } from './DatasetView';
 import { ShapeEditor } from '../annotate/ShapeEditor';
 import { AutoLabelPanel } from '../annotate/AutoLabelPanel';
-
-const BATCH = 200;
+import { ImagePager, usePagedImages } from '../annotate/ImagePager';
 
 export function AnnotationView({
   project,
@@ -32,15 +25,9 @@ export function AnnotationView({
   const [revision, setRevision] = useState(0);
   const { classes } = useClasses();
   const [onlyUnlabeled, setOnlyUnlabeled] = useState(true);
-  const [index, setIndex] = useState(0);
   const [error, setError] = useState<ForgeError | null>(null);
-  const listImages = useCallback(
-    () => call('dataset.list', { offset: 0, limit: BATCH, filter: onlyUnlabeled ? 'unlabeled' : 'all' }),
-    [onlyUnlabeled],
-  );
-  const { value, error: loadError, reload } = useLoad(listImages);
-  const items: ImageItem[] = value?.items ?? [];
-  const total = value?.total ?? 0;
+  const pages = usePagedImages(onlyUnlabeled ? 'unlabeled' : 'all');
+  const { at, total, item, go: setIndex, reload, error: loadError } = pages;
 
   if (project.task !== 'classification')
     return (
@@ -61,8 +48,6 @@ export function AnnotationView({
       </>
     );
 
-  const at = Math.max(0, Math.min(index, items.length - 1));
-  const item = items[at] ?? null;
   const readOnly = project.read_only;
 
   const setLabel = async (classId: number | null) => {
@@ -99,7 +84,7 @@ export function AnnotationView({
       const c = classes[Number(e.key) - 1];
       if (c) void setLabel(c.id);
     } else if (e.key === '0') void setLabel(null);
-    else if (e.key === 'ArrowRight') setIndex(Math.min(at + 1, Math.max(items.length - 1, 0)));
+    else if (e.key === 'ArrowRight') setIndex(at + 1);
     else if (e.key === 'ArrowLeft') setIndex(Math.max(at - 1, 0));
   };
 
@@ -207,13 +192,14 @@ export function AnnotationView({
             <button
               type="button"
               className="bt-btn bt-btn--ghost"
-              disabled={at + 1 >= items.length}
+              disabled={at + 1 >= total}
               onClick={() => {
                 setIndex(at + 1);
               }}
             >
               {tr('ถัดไป', 'Next')} →
             </button>
+            <ImagePager at={at} total={total} onGo={setIndex} />
           </div>
         </div>
       )}

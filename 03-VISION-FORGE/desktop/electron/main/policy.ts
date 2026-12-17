@@ -108,9 +108,42 @@ export interface Rect {
 export interface WindowState {
   bounds: Rect;
   maximized: boolean;
+  /** Page zoom level (0 = 100 %), see ZOOM_LIMITS. */
+  zoom?: number;
 }
 
-export const MIN_WINDOW = { width: 1024, height: 680 } as const;
+export const MIN_WINDOW = { width: 800, height: 560 } as const;
+
+/** Ctrl + / Ctrl − / Ctrl 0 zoom the whole app; one level is 20 % (Chromium): -3 ≈ 58 %, +3 ≈ 173 %. */
+export const ZOOM_LIMITS = { min: -3, max: 3, step: 0.5 } as const;
+
+export type ZoomAction = 'in' | 'out' | 'reset';
+
+/** The app zoom asked for by a key press (Ctrl / Cmd with + = − _ 0, also on the number pad), else null. */
+export function zoomKey(input: {
+  type: string;
+  control: boolean;
+  meta: boolean;
+  alt: boolean;
+  key: string;
+  code: string;
+}): ZoomAction | null {
+  if (input.type !== 'keyDown' || input.alt || !(input.control || input.meta)) return null;
+  if (input.key === '+' || input.key === '=' || input.code === 'NumpadAdd') return 'in';
+  if (input.key === '-' || input.key === '_' || input.code === 'NumpadSubtract') return 'out';
+  if (input.key === '0' || input.code === 'Numpad0') return 'reset';
+  return null;
+}
+
+export function clampZoom(level: unknown): number {
+  if (typeof level !== 'number' || !Number.isFinite(level)) return 0;
+  return Math.min(ZOOM_LIMITS.max, Math.max(ZOOM_LIMITS.min, level));
+}
+
+export function nextZoom(level: number, action: ZoomAction): number {
+  if (action === 'reset') return 0;
+  return clampZoom(clampZoom(level) + (action === 'in' ? ZOOM_LIMITS.step : -ZOOM_LIMITS.step));
+}
 export const DEFAULT_WINDOW = { width: 1440, height: 900 } as const;
 
 function isFiniteNumber(v: unknown): v is number {
@@ -141,7 +174,7 @@ export function restoreWindowState(saved: unknown, workAreas: readonly Rect[]): 
       bounds.y + 100 <= a.y + a.height,
   );
   if (!visible) return null;
-  return { bounds, maximized: s.maximized === true };
+  return { bounds, maximized: s.maximized === true, zoom: clampZoom((saved as { zoom?: unknown }).zoom) };
 }
 
 export const SPLASH_MIN_MS = 600;

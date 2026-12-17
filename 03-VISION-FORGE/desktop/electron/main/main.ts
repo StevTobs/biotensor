@@ -45,6 +45,9 @@ import {
   CONTENT_SECURITY_POLICY,
   DEFAULT_WINDOW,
   MIN_WINDOW,
+  clampZoom,
+  nextZoom,
+  zoomKey,
   SPLASH_MIN_MS,
   isAllowedExternalUrl,
   isTrustedRendererUrl,
@@ -327,6 +330,23 @@ if (!app.requestSingleInstanceLock()) {
         win.maximize();
       });
     const currentState = trackWindowState(win, saved?.bounds ?? null);
+
+    // App zoom: Ctrl + / Ctrl − / Ctrl 0 and Ctrl + mouse wheel (there is no menu on Windows to do it).
+    const zoomTo = (level: number): void => {
+      if (!win.isDestroyed()) win.webContents.setZoomLevel(clampZoom(level));
+    };
+    win.webContents.on('did-finish-load', () => {
+      zoomTo(saved?.zoom ?? 0);
+    });
+    win.webContents.on('before-input-event', (event, input) => {
+      const action = zoomKey(input);
+      if (!action) return;
+      event.preventDefault();
+      zoomTo(nextZoom(win.webContents.getZoomLevel(), action));
+    });
+    win.webContents.on('zoom-changed', (_e, direction) => {
+      zoomTo(nextZoom(win.webContents.getZoomLevel(), direction === 'in' ? 'in' : 'out'));
+    });
 
     win.on('close', () => {
       saveWindowState(currentState());

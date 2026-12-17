@@ -257,7 +257,7 @@ test('window size is remembered without drifting, and a damaged state file falls
   app = await launch(userData, server.configPath);
   page = await mainWindow(app);
   const fallback = await content();
-  expect(fallback.width).toBeGreaterThanOrEqual(1024);
+  expect(fallback.width).toBeGreaterThanOrEqual(800); // MIN_WINDOW (policy.ts); a small screen may hold it below the default
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 

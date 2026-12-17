@@ -7,7 +7,7 @@ import { DIRECT_METHODS, type Action, type DirectMethod } from '../../shared/ipc
 
 export const TIMEOUTS: Record<string, number> = {
   hello: 30_000,
-  'model.open': 180_000,
+  'model.open': 900_000, // TensorRT EP builds its engine on the first open of a model (BT-05.01.03): minutes
   'infer.image': 120_000,
   'license.sign_in': 60_000,
   'license.activate': 60_000,

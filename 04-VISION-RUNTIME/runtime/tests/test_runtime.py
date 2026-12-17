@@ -206,6 +206,71 @@ def test_candidates_skip_files_this_computer_cannot_run() -> None:
     assert got == ["models/d.onnx", "models/c.onnx"]  # on CPU fp32 first; engine for another GPU and Hailo skipped
 
 
+def test_tensorrt_ep_entry_is_chosen_only_where_it_can_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """BT-05.01.03: a TensorRT EP graph (.onnx, target 'ep') goes first on a GPU, never on CPU."""
+    from biotensor_runtime import loader
+
+    manifest = {
+        "models": [
+            {"path": "models/d.onnx", "format": "onnx", "precision": "fp32"},
+            {"path": "models/t.onnx", "format": "tensorrt", "precision": "fp32", "target": "ep"},
+        ]
+    }
+    monkeypatch.setattr(loader, "trt_ep_available", lambda: True)
+    assert [m["path"] for m in candidates(manifest, "auto")] == ["models/t.onnx", "models/d.onnx"]
+    assert [m["path"] for m in candidates(manifest, "cpu")] == ["models/d.onnx"]
+    monkeypatch.setattr(loader, "trt_ep_available", lambda: False)
+    assert [m["path"] for m in candidates(manifest, "auto")] == ["models/d.onnx"]
+
+
+def test_tensorrt_ep_that_cannot_start_falls_back_to_onnx(make_pkg: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from biotensor_runtime import loader
+
+    def no_trt(*_: Any, **__: Any) -> None:
+        raise RuntimeFailure("BT-RUN-0301", "TensorRT could not start here (TensorRT libraries missing).")
+
+    monkeypatch.setattr(loader, "trt_ep_available", lambda: True)
+    monkeypatch.setattr(loader._TensorRtEpRunner, "__init__", no_trt)
+    m = load_package(make_pkg("detection", tensorrt_ep=True))
+    try:
+        assert m.entry["format"] == "onnx" and m.runner.name.startswith("onnx/")
+    finally:
+        m.close()
+
+
+def _start_tensorrt_ep() -> bool:
+    """GPU test hook: BT_TEST_GPU_DLLS = folders with the CUDA / cuDNN and TensorRT 10 libraries (';'-separated)."""
+    import os
+
+    for d in filter(None, os.environ.get("BT_TEST_GPU_DLLS", "").split(";")):
+        os.add_dll_directory(d)
+        os.environ["PATH"] = d + os.pathsep + os.environ["PATH"]
+    from biotensor_runtime.loader import trt_ep_available
+
+    return trt_ep_available() and bool(os.environ.get("BT_TEST_GPU_DLLS"))
+
+
+@pytest.mark.parametrize("task", ["detection", "instance-segmentation"])
+def test_tensorrt_ep_runs_on_this_gpu(task: str, make_pkg: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real GPU run (skipped without an NVIDIA GPU and TensorRT): same results as the ONNX file on the CPU."""
+    if not _start_tensorrt_ep():
+        pytest.skip("TensorRT EP not available here")
+    monkeypatch.setenv("BT_RUNTIME_TRT_CACHE", str(tmp_path / "cache"))
+    pkg = make_pkg(task, tensorrt_ep=True)
+    trt = load_package(pkg)
+    cpu = load_package(pkg, device="cpu", prefer="onnx")
+    try:
+        assert trt.entry["format"] == "tensorrt" and trt.runner.name == "tensorrt-ep/cuda"
+        im = picture((200, 40, 40))
+        a, b = trt.infer(im, threshold=0.0)["results"], cpu.infer(im, threshold=0.0)["results"]
+        assert [r["class_name"] for r in a] == [r["class_name"] for r in b]
+        assert np.allclose([r["box"] for r in a], [r["box"] for r in b], atol=1.0)
+        assert any((tmp_path / "cache").rglob("*")), "the TensorRT engine is cached for the next load"
+    finally:
+        trt.close()
+        cpu.close()
+
+
 def test_unavailable_device_is_reported(make_pkg: Any) -> None:
     with pytest.raises(RuntimeFailure) as e:
         load_package(make_pkg("classification"), device="npu", prefer="onnx")

@@ -296,3 +296,21 @@ def test_tflite_conversion_cannot_reach_the_network() -> None:
             requests.Session().get("https://example.invalid/", timeout=1)
     after = (core.download_test_image_data, common.download_test_image_data, requests.get, requests.Session.request)
     assert after == before
+
+
+@pytest.mark.parametrize("task", ["detection", "instance-segmentation"])
+def test_tensorrt_detectors_become_a_tensorrt_ep_graph(
+    task: str, native: Callable[[str], Path], registry: ArchitectureRegistry
+) -> None:
+    """BT-05.01.03: detection / segmentation go to the ONNX Runtime TensorRT EP (MODEL_CONVERSION §5)."""
+    if get_backend("tensorrt").missing():
+        pytest.skip("TensorRT / CUDA not installed")
+    res = convert(ConvertRequest(native(task), "tensorrt", "fp32"), registry)
+    assert res.report["status"] == "passed", [c for c in res.report["checks"] if not c["passed"]]
+    assert res.variant_dir.name == "tensorrt-fp32-ep"
+    desc = json.loads((res.variant_dir / DESCRIPTOR_FILE).read_text(encoding="utf-8"))
+    assert desc["target"] == "tensorrt" and desc["hardware"] == "ep" and desc["file"] == "model.onnx"
+    assert desc["execution"]["provider"] == "TensorrtExecutionProvider"
+    assert "RoiAlign" in desc["execution"]["excluded_operators"]
+    checks = _checks(res.report)
+    assert checks["compat.onnx_checker"]["passed"] and checks["compat.loads_on_cpu_runtime"]["passed"]

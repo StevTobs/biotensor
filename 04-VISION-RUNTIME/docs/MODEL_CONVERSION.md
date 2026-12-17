@@ -26,7 +26,7 @@ Native export (BT-05.01.01, safetensors)
 |---|---|---|---|---|
 | ONNX (BT-05.01.02) | FP32 ✅ FP16 ✅ INT8 ✅ | FP32 ✅ FP16 ✅ INT8 ✅ | FP32 ✅ FP16 ✅ INT8 ⛔ ความแม่นยำตก 0.25 | รูปแบบกลางของ Runtime |
 | OpenVINO (BT-05.01.04) | FP32 ✅ FP16 ✅ INT8 ✅ | FP32 ✅ FP16 ✅ INT8 ⛔ ตก 0.025 | FP32 ✅ FP16 ✅ INT8 ⛔ ตก 0.28 | OpenVINO 2026.5.1 · CPU plugin |
-| TensorRT (BT-05.01.03) | FP32 ✅ FP16 ✅ INT8 ✅ | ⛔ BLOCKED | ⛔ BLOCKED | TensorRT 11.5 · RTX 5050 (sm120) · ดู §5 |
+| TensorRT (BT-05.01.03) | FP32 ✅ FP16 ✅ INT8 ✅ (engine file) | FP32 ✅ FP16 ✅ ผ่าน TensorRT EP · INT8 ใช้ ONNX | FP32 ✅ FP16 ✅ ผ่าน TensorRT EP · INT8 ใช้ ONNX | Classification: engine TensorRT 11.5 · RTX 5050 (sm120) · R-CNN: ONNX Runtime TensorRT EP (TensorRT 10) ดู §5 |
 | TFLite (BT-05.01.05) | FP32 ✅ FP16 ✅ INT8 ✅ | ⛔ onnx2tf แปลงไม่ได้ | ⛔ onnx2tf แปลงไม่ได้ | onnx2tf 1.28.8 · TensorFlow 2.22 |
 | Hailo HEF (BT-05.01.06) | ⛔ BLOCKED | ⛔ BLOCKED | ⛔ BLOCKED | Hailo DFC มีเฉพาะ Linux + ต้องมีบัญชี Hailo · ใบอนุญาต L-02 ยังไม่ชัด |
 
@@ -77,15 +77,37 @@ FP16 / INT8 **ต้องมีภาพทดสอบที่มี label** 
 |---|---|---|---|---|
 | MobileNetV3 FP32 | 22.0 | 1.45 | 3.02 | 2.10 (TFLite CPU 18.9) |
 | MobileNetV3 FP16 | — | 1.76 | 3.58 | 1.45 |
-| Faster R-CNN FP32 | 71.3 | 83.4 | 29.3 | BLOCKED |
-| Mask R-CNN FP32 | 156.6 | 156.7 | 141.1 | BLOCKED |
+| Faster R-CNN FP32 | 71.3 | 83.4 | 29.3 | 14.5 (TensorRT EP, 320×320) |
+| Mask R-CNN FP32 | 156.6 | 156.7 | 141.1 | 21.5 (TensorRT EP, 320×320) |
 
-### TensorRT กับ R-CNN (BLOCKED)
+### TensorRT กับ R-CNN: ใช้ TensorRT Execution Provider (2026-12-17)
+
+ไฟล์ engine ของ TensorRT สร้างจาก R-CNN ไม่ได้ (ข้อ 1–2 ด้านล่าง) จึงใช้ทางเลือกที่ระบุไว้: **ONNX Runtime + TensorRT Execution Provider**
+
+1. **Forge (engine):** `convert --target tensorrt` ของ detection / instance-segmentation ได้ variant `tensorrt-<fp32|fp16>-ep` เป็นไฟล์ `model.onnx` (graph เดียวกับ ONNX target) พร้อม `execution` ใน `convert.json`
+   - ตรวจความถูกต้องของ graph กับ ONNX Runtime บน CPU (checker, operator, ผลตรงกับ native)
+   - INT8 ของ R-CNN ให้ใช้ ONNX
+   - Package: `format: tensorrt`, `target: ep`, path `models/tensorrt-fp32-ep.onnx`
+2. **Runtime:** เลือกไฟล์นี้ก่อนเมื่อ TensorRT EP เริ่มได้จริงบนเครื่อง
+   - ONNX Runtime สร้าง TensorRT engine สำหรับ GPU ของเครื่องนั้นตอนเปิดโมเดลครั้งแรก แล้วเก็บ cache ที่ `%LOCALAPPDATA%\BIOTENSOR\Vision Runtime\tensorrt-cache` (หรือ `BT_RUNTIME_TRT_CACHE`)
+   - `RoiAlign`, `NonMaxSuppression` และ `NonZero` รันบน CUDA ภายใน session เดียวกัน (`trt_op_types_to_exclude`) จึงไม่ต้องใช้ plugin `nvinfer_vc_plugin`
+   - ถ้า TensorRT เริ่มไม่ได้ จะตกไปใช้ไฟล์ ONNX ใน package อัตโนมัติ
+3. **ต้องมี:** onnxruntime-gpu 1.32 + TensorRT 10 (`tensorrt-cu13-libs==10.16.1.11` จาก pypi.nvidia.com) ซึ่ง GPU pack ของ Runtime Player ติดตั้งให้ (ไม่บังคับ: ดาวน์โหลดไม่ได้หรือเริ่มไม่ได้ GPU pack ยังใช้ CUDA ได้)
+4. **ผลจริง (RTX 5050, โมเดลน้ำหนักสุ่ม = ข้อมูลตัวอย่าง, ภาพ 640×480, export → package → Runtime):**
+
+| | CPU (ONNX) | TensorRT EP | เปิดครั้งแรก (สร้าง engine) | เปิดครั้งถัดไป (cache) |
+|---|---|---|---|---|
+| Faster R-CNN | 2,460 ms | 35–40 ms | ~2.5 นาที | 5–8 วินาที |
+| Mask R-CNN | 9,431 ms | 49–70 ms | ~3 นาที | ~8 วินาที |
+
+Runtime Player ให้เวลาเปิดโมเดล 15 นาที และ Runtime สร้าง engine ให้เสร็จตั้งแต่ตอนเปิด ภาพแรกจึงไม่ต้องรอ
+
+### ประวัติ: TensorRT engine ไฟล์กับ R-CNN (BLOCKED)
 
 1. ONNX parser ของ TensorRT 11.5 นำเข้า `RoiAlign` ผ่าน `nvinfer_vc_plugin_11.dll` ซึ่ง**ไม่มีใน pip package** (`tensorrt-cu13`) ต้องใช้ TensorRT SDK เต็มจาก NVIDIA (ต้องมีบัญชี NVIDIA)
 2. ทดลองเขียน RoiAlign ด้วย GridSample + AveragePool (ผลตรงกับ torchvision < 1e-4) parser ผ่าน แต่ builder ปฏิเสธต่อ: *"Data-dependent shapes are only allowed in the top-level scope"* — post-processing ของ torchvision R-CNN มี shape ที่ขึ้นกับข้อมูลอยู่ใน subgraph ของ `If` ต้องเขียน post-processing ใหม่ทั้งชุด จึงถอยการแก้ข้อ 1 ออก (ไม่เก็บโค้ดที่ใช้ไม่ได้)
 
-ทางเลือก (ต้องตัดสินใจ): ใช้ ONNX Runtime + CUDA / TensorRT Execution Provider ใน Runtime แทน engine ไฟล์, หรือเปลี่ยนสถาปัตยกรรม detection ใน BT-04 เป็นแบบที่ไม่มี post-processing ใน graph
+ทางที่เลือก: TensorRT Execution Provider (หัวข้อด้านบน)
 
 ## 6. TFLite กับ onnx2tf — การป้องกันที่เพิ่ม
 

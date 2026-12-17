@@ -78,6 +78,7 @@ def build_package(
     *,
     name: str = "pkg.btpkg",
     openvino: bool = False,
+    tensorrt_ep: bool = False,
     requires: list[str] | None = None,
     key: Any = None,
     resize: str = "stretch",
@@ -98,6 +99,19 @@ def build_package(
             "outputs": outputs,
         }
     ]
+    if tensorrt_ep:  # BT-05.01.03: TensorRT EP graph, an .onnx file with format tensorrt and target 'ep'
+        files["models/model-trt.onnx"] = onnx_path
+        models.insert(
+            0,
+            {
+                **file_entry("models/model-trt.onnx", onnx_path),
+                "format": "tensorrt",
+                "precision": "fp32",
+                "target": "ep",
+                "input_name": "images",
+                "outputs": outputs,
+            },
+        )
     if openvino:
         import openvino as ov
 

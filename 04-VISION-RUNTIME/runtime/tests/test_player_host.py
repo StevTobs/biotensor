@@ -570,13 +570,57 @@ def test_gpu_pack_install_success_swaps_in(tmp_path: Path, monkeypatch: pytest.M
     home = tmp_path / "home"
     stages: list[str] = []
     r = gpu_pack.GpuPackInstaller(home, uv=uv, run=fake).install("1.32.0", lambda s, _p: stages.append(s))
-    assert r == {"installed": True, "version": "1.32.0", "restart_required": True}
+    assert r == {"installed": True, "version": "1.32.0", "tensorrt": False, "restart_required": True}
     assert gpu_pack.read_marker(home)["onnxruntime"] == "1.32.0"
     assert stages[-1] == "done"
     assert "--no-deps" in calls[0] and "onnxruntime-gpu==1.32.0" in calls[0]
     assert sorted(p.name for p in home.iterdir()) == ["gpu-pack"]  # temp folders and cache removed
     assert gpu_pack.GpuPackInstaller(home, uv=uv).remove()["installed"] is False
     assert not (home / "gpu-pack").exists()
+
+
+@pytest.mark.parametrize("trt_starts", [True, False])
+def test_gpu_pack_tensorrt_libraries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, trt_starts: bool) -> None:
+    """BT-05.01.03: TensorRT libs come from NVIDIA's index (pinned, no deps); kept only when the TensorRT EP starts."""
+    monkeypatch.setattr(gpu_pack, "nvidia_driver_present", lambda: True)
+    uv = tmp_path / "uv.exe"
+    uv.write_bytes(b"")
+    calls: list[list[str]] = []
+
+    def fake(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        if "-c" in args:
+            trt = "TensorrtExecutionProvider" in args[-1].split("providers=")[-1].split("]")[0].split(",")[0]
+            provider = ("TensorrtExecutionProvider" if trt_starts else "CUDAExecutionProvider") if trt else "CUDAExecutionProvider"
+            return subprocess.CompletedProcess(args, 0, json.dumps({"version": "1.32.0", "provider": provider}), "")
+        if gpu_pack.TENSORRT_LIBS in args:
+            target = Path(args[args.index("--target") + 1]) / gpu_pack.TENSORRT_DIR
+            target.mkdir(parents=True)
+            (target / "nvinfer_10.dll").write_bytes(b"x")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    home = tmp_path / "home"
+    r = gpu_pack.GpuPackInstaller(home, uv=uv, run=fake).install("1.32.0", lambda *_: None)
+    trt_call = next(c for c in calls if gpu_pack.TENSORRT_LIBS in c)
+    assert "--no-deps" in trt_call and trt_call[trt_call.index("--index-url") + 1] == gpu_pack.NVIDIA_INDEX
+    assert r["tensorrt"] is trt_starts and gpu_pack.read_marker(home)["tensorrt"] is trt_starts
+    assert (home / "gpu-pack" / gpu_pack.TENSORRT_DIR).is_dir() is trt_starts
+    assert sorted(p.name for p in home.iterdir()) == ["gpu-pack"]
+
+
+def test_gpu_pack_without_tensorrt_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """NVIDIA's index unreachable: the pack is still installed with CUDA only."""
+    monkeypatch.setattr(gpu_pack, "nvidia_driver_present", lambda: True)
+    uv = tmp_path / "uv.exe"
+    uv.write_bytes(b"")
+
+    def fake(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        if "-c" in args:
+            return subprocess.CompletedProcess(args, 0, json.dumps({"version": "1.32.0", "provider": "CUDAExecutionProvider"}), "")
+        return subprocess.CompletedProcess(args, 2 if gpu_pack.TENSORRT_LIBS in args else 0, "", "")
+
+    r = gpu_pack.GpuPackInstaller(tmp_path / "home", uv=uv, run=fake).install("1.32.0", lambda *_: None)
+    assert r["installed"] is True and r["tensorrt"] is False
 
 
 def test_gpu_pack_needs_driver(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

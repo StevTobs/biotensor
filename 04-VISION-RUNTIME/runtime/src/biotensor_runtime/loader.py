@@ -1,6 +1,7 @@
 """Open a .btpkg and pick the model file that runs best on this computer (RUNTIME_ARCHITECTURE §2).
 
-Order: TensorRT (only when its target matches this GPU) > OpenVINO > ONNX (CUDA → DirectML → CPU) > TFLite.
+Order: TensorRT (engine file: only when its target matches this GPU; TensorRT EP graph: when ONNX Runtime's
+TensorRT Execution Provider starts here) > OpenVINO > ONNX (CUDA → DirectML → CPU) > TFLite.
 Hailo HEF needs a Hailo device and its runtime; it is skipped when they are not present.
 Every package is checked by biotensor_package.open_package before any file is used (hashes, zip safety,
 schema, signature). No model is ever downloaded or sent anywhere.
@@ -70,6 +71,74 @@ class _OnnxRunner(_Runner):
 
     def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
         return dict(zip(self.outputs, self.session.run(None, {self.input_name: x}), strict=True))
+
+
+TRT_EP_EXCLUDED = "RoiAlign,NonMaxSuppression,NonZero"  # default; the model entry's file may not be split otherwise
+
+
+def trt_cache_dir() -> Path:
+    """Where TensorRT EP keeps the engines it builds (one build per model and GPU; the first load takes a while)."""
+    env = os.environ.get("BT_RUNTIME_TRT_CACHE")
+    if env:
+        return Path(env)
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "BIOTENSOR" / "Vision Runtime" / "tensorrt-cache"
+
+
+def trt_ep_available() -> bool:
+    if not _has("onnxruntime"):
+        return False
+    import onnxruntime as ort
+
+    return "TensorrtExecutionProvider" in ort.get_available_providers()
+
+
+class _TensorRtEpRunner(_Runner):
+    """A TensorRT EP graph (.onnx, target 'ep'): ONNX Runtime builds the TensorRT engine for this GPU and caches it."""
+
+    def __init__(self, path: Path, entry: dict[str, Any], device: str) -> None:
+        if device not in ("auto", "cuda", "gpu"):
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "TensorRT needs an NVIDIA GPU.")
+        import onnxruntime as ort
+
+        if "TensorrtExecutionProvider" not in ort.get_available_providers():
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "This copy of ONNX Runtime has no TensorRT support.")
+        cache = trt_cache_dir() / entry.get("sha256", "model")[:16]
+        cache.mkdir(parents=True, exist_ok=True)
+        options = {
+            "trt_engine_cache_enable": True,
+            "trt_engine_cache_path": str(cache),
+            "trt_timing_cache_enable": True,
+            "trt_timing_cache_path": str(cache),
+            "trt_op_types_to_exclude": TRT_EP_EXCLUDED,
+        }
+        so = ort.SessionOptions()
+        so.log_severity_level = 3
+        providers = [("TensorrtExecutionProvider", options), "CUDAExecutionProvider", "CPUExecutionProvider"]
+        self.session = ort.InferenceSession(str(path), sess_options=so, providers=providers)
+        if self.session.get_providers()[0] != "TensorrtExecutionProvider":
+            # ONNX Runtime drops a provider whose libraries do not load and goes on without it
+            raise RuntimeFailure(RuntimeErrorCode.NO_USABLE_MODEL, "TensorRT could not start here (TensorRT libraries missing).")
+        self.input_name = entry.get("input_name") or self.session.get_inputs()[0].name
+        self.outputs = [o.name for o in self.session.get_outputs()]
+        self.name = "tensorrt-ep/cuda"
+        # TensorRT EP builds (or loads from the cache) its engine on the first run: do it now, while the model opens,
+        # so the first picture is not the one that waits (measured: up to ~2 min on the first open of a model).
+        shape = [d if isinstance(d, int) and d > 0 else 1 for d in self.session.get_inputs()[0].shape]
+        self.session.run(None, {self.input_name: np.zeros(shape, dtype=np.float32)})
+
+    def run(self, x: np.ndarray) -> dict[str, np.ndarray]:
+        return dict(zip(self.outputs, self.session.run(None, {self.input_name: x}), strict=True))
+
+
+def _tensorrt_runner(path: Path, entry: dict[str, Any], device: str) -> _Runner:
+    if is_trt_ep(entry):
+        return _TensorRtEpRunner(path, entry, device)
+    return _TensorRtRunner(path, entry, device)
+
+
+def is_trt_ep(entry: dict[str, Any]) -> bool:
+    return entry.get("format") == "tensorrt" and str(entry.get("path", "")).endswith(".onnx")
 
 
 class _OpenVinoRunner(_Runner):
@@ -165,7 +234,7 @@ RUNNERS = {
     "onnx": ("onnxruntime", _OnnxRunner),
     "openvino": ("openvino", _OpenVinoRunner),
     "tflite": (None, _TfliteRunner),
-    "tensorrt": ("tensorrt", _TensorRtRunner),
+    "tensorrt": ("tensorrt", _tensorrt_runner),
 }
 
 
@@ -194,9 +263,12 @@ def candidates(manifest: dict[str, Any], device: str = "auto", prefer: str | Non
             continue
         if fmt == "tflite" and not (_has("ai_edge_litert") or _has("tensorflow")):
             continue
-        if module and not _has(module):
+        if module and not _has(module) and not is_trt_ep(m):
             continue
-        if fmt == "tensorrt" and (not gpu or m.get("target", "").replace("_", "") != gpu):
+        if is_trt_ep(m):
+            if device not in ("auto", "cuda", "gpu") or not trt_ep_available():
+                continue
+        elif fmt == "tensorrt" and (not gpu or m.get("target", "").replace("_", "") != gpu):
             continue
         out.append(m)
     on_gpu = bool(gpu) or device in ("dml", "gpu")

@@ -948,6 +948,11 @@ export interface WorkMethods {
     params: { offset: number; limit: number; filter: ImageFilter };
     result: { total: number; items: ImageItem[] };
   };
+  /** where a picture sits in `dataset.list` for the same filter (null = not in that list) */
+  'dataset.position': {
+    params: { image_id: number; filter: ImageFilter };
+    result: { index: number | null };
+  };
   'dataset.stats': { params: Record<string, never>; result: DatasetStats };
   'dataset.remove': { params: { image_ids: number[] }; result: { removed: number } };
   'class.list': { params: Record<string, never>; result: { classes: ProjectClass[] } };

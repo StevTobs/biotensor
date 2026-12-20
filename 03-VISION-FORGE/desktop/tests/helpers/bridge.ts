@@ -342,6 +342,13 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         const limit = typeof params['limit'] === 'number' ? params['limit'] : 200;
         return { total: items.length, items: items.slice(offset, offset + limit) };
       }
+      case 'dataset.position': {
+        // like the host: the index in the 'all' list ordered by id; null when the picture is gone
+        const id = params['image_id'];
+        const sorted = [...state.images].sort((a, b) => a.id - b.id);
+        const at = sorted.findIndex((i) => i.id === id);
+        return { index: at < 0 ? null : at };
+      }
       case 'dataset.stats': {
         const labeled = state.images.filter((i) => i.class_id !== null);
         const per = new Map<number, number>();

@@ -17,6 +17,7 @@ import {
   type OpenProjectInfo,
   type ProjectClass,
 } from '../../../shared/ipc';
+import { annotationHrefFor, pageNumbers } from '../annotate/ImagePager';
 import { readOnlyMessage } from '../project/project';
 import { useT } from '../i18n';
 import { hrefFor } from '../routes';
@@ -564,9 +565,35 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
                     onClick={(e) => {
                       toggle(it.id, index, e);
                     }}
+                    onDoubleClick={() => {
+                      window.location.hash = annotationHrefFor(it.id);
+                    }}
+                    title={tr('ดับเบิลคลิกเพื่อเปิดใน Annotation', 'Double-click to open in Annotation')}
                     data-testid="dataset-tile"
                   >
                     <img src={imageUrl(project.id, it.id)} alt="" loading="lazy" draggable={false} />
+                    <a
+                      className="dataset__open"
+                      href={annotationHrefFor(it.id)}
+                      aria-label={tr('เปิดใน Annotation', 'Open in Annotation')}
+                      title={tr('เปิดใน Annotation', 'Open in Annotation')}
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.stopPropagation(); // opening is not also a selection click
+                      }}
+                      data-testid="dataset-open"
+                    >
+                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <path
+                          d="M6 3H3v10h10v-3M9 2h5v5M14 2 7 9"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </a>
                     <span
                       className={`dataset__tag${c ? '' : ' is-empty'}`}
                       style={c ? { background: c.color } : undefined}
@@ -590,9 +617,27 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
               >
                 {tr('ก่อนหน้า', 'Previous')}
               </button>
-              <span>
-                {tr('หน้า', 'Page')} {page + 1} / {pages}
-              </span>
+              {pageNumbers(page, pages, 2).map((n, k) =>
+                n === null ? (
+                  <span key={`gap-${String(k)}`} className="pager__gap" aria-hidden="true">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`pager__num${n === page ? ' pager__num--on' : ''}`}
+                    aria-current={n === page ? 'page' : undefined}
+                    aria-label={`${tr('หน้า', 'Page')} ${String(n + 1)}`}
+                    data-testid={`dataset-page-${String(n + 1)}`}
+                    onClick={() => {
+                      setPage(n);
+                    }}
+                  >
+                    {n + 1}
+                  </button>
+                ),
+              )}
               <button
                 type="button"
                 className="bt-btn bt-btn--ghost bt-btn--sm"
@@ -607,8 +652,8 @@ export function DatasetView({ project }: { project: OpenProjectInfo }) {
           )}
           <p className="bt-caption">
             {tr(
-              'คลิกเพื่อเลือกรูป · Shift+คลิก เลือกเป็นช่วง · Ctrl+A เลือกทั้งหน้า · กด 1–9 ติดป้ายตาม Class · 0 ล้างป้าย · Delete นำออก',
-              'Click to select · Shift+click to select a range · Ctrl+A to select the page · 1–9 to label by Class · 0 to clear the label · Delete to remove',
+              'คลิกเพื่อเลือกรูป · ดับเบิลคลิกเปิดใน Annotation · Shift+คลิก เลือกเป็นช่วง · Ctrl+A เลือกทั้งหน้า · กด 1–9 ติดป้ายตาม Class · 0 ล้างป้าย · Delete นำออก',
+              'Click to select · Double-click to open in Annotation · Shift+click to select a range · Ctrl+A to select the page · 1–9 to label by Class · 0 to clear the label · Delete to remove',
             )}
           </p>
         </section>

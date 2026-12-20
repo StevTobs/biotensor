@@ -3,7 +3,7 @@
  * class and moves to the next picture, 0 clears, ← / → move. Detection and Segmentation Projects use the
  * shape editor (boxes, polygons, brush / eraser masks).
  */
-import { useState, type KeyboardEvent } from 'react';
+import { useCallback, useState, type KeyboardEvent } from 'react';
 import { imageUrl, type ForgeError, type LicenseStatus, type OpenProjectInfo } from '../../../shared/ipc';
 import { readOnlyMessage } from '../project/project';
 import { useT } from '../i18n';
@@ -12,7 +12,7 @@ import { call, workErrorMessage } from '../work/work';
 import { useClasses } from './DatasetView';
 import { ShapeEditor } from '../annotate/ShapeEditor';
 import { AutoLabelPanel } from '../annotate/AutoLabelPanel';
-import { ImagePager, usePagedImages } from '../annotate/ImagePager';
+import { ImagePager, useOpenImageFromHash, usePagedImages } from '../annotate/ImagePager';
 
 export function AnnotationView({
   project,
@@ -28,6 +28,16 @@ export function AnnotationView({
   const [error, setError] = useState<ForgeError | null>(null);
   const pages = usePagedImages(onlyUnlabeled ? 'unlabeled' : 'all');
   const { at, total, item, go: setIndex, reload, error: loadError } = pages;
+  // a picture double-clicked on the Dataset page (Detection / Segmentation: ShapeEditor does the same)
+  const { setIndex: jumpTo } = pages;
+  const openFromDataset = useCallback(
+    (index: number) => {
+      setOnlyUnlabeled(false);
+      jumpTo(index);
+    },
+    [jumpTo],
+  );
+  useOpenImageFromHash(project.task === 'classification', openFromDataset);
 
   if (project.task !== 'classification')
     return (

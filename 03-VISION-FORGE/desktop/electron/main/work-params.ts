@@ -118,14 +118,21 @@ const only =
   (raw) =>
     Object.keys(raw).every((k) => allowed.includes(k)) ? check(raw) : null;
 
+const imageFilterOk = (f: unknown): boolean =>
+  f === 'all' || f === 'unlabeled' || f === 'labeled' || f === 'review' || isId(f);
+
 const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'dataset.list': only(['offset', 'limit', 'filter'], (r) => {
     const f = r['filter'];
-    const filterOk = f === 'all' || f === 'unlabeled' || f === 'labeled' || f === 'review' || isId(f);
-    return isInt(r['offset']) && isInt(r['limit'], 1, 500) && filterOk
+    return isInt(r['offset']) && isInt(r['limit'], 1, 500) && imageFilterOk(f)
       ? { offset: r['offset'], limit: r['limit'], filter: f }
       : null;
   }),
+  'dataset.position': only(['image_id', 'filter'], (r) =>
+    isId(r['image_id']) && imageFilterOk(r['filter'])
+      ? { image_id: r['image_id'], filter: r['filter'] }
+      : null,
+  ),
   'dataset.stats': none,
   'dataset.remove': only(['image_ids'], (r) => {
     const list = ids(r['image_ids']);

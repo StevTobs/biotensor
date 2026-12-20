@@ -26,7 +26,7 @@ import { useT } from '../i18n';
 import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
 import { call, workErrorMessage } from '../work/work';
-import { ImagePager, usePagedImages } from './ImagePager';
+import { ImagePager, useOpenImageFromHash, usePagedImages } from './ImagePager';
 import {
   BOX_HANDLES,
   boxHandlePoint,
@@ -119,6 +119,15 @@ export function ShapeEditor({
   const tools = toolsFor(project.task, assist);
   const [filter, setFilter] = useState<ImageFilter>('all');
   const pages = usePagedImages(filter);
+  const { setIndex: jumpTo } = pages;
+  const openFromDataset = useCallback(
+    (index: number) => {
+      setFilter('all');
+      jumpTo(index);
+    },
+    [jumpTo],
+  );
+  useOpenImageFromHash(true, openFromDataset);
   const { at, total, item, go: setIndex, reload: reloadList, error: listError } = pages;
 
   const [tool, setTool] = useState<Tool>('box');

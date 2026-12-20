@@ -3,9 +3,10 @@
  * page at a time around the current picture, so every picture is reachable however many there are (earlier only
  * the first 200 were), and the pager jumps to any picture by number.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { ForgeResult, ImageFilter, ImageItem } from '../../../shared/ipc';
 import { useT } from '../i18n';
+import { hrefFor } from '../routes';
 import { call, useLoad } from '../work/work';
 
 export const PAGE_SIZE = 200;
@@ -29,6 +30,41 @@ export function pageNumbers(at: number, total: number, around = 2): (number | nu
     out.push(n);
   });
   return out;
+}
+
+/** Address of the Annotation Studio opened at one picture (double-click on the Dataset page, BT-04.03). */
+export function annotationHrefFor(imageId: number): string {
+  return `${hrefFor('annotation')}?image=${String(imageId)}`;
+}
+
+/** The picture id in `#/annotation?image=<id>`, or null. */
+export function imageFromHash(hash: string): number | null {
+  const m = /[?&]image=(\d{1,12})(?:&|$)/.exec(hash);
+  const n = m ? Number(m[1]) : Number.NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Opens the picture named in the address once, when the Annotation Studio mounts: shows all pictures (the
+ * double-clicked one may already be labelled) and moves to it (`open` does both). The address is then reset to plain
+ * `#/annotation`, so coming back later starts where the Studio normally does. A picture that is gone is ignored.
+ */
+export function useOpenImageFromHash(enabled: boolean, open: (index: number) => void): void {
+  // `open` must keep its identity (useCallback over state setters): the request runs once per mount
+  const [wanted] = useState(() => imageFromHash(window.location.hash));
+  useEffect(() => {
+    if (!enabled || wanted === null) return;
+    let live = true; // React (StrictMode) mounts twice in development: only the last request acts
+    void call('dataset.position', { image_id: wanted, filter: 'all' }).then((res) => {
+      if (!live) return;
+      if (imageFromHash(window.location.hash) === wanted)
+        window.history.replaceState(null, '', hrefFor('annotation'));
+      if (res.ok && res.value.index !== null) open(res.value.index);
+    });
+    return () => {
+      live = false;
+    };
+  }, [enabled, wanted, open]);
 }
 
 export function usePagedImages(filter: ImageFilter) {

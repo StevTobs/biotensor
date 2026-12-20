@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LicenseStatus, TrainOptions, TrainingRun } from '../../shared/ipc';
 import type { LicenseContextValue } from '../../renderer/src/license/LicenseContext';
 import { DatasetView } from '../../renderer/src/views/DatasetView';
@@ -167,6 +167,55 @@ describe('Dataset page', () => {
     render(<DatasetView project={openProject({ task: 'classification' })} />);
     await userEvent.click(await screen.findByTestId('dataset-import-folder'));
     expect(work.importImages).toHaveBeenCalledWith('folder');
+  });
+});
+
+describe('Dataset page: numbered pages and opening a picture (BT-04.03)', () => {
+  // 1440 pictures = 12 pages of 120 (TEST DATA)
+  const many = Array.from({ length: 1440 }, (_, i) => ({ id: i + 1, width: 64, height: 48, class_id: null }));
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '#/');
+  });
+  afterEach(() => {
+    window.history.replaceState(null, '', '#/');
+  });
+
+  it('shows page numbers around the current page and jumps to one', async () => {
+    const work = setup(workBridge(fakeWork({ classes: [], images: many })));
+    render(<DatasetView project={openProject({ task: 'classification' })} />);
+    await screen.findAllByTestId('dataset-tile');
+    const nav = screen.getByRole('navigation', { name: 'หน้า' });
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['ก่อนหน้า', '1', '2', '3', '12', 'ถัดไป']);
+    expect(screen.getByTestId('dataset-page-1').getAttribute('aria-current')).toBe('page');
+    await userEvent.click(screen.getByTestId('dataset-page-12'));
+    await waitFor(() => {
+      expect(work.state.calls.some((c) => c.method === 'dataset.list' && c.params['offset'] === 1320)).toBe(
+        true,
+      );
+    });
+    expect(screen.getByTestId('dataset-page-12').getAttribute('aria-current')).toBe('page');
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['ก่อนหน้า', '1', '10', '11', '12', 'ถัดไป']);
+  });
+
+  it('a double-click opens the picture in Annotation; a single click still only selects', async () => {
+    setup(workBridge(fakeWork({ classes: [], images: many.slice(0, 3) })));
+    render(<DatasetView project={openProject({ task: 'classification' })} />);
+    const tiles = await screen.findAllByTestId('dataset-tile');
+    await userEvent.click(tiles[1]!);
+    expect(tiles[1]!.getAttribute('aria-selected')).toBe('true');
+    expect(window.location.hash).toBe('#/');
+    await userEvent.dblClick(tiles[1]!);
+    expect(window.location.hash).toBe('#/annotation?image=2');
+    expect(screen.getAllByTestId('dataset-open')[2]!.getAttribute('href')).toBe('#/annotation?image=3');
   });
 });
 

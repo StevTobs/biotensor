@@ -1,6 +1,6 @@
 ﻿import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { pageNumbers } from '../../renderer/src/annotate/ImagePager';
+import { annotationHrefFor, imageFromHash, pageNumbers } from '../../renderer/src/annotate/ImagePager';
 import { AnnotationView } from '../../renderer/src/views/AnnotationView';
 import { fakeWork, installBridge, openProject, removeBridge, workBridge } from '../helpers/bridge';
 
@@ -50,7 +50,8 @@ describe.each(['classification', 'detection'] as const)('Annotation pager (%s)',
     await waitFor(() => {
       expect(listCalls(work)).toContain(200); // the page holding picture 301 was read
     });
-    expect(screen.getByAltText('รูปที่ 301').getAttribute('src')).toContain('/301?');
+    // the picture renders once its page of the list is read (Detection: after the counter)
+    expect((await screen.findByAltText('รูปที่ 301')).getAttribute('src')).toContain('/301?');
   });
 
   it('jumps with the number buttons and clamps a number past the end', async () => {
@@ -70,5 +71,58 @@ describe.each(['classification', 'detection'] as const)('Annotation pager (%s)',
     await screen.findByText('รูปที่ 1 จาก 450');
     fireEvent.keyDown(await screen.findByTestId('pager-input'), { key: '1' });
     expect(work.state.calls.some((c) => c.method === 'annotation.setLabel')).toBe(false);
+  });
+});
+
+describe('opening a picture from the Dataset page (BT-04.03)', () => {
+  it('reads the picture id from the address', () => {
+    expect(annotationHrefFor(301)).toBe('#/annotation?image=301');
+    expect(imageFromHash('#/annotation?image=301')).toBe(301);
+    expect(imageFromHash('#/annotation?x=1&image=7')).toBe(7);
+    for (const bad of [
+      '#/annotation',
+      '#/annotation?image=',
+      '#/annotation?image=0',
+      '#/annotation?image=-3',
+      '#/annotation?image=1e3',
+      '#/annotation?image=12abc',
+    ])
+      expect(imageFromHash(bad)).toBeNull();
+  });
+
+  describe.each(['classification', 'detection'] as const)('%s', (task) => {
+    afterEach(() => {
+      window.history.replaceState(null, '', '#/');
+    });
+
+    it('opens the double-clicked picture, also when it is already labelled', async () => {
+      window.history.replaceState(null, '', annotationHrefFor(301));
+      const work = workBridge(
+        fakeWork({
+          classes: [{ id: 1, name: 'กุ้ง', color: '#39E6B0' }],
+          // picture 301 is labelled: the classification Studio starts on unlabelled pictures only
+          images: images.map((i) => (i.id === 301 ? { ...i, class_id: 1, shapes: 1 } : i)),
+        }),
+      );
+      installBridge(undefined, undefined, undefined, work);
+      render(<AnnotationView project={openProject({ task })} />);
+      expect(await screen.findByText('รูปที่ 301 จาก 450')).toBeTruthy();
+      // the picture renders once its page of the list is read (Detection: after the counter)
+      expect((await screen.findByAltText('รูปที่ 301')).getAttribute('src')).toContain('/301?');
+      expect(window.location.hash).toBe('#/annotation'); // coming back later does not jump again
+      expect(work.state.calls.find((c) => c.method === 'dataset.position')?.params).toEqual({
+        image_id: 301,
+        filter: 'all',
+      });
+    });
+
+    it('a picture that is gone is ignored', async () => {
+      window.history.replaceState(null, '', annotationHrefFor(9999));
+      setup(task);
+      await waitFor(() => {
+        expect(window.location.hash).toBe('#/annotation');
+      });
+      expect(await screen.findByText('รูปที่ 1 จาก 450')).toBeTruthy();
+    });
   });
 });

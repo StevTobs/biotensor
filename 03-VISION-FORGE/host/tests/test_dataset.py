@@ -211,6 +211,27 @@ def test_labels_follow_the_class_and_can_be_cleared(tmp_path):
     assert removed["labels_removed"] == 2 and ds.stats({})["labeled"] == 1
 
 
+def test_position_matches_the_list_for_the_same_filter(tmp_path):
+    """BT-04.03: the Annotation Studio opens the picture double-clicked on the Dataset page."""
+    ds, _p, jobs, _f = setup(tmp_path)
+    run_import(ds, jobs, make_images(tmp_path / "src", 5))
+    ids = [i["id"] for i in ds.list_images({})["items"]]
+    ok = ds.create_class({"name": "ok"})["id"]
+    ds.set_label({"image_ids": [ids[1]], "class_id": ok})
+    ds.remove({"image_ids": [ids[2]]})
+    for flt in ("all", "unlabeled", "labeled", ok):
+        listed = [i["id"] for i in ds.list_images({"filter": flt})["items"]]
+        for image_id in ids:
+            want = listed.index(image_id) if image_id in listed else None
+            assert ds.position({"image_id": image_id, "filter": flt}) == {"index": want}, (flt, image_id)
+    assert ds.position({"image_id": ids[4]}) == {"index": 3}  # default filter "all"; the removed one is not counted
+    assert ds.position({"image_id": 99999}) == {"index": None}
+    for bad in ({}, {"image_id": 0}, {"image_id": "1"}, {"image_id": True}, {"image_id": 1, "filter": "x"},
+                {"image_id": 1, "other": 1}):
+        with pytest.raises(RpcError):
+            ds.position(bad)
+
+
 def test_labels_refuse_unknown_pictures_and_classes(tmp_path):
     ds, _p, jobs, _f = setup(tmp_path)
     run_import(ds, jobs, make_images(tmp_path / "src", 1))

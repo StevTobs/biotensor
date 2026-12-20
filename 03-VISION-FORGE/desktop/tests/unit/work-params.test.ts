@@ -31,6 +31,18 @@ describe('work IPC params', () => {
 
   it('knows only the listed methods', () => {
     expect(isWorkMethod('dataset.list')).toBe(true);
+    expect(sanitizeWorkParams('dataset.position', { image_id: 7, filter: 'all' })).toEqual({
+      image_id: 7,
+      filter: 'all',
+    });
+    for (const bad of [
+      { image_id: 0, filter: 'all' },
+      { image_id: '7', filter: 'all' },
+      { image_id: 7, filter: 'x' },
+      { image_id: 7, filter: 'all', extra: 1 },
+      { image_id: 7 },
+    ])
+      expect(sanitizeWorkParams('dataset.position', bad)).toBeNull();
     expect(isWorkMethod('train.start')).toBe(true);
     for (const bad of [
       'dataset.import',

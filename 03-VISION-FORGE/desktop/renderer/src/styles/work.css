@@ -205,8 +205,31 @@
 
 .dataset__pages {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--bt-space-3);
+  gap: var(--bt-space-1);
+}
+
+/* open the picture in the Annotation Studio (BT-04.03): shown on hover / for the selected picture */
+.dataset__open {
+  position: absolute;
+  top: var(--bt-space-1);
+  right: var(--bt-space-1);
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--bt-radius-sm);
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.dataset__tile:hover .dataset__open,
+.dataset__tile.is-selected .dataset__open,
+.dataset__open:focus-visible {
+  opacity: 1;
 }
 
 /* ---------------------------------------------------------------- annotation */

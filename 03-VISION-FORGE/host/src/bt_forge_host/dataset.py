@@ -224,7 +224,36 @@ class DatasetService:
         valid = all(isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in (offset, limit))
         if not valid or limit > LIST_MAX:
             raise RpcError(INVALID_PARAMS, "offset / limit out of range")
-        flt = params.get("filter", "all")
+        where, args = self._filter_where(current, params.get("filter", "all"))
+        base = (" FROM image i LEFT JOIN annotation a ON a.image_id = i.id AND a.kind = 'label' "
+                f"WHERE {where}")
+        conn = current.conn
+        total = conn.execute("SELECT COUNT(*)" + base, args).fetchone()[0]
+        cols = ("SELECT i.id, i.width, i.height, a.class_id, (SELECT COUNT(*) FROM annotation s "
+                "WHERE s.image_id = i.id AND s.kind != 'label' AND s.review != 'rejected')")
+        rows = conn.execute(cols + base + " ORDER BY i.id LIMIT ? OFFSET ?", [*args, limit, offset]).fetchall()
+        return {"total": total, "items": [{"id": r[0], "width": r[1], "height": r[2], "class_id": r[3],
+                                           "shapes": r[4]} for r in rows]}
+
+    def position(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Where a picture sits in the list `dataset.list` returns for the same filter (0-based), so the Annotation
+        Studio can open the picture double-clicked on the Dataset page. None = not in that list (removed, filtered
+        out)."""
+        current = self.projects.require_open()
+        image_id = params.get("image_id")
+        if not isinstance(image_id, int) or isinstance(image_id, bool) or image_id < 1 or set(params) - {
+                "image_id", "filter"}:
+            raise RpcError(INVALID_PARAMS, "image_id must be a picture id")
+        where, args = self._filter_where(current, params.get("filter", "all"))
+        base = (" FROM image i LEFT JOIN annotation a ON a.image_id = i.id AND a.kind = 'label' "
+                f"WHERE {where}")
+        conn = current.conn
+        if conn.execute("SELECT 1" + base + " AND i.id = ?", [*args, image_id]).fetchone() is None:
+            return {"index": None}
+        return {"index": conn.execute("SELECT COUNT(*)" + base + " AND i.id < ?", [*args, image_id]).fetchone()[0]}
+
+    @staticmethod
+    def _filter_where(current: Any, flt: Any) -> tuple[str, list[Any]]:
         shapes_task = current.summary["task"] != "classification"
         has_shapes = ("EXISTS (SELECT 1 FROM annotation s WHERE s.image_id = i.id AND s.kind != 'label' "
                       "AND s.review != 'rejected')")
@@ -244,15 +273,7 @@ class DatasetService:
             args.append(flt)
         elif flt != "all":
             raise RpcError(INVALID_PARAMS, "unknown filter")
-        base = (" FROM image i LEFT JOIN annotation a ON a.image_id = i.id AND a.kind = 'label' "
-                f"WHERE {where}")
-        conn = current.conn
-        total = conn.execute("SELECT COUNT(*)" + base, args).fetchone()[0]
-        cols = ("SELECT i.id, i.width, i.height, a.class_id, (SELECT COUNT(*) FROM annotation s "
-                "WHERE s.image_id = i.id AND s.kind != 'label' AND s.review != 'rejected')")
-        rows = conn.execute(cols + base + " ORDER BY i.id LIMIT ? OFFSET ?", [*args, limit, offset]).fetchall()
-        return {"total": total, "items": [{"id": r[0], "width": r[1], "height": r[2], "class_id": r[3],
-                                           "shapes": r[4]} for r in rows]}
+        return where, args
 
     def stats(self, _params: dict[str, Any]) -> dict[str, Any]:
         current = self.projects.require_open()
@@ -500,7 +521,9 @@ class DatasetService:
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"history.state": self.history, "history.undo": self.undo, "history.redo": self.redo,
-                "dataset.import": self.import_images, "dataset.list": self.list_images, "dataset.stats": self.stats,
+                "dataset.import": self.import_images, "dataset.list": self.list_images,
+                "dataset.position": self.position,
+                "dataset.stats": self.stats,
                 "dataset.imageFile": self.image_file, "dataset.remove": self.remove,
                 "class.list": self.classes, "class.create": self.create_class, "class.update": self.update_class,
                 "class.delete": self.delete_class, "annotation.setLabel": self.set_label}

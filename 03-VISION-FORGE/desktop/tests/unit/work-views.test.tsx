@@ -194,9 +194,11 @@ describe('Dataset page: numbered pages and opening a picture (BT-04.03)', () => 
     expect(screen.getByTestId('dataset-page-1').getAttribute('aria-current')).toBe('page');
     await userEvent.click(screen.getByTestId('dataset-page-12'));
     await waitFor(() => {
-      expect(work.state.calls.some((c) => c.method === 'dataset.list' && c.params['offset'] === 1320)).toBe(
-        true,
-      );
+      expect(
+        work.state.calls.some(
+          (c) => c.method === 'dataset.list' && (c.params as { offset?: number }).offset === 1320,
+        ),
+      ).toBe(true);
     });
     expect(screen.getByTestId('dataset-page-12').getAttribute('aria-current')).toBe('page');
     expect(
@@ -248,6 +250,24 @@ describe('Training page', () => {
     expect(await screen.findByTestId('training-error')).toHaveTextContent('dog');
     const sent = work.state.calls.find((c) => c.method === 'train.start')?.params as Record<string, unknown>;
     expect(Object.keys(sent).sort()).toEqual(['architecture', 'epochs']);
+  });
+  it('shows a turning indicator and the progress while training runs', async () => {
+    const work = setup(workBridge(fakeWork({ options: READY })));
+    // a running training job, 42 % done (TEST DATA); the engine sends progress while it trains
+    work.state.jobs.set('train-job', {
+      id: 'train-job',
+      kind: 'train',
+      status: 'running',
+      progress: 0.42,
+      detail: { phase: 'train', epoch: 9, total_epochs: 20, eta_seconds: 60, epochs: [] },
+      result: null,
+      error: null,
+    });
+    render(<TrainingView project={openProject({ task: 'classification' })} license={ctx(ACTIVE)} />);
+    await userEvent.click(await screen.findByTestId('training-start'));
+    expect(await screen.findByTestId('training-spinner')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+    expect(screen.getByText(/Epoch 9 \/ 20/)).toBeTruthy();
   });
 });
 

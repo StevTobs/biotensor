@@ -35,7 +35,9 @@ def _protocol_stream() -> io.TextIOWrapper:
     fd = os.dup(1)
     os.dup2(2, 1)  # native code printing to fd 1 cannot corrupt the protocol
     sys.stdout = sys.stderr
-    return io.TextIOWrapper(os.fdopen(fd, "wb"), encoding="utf-8", newline="\n", write_through=True)
+    # Unbuffered: each event reaches the host as it is written. With a buffered fd (8 KB) training progress
+    # (~200 B per event) arrived all at once at the end, so the progress bar jumped from 0 to 100 %.
+    return io.TextIOWrapper(os.fdopen(fd, "wb", buffering=0), encoding="utf-8", newline="\n", write_through=True)
 
 
 def _emitter(out: io.TextIOWrapper) -> Callable[[dict[str, Any]], None]:

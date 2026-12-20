@@ -600,7 +600,14 @@ export function TrainingView({
               >
                 <div className="bt-progress__bar" style={{ width: `${String(job.progress * 100)}%` }} />
               </div>
-              <p>
+              <p className="training__status">
+                {/* turns while the engine works, also in steps that have no percentage (loading, evaluating) */}
+                <span
+                  className="bt-spinner"
+                  role="status"
+                  aria-label={tr('กำลังทำงาน', 'Working')}
+                  data-testid="training-spinner"
+                />
                 {detail.phase === 'starting'
                   ? tr('กำลังโหลดโมเดลและข้อมูล…', 'Loading model and data…')
                   : detail.phase === 'evaluating'

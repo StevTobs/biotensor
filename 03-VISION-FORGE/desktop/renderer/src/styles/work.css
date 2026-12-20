@@ -995,3 +995,33 @@
 .pager__input {
   width: 6rem;
 }
+
+/* ---------------------------------------------------------------- working indicator (training) */
+
+.training__status {
+  display: flex;
+  align-items: center;
+  gap: var(--bt-space-2);
+}
+
+.bt-spinner {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--bt-border);
+  border-top-color: var(--bt-accent);
+  border-radius: 50%;
+  animation: bt-spin 0.9s linear infinite;
+}
+
+@keyframes bt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bt-spinner {
+    animation-duration: 2.5s;
+  }
+}

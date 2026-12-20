@@ -17,6 +17,7 @@ import {
   imageUrl,
   type ProjectClass,
   type ForgeError,
+  type ForgeResult,
   type ImageFilter,
   type OpenProjectInfo,
   type Shape,
@@ -53,6 +54,34 @@ import {
 const SAVE_DELAY_MS = 700;
 const HISTORY_MAX = 50;
 const ZOOMS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
+const SAVE_NOT_SENT: ForgeError = {
+  code: 'BT-ENG-0400',
+  message: 'the save request did not reach the engine host',
+};
+
+/**
+ * BUG-02: shapes the engine host has not confirmed yet, per Project and picture. A failed save stays here, so
+ * the edits survive changing picture, leaving the page or the editor being re-created, and are sent again on the
+ * next save. An entry goes only when the host confirms that exact list.
+ */
+const unsavedByProject = new Map<string, Map<number, Shape[]>>();
+/** One save at a time per Project, also across editor instances, so a status never runs ahead of the host. */
+const saveQueues = new Map<string, Promise<unknown>>();
+
+function unsavedFor(projectId: string): Map<number, Shape[]> {
+  let m = unsavedByProject.get(projectId);
+  if (!m) {
+    m = new Map();
+    unsavedByProject.set(projectId, m);
+  }
+  return m;
+}
+
+/** Tests only: start from no unsaved edits. */
+export function resetUnsavedShapes(): void {
+  unsavedByProject.clear();
+  saveQueues.clear();
+}
 
 export type Tool = 'select' | 'box' | 'polygon' | 'smart' | 'brush' | 'eraser';
 type Quality = WorkMethods['annotation.quality']['result'];
@@ -101,7 +130,6 @@ interface Edit {
   changed: boolean;
 }
 
-const hasPending = (ref: { current: unknown }): boolean => ref.current !== null;
 const inside = (b: [number, number, number, number], x: number, y: number): boolean =>
   x >= b[0] && y >= b[1] && x <= b[0] + b[2] && y <= b[1] + b[3];
 
@@ -141,7 +169,9 @@ export function ShapeEditor({
   );
   const [zoom, setZoom] = useState(1);
   const [brush, setBrush] = useState(12);
-  const [status, setStatus] = useState<'saved' | 'dirty' | 'saving'>('saved');
+  /** 'saved' only after the engine host confirmed every edit; 'failed' keeps the edits and shows why. */
+  const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'failed'>('saved');
+  const [unsavedCount, setUnsavedCount] = useState(0);
   const [error, setError] = useState<ForgeError | null>(null);
   const [quality, setQuality] = useState<Quality | null>(null);
   const [smart, setSmart] = useState<SmartCut | null>(null);
@@ -150,7 +180,10 @@ export function ShapeEditor({
   const future = useRef<Shape[][]>([]);
   const masks = useRef(new Map<Shape, Uint8Array>());
   const saveTimer = useRef<number | null>(null);
-  const pending = useRef<{ imageId: number; shapes: Shape[] } | null>(null);
+  const unsaved = useMemo(() => unsavedFor(project.id), [project.id]);
+  const failed = useRef(false);
+  /** The picture whose shapes are on screen; until it equals the current picture nothing can be edited. */
+  const [loadedId, setLoadedId] = useState<number | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const surface = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ x: number; y: number; mask?: Shape; erase?: boolean } | null>(null);
@@ -168,28 +201,62 @@ export function ShapeEditor({
     return bits;
   }, []);
 
-  const flush = useCallback(async () => {
+  /** The status shown follows what the engine host confirmed, never what is only on screen. */
+  const showStatus = useCallback(
+    (busy: boolean) => {
+      setUnsavedCount(unsaved.size);
+      setStatus(busy ? 'saving' : unsaved.size === 0 ? 'saved' : failed.current ? 'failed' : 'dirty');
+    },
+    [unsaved],
+  );
+
+  /**
+   * BUG-02: saves every picture with unconfirmed shapes, one request after another. An entry is removed only
+   * when the host confirmed that exact list, so a failed save keeps the edits (they are sent again on the next
+   * save) and a newer edit made during the request is not mistaken for saved. Resolves true when nothing is
+   * left unsaved.
+   */
+  const flush = useCallback((): Promise<boolean> => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = null;
-    const job = pending.current;
-    if (!job) return;
-    pending.current = null;
-    setStatus('saving');
-    const res = await call('annotation.saveShapes', {
-      image_id: job.imageId,
-      shapes: job.shapes.map(toSaved),
-    });
-    if (!res.ok) {
-      setError(res.error);
-      setStatus('dirty');
-      return;
-    }
-    setError(null);
-    setStatus(hasPending(pending) ? 'dirty' : 'saved');
-  }, []);
+    const run = async (): Promise<boolean> => {
+      let lastError: ForgeError | null = null;
+      let tried = 0;
+      for (const [id, list] of [...unsaved]) {
+        tried += 1;
+        showStatus(true);
+        let res: ForgeResult<unknown>;
+        try {
+          res = await call('annotation.saveShapes', { image_id: id, shapes: list.map(toSaved) });
+        } catch {
+          res = { ok: false, error: SAVE_NOT_SENT };
+        }
+        if (!res.ok) lastError = res.error;
+        // Confirmed: done, unless a newer list for the same picture came in meanwhile (that one is still to save).
+        else if (unsaved.get(id) === list) unsaved.delete(id);
+      }
+      if (tried > 0) {
+        failed.current = lastError !== null;
+        setError(lastError);
+      }
+      showStatus(false);
+      return unsaved.size === 0;
+    };
+    const queued = (saveQueues.get(project.id) ?? Promise.resolve()).then(run);
+    // run never rejects; the catch only keeps one broken save from stopping the queue
+    saveQueues.set(
+      project.id,
+      queued.catch(() => false),
+    );
+    return queued;
+  }, [unsaved, showStatus, project.id]);
 
-  // Load the picture's shapes; pending edits of the previous picture are saved first.
+  // Load the picture's shapes; edits of the previous picture are saved first. Edits that could not be saved
+  // stay in `unsaved` and are shown again when their picture comes back (BUG-02).
   const imageId = item?.id ?? null;
+  // Right after changing picture the previous picture's shapes are still in state: editing then would save them
+  // onto the new picture. Edits wait until the new picture's shapes are loaded.
+  const ready = imageId !== null && loadedId === imageId;
   useEffect(() => {
     const state = { live: true };
     const alive = (): boolean => state.live;
@@ -204,6 +271,7 @@ export function ShapeEditor({
       if (imageId === null) {
         setShapes([]);
         setSize(null);
+        setLoadedId(null);
         return;
       }
       const res = await call('annotation.shapes', { image_id: imageId });
@@ -214,13 +282,14 @@ export function ShapeEditor({
       }
       masks.current = new Map();
       setSize({ w: res.value.image.width, h: res.value.image.height });
-      setShapes(res.value.shapes);
-      setStatus('saved');
+      setShapes(unsaved.get(imageId) ?? res.value.shapes);
+      setLoadedId(imageId);
+      showStatus(false);
     })();
     return () => {
       state.live = false;
     };
-  }, [imageId, flush]);
+  }, [imageId, flush, unsaved, showStatus]);
 
   // Save when the editor closes.
   useEffect(
@@ -232,16 +301,16 @@ export function ShapeEditor({
 
   const commit = useCallback(
     (next: Shape[], base: Shape[] = shapes) => {
-      if (readOnly || imageId === null) return;
+      if (readOnly || imageId === null || !ready) return;
       past.current = [...past.current.slice(-HISTORY_MAX + 1), base];
       future.current = [];
       setShapes(next);
-      pending.current = { imageId, shapes: next };
-      setStatus('dirty');
+      unsaved.set(imageId, next);
+      showStatus(false);
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => void flush().then(reloadList), SAVE_DELAY_MS);
     },
-    [readOnly, imageId, shapes, flush, reloadList],
+    [readOnly, imageId, ready, shapes, flush, reloadList, unsaved, showStatus],
   );
 
   // Masks are drawn on a canvas under the vector shapes.
@@ -320,7 +389,7 @@ export function ShapeEditor({
   };
 
   const onDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (!size || e.button !== 0) return;
+    if (!size || e.button !== 0 || !ready) return;
     const [x, y] = toImage(e);
     if (startEdit(e, x, y)) return;
     if (tool === 'select') {
@@ -530,29 +599,34 @@ export function ShapeEditor({
   };
 
   const undo = async () => {
+    if (!ready) return; // the history still belongs to the previous picture
     const prev = past.current.pop();
-    if (prev && imageId !== null) {
+    if (prev) {
       future.current.push(shapes);
       setShapes(prev);
-      pending.current = { imageId, shapes: prev };
+      unsaved.set(imageId, prev);
       setSelected(null);
       await flush();
       reloadList();
       return;
     }
+    // The host's own history must not run ahead of edits it has not received (they would overwrite its undo).
+    if (!(await flush())) return;
     const res = await call('history.undo', {});
     if (res.ok) reloadImage();
   };
   const redo = async () => {
+    if (!ready) return;
     const next = future.current.pop();
-    if (next && imageId !== null) {
+    if (next) {
       past.current.push(shapes);
       setShapes(next);
-      pending.current = { imageId, shapes: next };
+      unsaved.set(imageId, next);
       await flush();
       reloadList();
       return;
     }
+    if (!(await flush())) return;
     const res = await call('history.redo', {});
     if (res.ok) reloadImage();
   };
@@ -600,7 +674,9 @@ export function ShapeEditor({
 
   const review = async (ids: number[], verdict: 'accepted' | 'rejected') => {
     if (ids.length === 0) return;
+    // Reviewing reloads the picture from the host: not while this picture's edits are still unsaved (BUG-02).
     await flush();
+    if (imageId !== null && unsaved.has(imageId)) return;
     const res = await call('annotation.review', { annotation_ids: ids, review: verdict });
     if (!res.ok) setError(res.error);
     reloadImage();
@@ -726,8 +802,23 @@ export function ShapeEditor({
             ? tr('บันทึกแล้ว', 'Saved')
             : status === 'saving'
               ? tr('กำลังบันทึก…', 'Saving…')
-              : tr('ยังไม่บันทึก', 'Unsaved')}
+              : status === 'failed'
+                ? tr(
+                    `บันทึกไม่สำเร็จ (${String(unsavedCount)} รูป) · การแก้ไขยังอยู่ ยังไม่ได้ลงไฟล์ Project`,
+                    `Not saved (${String(unsavedCount)} image${unsavedCount === 1 ? '' : 's'}) · your edits are kept but not in the Project yet`,
+                  )
+                : tr('ยังไม่บันทึก', 'Unsaved')}
         </span>
+        {status === 'failed' && !readOnly && (
+          <button
+            type="button"
+            className="bt-btn bt-btn--sm bt-btn--secondary"
+            data-testid="shape-save-retry"
+            onClick={() => void flush().then(reloadList)}
+          >
+            {tr('ลองบันทึกอีกครั้ง', 'Try saving again')}
+          </button>
+        )}
       </div>
 
       {!item || !size ? (
@@ -833,7 +924,7 @@ export function ShapeEditor({
             <button
               type="button"
               className="bt-btn bt-btn--sm bt-btn--ghost"
-              disabled={readOnly || at === 0}
+              disabled={readOnly || at === 0 || !ready}
               data-testid="copy-previous"
               onClick={() => void copyPrevious()}
             >

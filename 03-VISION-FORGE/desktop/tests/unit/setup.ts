@@ -2,6 +2,7 @@
 import * as matchers from '@testing-library/jest-dom/matchers';
 import { cleanup } from '@testing-library/react';
 import { afterEach, expect } from 'vitest';
+import { resetUnsavedShapes } from '../../renderer/src/annotate/ShapeEditor';
 
 // Register the jest-dom matchers and the DOM cleanup on this run's own `expect` / `afterEach`, with static
 // imports so the setup and the test files share one instance of each module. (The packaged
@@ -21,5 +22,7 @@ if (typeof window !== 'undefined') {
   afterEach(() => {
     cleanup();
     window.location.hash = '';
+    // BUG-02: the shape editor keeps unconfirmed edits per Project for the whole session; tests start clean.
+    resetUnsavedShapes();
   });
 }

@@ -23,6 +23,8 @@ export function AnnotationView({
 }) {
   const tr = useT();
   const [revision, setRevision] = useState(0);
+  // BUG-02: Auto Label is rewriting annotations on the host; the editor must not save over them meanwhile.
+  const [aiWriting, setAiWriting] = useState(false);
   const { classes } = useClasses();
   const [onlyUnlabeled, setOnlyUnlabeled] = useState(true);
   const [error, setError] = useState<ForgeError | null>(null);
@@ -48,11 +50,13 @@ export function AnnotationView({
           onChanged={() => {
             setRevision((r) => r + 1);
           }}
+          onWriting={setAiWriting}
         />
         <ShapeEditor
           key={revision}
           project={project}
           classes={classes}
+          locked={aiWriting}
           assist={license?.features['forge.annotation.ai_assist'] === true}
         />
       </>

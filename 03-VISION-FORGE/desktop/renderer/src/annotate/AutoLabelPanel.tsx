@@ -8,7 +8,7 @@
  * Detection projects can also use a ready-made COCO detector (80 everyday objects) with no training at all:
  * it labels Classes whose names match a COCO object (car, person, dog ...). Its weights download once.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AutoLabelResult,
   ForgeError,
@@ -20,6 +20,7 @@ import { can } from '../license/LicenseContext';
 import { useT } from '../i18n';
 import { hrefFor } from '../routes';
 import { call, useJob, useLoad, workErrorMessage } from '../work/work';
+import { onShapeSaves, saveUnsavedShapes } from './ShapeEditor';
 
 const SHAPE_TASKS = new Set(['detection', 'instance-segmentation']);
 
@@ -54,10 +55,13 @@ export function AutoLabelPanel({
   project,
   license,
   onChanged,
+  onWriting,
 }: {
   project: OpenProjectInfo;
   license: LicenseStatus | null;
   onChanged: () => void;
+  /** True while the host is rewriting this Project's annotations (the editor must not save over it). */
+  onWriting?: (writing: boolean) => void;
 }) {
   const tr = useT();
   const allowed = can(license, 'forge.annotation.ai_assist');
@@ -79,7 +83,41 @@ export function AutoLabelPanel({
   const [jobId, setJobId] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [unsavedEdits, setUnsavedEdits] = useState(false);
   const chosen = model || models[0]?.name || '';
+
+  /**
+   * BUG-02: a picture's next save replaces all its shapes, so boxes / masks drawn but not saved yet would wipe
+   * suggestions the job adds, or undo an accept / reject / clear. Save them first; do nothing while any stays
+   * unsaved (the editor keeps them and shows why).
+   */
+  const saveEditsFirst = async (): Promise<boolean> => {
+    if (!SHAPE_TASKS.has(project.task)) return true;
+    const saved = await saveUnsavedShapes(project.id);
+    setUnsavedEdits(!saved);
+    return saved;
+  };
+  // The warning goes away by itself once the editor manages to save everything.
+  useEffect(() => {
+    if (!SHAPE_TASKS.has(project.task)) return undefined;
+    return onShapeSaves(project.id, (allSaved) => {
+      if (allSaved) setUnsavedEdits(false);
+    });
+  }, [project.id, project.task]);
+  /** Saving first, asking the host, accept / reject / clear: one action at a time, even on a double click. */
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const guarded = async (work: () => Promise<void>, lock = true): Promise<void> => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    if (lock) setBusy(true);
+    try {
+      await work();
+    } finally {
+      busyRef.current = false;
+      if (lock) setBusy(false);
+    }
+  };
 
   /** Why nothing was suggested, and what to do next. */
   const noneFound = (from: 'model' | 'coco' | 'cycle'): string =>
@@ -125,15 +163,33 @@ export function AutoLabelPanel({
       );
       onChanged();
       reloadPending();
-    } else if (j.status === 'failed' && j.error) setError(j.error);
-    else if (j.status === 'cancelled') setNote(tr('ยกเลิกแล้ว ไม่มีการบันทึก', 'Cancelled; nothing was saved'));
+    } else {
+      if (j.status === 'failed' && j.error) setError(j.error);
+      else if (j.status === 'cancelled') setNote(tr('ยกเลิกแล้ว ไม่มีการบันทึก', 'Cancelled; nothing was saved'));
+      // the editor unlocks now: show it what the host really has
+      onChanged();
+    }
   });
   const [cycle, setCycle] = useState<{ step: Step; progress: number; job: string | null } | null>(null);
   const stopCycle = useRef(false);
-  const running = jobId !== null || cycle !== null;
+  const running = jobId !== null || cycle !== null || busy;
+  // Training and exporting do not touch annotations; editing stays possible until the labelling step.
+  const writing = busy || jobId !== null || cycle?.step === 'label';
+  useEffect(() => {
+    onWriting?.(writing);
+  }, [writing, onWriting]);
+  useEffect(() => () => onWriting?.(false), [onWriting]);
 
   /** One click: quick-train on the checked labels, export, then suggest labels for the rest. */
-  const learnAndLabel = async () => {
+  const learnAndLabel = () =>
+    guarded(async () => {
+      try {
+        await runCycle();
+      } finally {
+        setCycle(null); // also when a request threw: the editor must not stay locked
+      }
+    }, false);
+  const runCycle = async () => {
     setError(null);
     setNote(null);
     stopCycle.current = false;
@@ -191,6 +247,10 @@ export function AutoLabelPanel({
     setModel(exp.value.name);
     setSource('cycle');
     setCycle({ step: 'label', progress: 0, job: null });
+    if (!(await saveEditsFirst())) {
+      fail(null);
+      return;
+    }
     const label = await call('annotation.autoLabel', { name: exp.value.name, threshold, scope: 'unlabeled' });
     setCycle(null);
     if (!label.ok) {
@@ -206,28 +266,34 @@ export function AutoLabelPanel({
         ? tr('2/3 เตรียมโมเดล', '2/3 Preparing the model')
         : tr('3/3 เสนอป้ายให้รูปที่เหลือ', '3/3 Suggesting labels for the rest');
 
-  const start = async () => {
-    setError(null);
-    setNote(null);
-    setSource('model');
-    const res = await call('annotation.autoLabel', { name: chosen, threshold, scope: 'unlabeled' });
-    if (!res.ok) setError(res.error);
-    else setJobId(res.value.job_id);
-  };
+  const start = () =>
+    guarded(async () => {
+      setError(null);
+      setNote(null);
+      setSource('model');
+      if (!(await saveEditsFirst())) return;
+      const res = await call('annotation.autoLabel', { name: chosen, threshold, scope: 'unlabeled' });
+      if (!res.ok) setError(res.error);
+      else setJobId(res.value.job_id);
+    });
 
-  const startCoco = async () => {
-    setError(null);
-    setNote(null);
-    setSource('coco');
-    const res = await call('annotation.autoLabel', { source: 'coco', threshold, scope: 'unlabeled' });
-    if (!res.ok) setError(res.error);
-    else setJobId(res.value.job_id);
-  };
+  const startCoco = () =>
+    guarded(async () => {
+      setError(null);
+      setNote(null);
+      setSource('coco');
+      if (!(await saveEditsFirst())) return;
+      const res = await call('annotation.autoLabel', { source: 'coco', threshold, scope: 'unlabeled' });
+      if (!res.ok) setError(res.error);
+      else setJobId(res.value.job_id);
+    });
   const percent = String(Math.round((job?.progress ?? 0) * 100));
   const downloading = job?.detail['phase'] === 'downloading';
 
-  const review = async (value: 'accepted' | 'rejected') => {
+  const review = (value: 'accepted' | 'rejected') => guarded(() => reviewAll(value));
+  const reviewAll = async (value: 'accepted' | 'rejected') => {
     setError(null);
+    if (!(await saveEditsFirst())) return;
     const list = await call('annotation.pending', { limit: 1000 });
     if (!list.ok) {
       setError(list.error);
@@ -251,8 +317,10 @@ export function AutoLabelPanel({
     }
   };
 
-  const clear = async () => {
+  const clear = () => guarded(clearAll);
+  const clearAll = async () => {
     setError(null);
+    if (!(await saveEditsFirst())) return;
     const res = await call('annotation.clearSuggestions', {});
     if (!res.ok) setError(res.error);
     else {
@@ -480,7 +548,7 @@ export function AutoLabelPanel({
           <button
             type="button"
             className="bt-btn bt-btn--sm bt-btn--secondary"
-            disabled={project.read_only}
+            disabled={running || project.read_only}
             onClick={() => void review('accepted')}
             data-testid="autolabel-accept-all"
           >
@@ -489,7 +557,7 @@ export function AutoLabelPanel({
           <button
             type="button"
             className="bt-btn bt-btn--sm bt-btn--ghost"
-            disabled={project.read_only}
+            disabled={running || project.read_only}
             onClick={() => void review('rejected')}
             data-testid="autolabel-reject-all"
           >
@@ -498,7 +566,7 @@ export function AutoLabelPanel({
           <button
             type="button"
             className="bt-btn bt-btn--sm bt-btn--ghost"
-            disabled={project.read_only}
+            disabled={running || project.read_only}
             onClick={() => void clear()}
             data-testid="autolabel-clear"
           >
@@ -510,6 +578,14 @@ export function AutoLabelPanel({
         <p className="bt-caption" role="status" data-testid="autolabel-note">
           {note}
         </p>
+      )}
+      {unsavedEdits && (
+        <div className="bt-alert bt-alert--danger" role="alert" data-testid="autolabel-unsaved">
+          {tr(
+            'ยังมีการแก้ไขที่บันทึกไม่สำเร็จ จึงยังไม่เริ่ม (ไม่อย่างนั้นการบันทึกครั้งถัดไปจะทับผลของ AI) แก้ให้บันทึกได้ก่อน แล้วลองอีกครั้ง',
+            'Some edits are not saved yet, so this did not start (their next save would overwrite the AI results). Get them saved first, then try again.',
+          )}
+        </div>
       )}
       {error && (
         <div className="bt-alert bt-alert--danger" role="alert" data-testid="autolabel-error">

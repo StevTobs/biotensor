@@ -83,6 +83,70 @@ export function resetUnsavedShapes(): void {
   saveQueues.clear();
 }
 
+interface SaveRound {
+  tried: number;
+  lastError: ForgeError | null;
+}
+/** Open editors of a Project hear about every save round, whoever started it, so their status stays true. */
+const saveListeners = new Set<(projectId: string, round: SaveRound) => void>();
+
+/**
+ * BUG-02: saves every picture of a Project with unconfirmed shapes, one request after another, in the Project's
+ * queue. An entry is removed only when the host confirmed that exact list, so a failed save keeps the edits (they
+ * are sent again on the next save) and a newer edit made during the request is not mistaken for saved.
+ */
+function saveRound(projectId: string, busy?: () => void): Promise<SaveRound> {
+  const unsaved = unsavedFor(projectId);
+  const run = async (): Promise<SaveRound> => {
+    let lastError: ForgeError | null = null;
+    let tried = 0;
+    for (const [id, list] of [...unsaved]) {
+      tried += 1;
+      busy?.();
+      let res: ForgeResult<unknown>;
+      try {
+        res = await call('annotation.saveShapes', { image_id: id, shapes: list.map(toSaved) });
+      } catch {
+        res = { ok: false, error: SAVE_NOT_SENT };
+      }
+      if (!res.ok) lastError = res.error;
+      // Confirmed: done, unless a newer list for the same picture came in meanwhile (that one is still to save).
+      else if (unsaved.get(id) === list) unsaved.delete(id);
+    }
+    const round = { tried, lastError };
+    for (const hear of saveListeners) hear(projectId, round);
+    return round;
+  };
+  const queued = (saveQueues.get(projectId) ?? Promise.resolve()).then(run);
+  // run never rejects; the catch only keeps one broken save from stopping the queue
+  saveQueues.set(
+    projectId,
+    queued.catch(() => undefined),
+  );
+  return queued;
+}
+
+/**
+ * Saves a Project's unsaved shapes before work that rewrites annotations on the host (Auto Label, review of
+ * suggestions): a picture's next save replaces all its shapes, so edits still waiting would undo that work.
+ * Resolves true when nothing is left unsaved.
+ */
+export async function saveUnsavedShapes(projectId: string): Promise<boolean> {
+  await saveRound(projectId);
+  return unsavedFor(projectId).size === 0;
+}
+
+/** Calls `hear(allSaved)` after every save round of the Project; returns the unsubscribe function. */
+export function onShapeSaves(projectId: string, hear: (allSaved: boolean) => void): () => void {
+  const listener = (id: string): void => {
+    if (id === projectId) hear(unsavedFor(projectId).size === 0);
+  };
+  saveListeners.add(listener);
+  return () => {
+    saveListeners.delete(listener);
+  };
+}
+
 export type Tool = 'select' | 'box' | 'polygon' | 'smart' | 'brush' | 'eraser';
 type Quality = WorkMethods['annotation.quality']['result'];
 
@@ -137,13 +201,16 @@ export function ShapeEditor({
   project,
   classes,
   assist = false,
+  locked = false,
 }: {
   project: OpenProjectInfo;
   classes: ProjectClass[];
   assist?: boolean;
+  /** Auto Label is rewriting this Project's annotations on the host: no edit until it is done (BUG-02). */
+  locked?: boolean;
 }) {
   const tr = useT();
-  const readOnly = project.read_only;
+  const readOnly = project.read_only || locked;
   const tools = toolsFor(project.task, assist);
   const [filter, setFilter] = useState<ImageFilter>('all');
   const pages = usePagedImages(filter);
@@ -184,6 +251,36 @@ export function ShapeEditor({
   const failed = useRef(false);
   /** The picture whose shapes are on screen; until it equals the current picture nothing can be edited. */
   const [loadedId, setLoadedId] = useState<number | null>(null);
+  /**
+   * Bumped on every picture change (`pictureSeq`) and also on every edit (`editSeq`). An answer that arrives after
+   * either changed was asked for other shapes: applying it would put them on the wrong picture or drop the newer
+   * edit, so it is discarded (Smart Select, copy from the previous picture, reloads after undo / review).
+   */
+  const pictureSeq = useRef(0);
+  const editSeq = useRef(0);
+  /** A Smart Select / copy answer was dropped because the picture or its shapes changed meanwhile. */
+  const [dropped, setDropped] = useState(false);
+  /** Every change of the shapes on screen goes through here, so late answers can tell they are stale. */
+  const replaceShapes = useCallback((next: Shape[]) => {
+    editSeq.current += 1;
+    setShapes(next);
+  }, []);
+  /** Read-only / locked as of now: answers come back to callbacks of an older render, which saw it unlocked. */
+  const readOnlyRef = useRef(readOnly);
+  useEffect(() => {
+    readOnlyRef.current = readOnly;
+    // A Smart Select / copy answer started before the lock must not land after it.
+    if (readOnly) editSeq.current += 1;
+  }, [readOnly]);
+  useEffect(() => {
+    const ro = readOnlyRef;
+    const seq = editSeq;
+    return () => {
+      // This editor is gone (e.g. remounted after Auto Label): late answers to it are dropped.
+      ro.current = true;
+      seq.current += 1;
+    };
+  }, []);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const surface = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ x: number; y: number; mask?: Shape; erase?: boolean } | null>(null);
@@ -210,45 +307,30 @@ export function ShapeEditor({
     [unsaved],
   );
 
-  /**
-   * BUG-02: saves every picture with unconfirmed shapes, one request after another. An entry is removed only
-   * when the host confirmed that exact list, so a failed save keeps the edits (they are sent again on the next
-   * save) and a newer edit made during the request is not mistaken for saved. Resolves true when nothing is
-   * left unsaved.
-   */
-  const flush = useCallback((): Promise<boolean> => {
-    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
-    saveTimer.current = null;
-    const run = async (): Promise<boolean> => {
-      let lastError: ForgeError | null = null;
-      let tried = 0;
-      for (const [id, list] of [...unsaved]) {
-        tried += 1;
-        showStatus(true);
-        let res: ForgeResult<unknown>;
-        try {
-          res = await call('annotation.saveShapes', { image_id: id, shapes: list.map(toSaved) });
-        } catch {
-          res = { ok: false, error: SAVE_NOT_SENT };
-        }
-        if (!res.ok) lastError = res.error;
-        // Confirmed: done, unless a newer list for the same picture came in meanwhile (that one is still to save).
-        else if (unsaved.get(id) === list) unsaved.delete(id);
-      }
-      if (tried > 0) {
-        failed.current = lastError !== null;
-        setError(lastError);
+  // Every save round of this Project, also one started outside the editor (Auto Label), updates the status.
+  useEffect(() => {
+    const hear = (projectId: string, round: SaveRound) => {
+      if (projectId !== project.id) return;
+      if (round.tried > 0) {
+        failed.current = round.lastError !== null;
+        setError(round.lastError);
       }
       showStatus(false);
-      return unsaved.size === 0;
     };
-    const queued = (saveQueues.get(project.id) ?? Promise.resolve()).then(run);
-    // run never rejects; the catch only keeps one broken save from stopping the queue
-    saveQueues.set(
-      project.id,
-      queued.catch(() => false),
-    );
-    return queued;
+    saveListeners.add(hear);
+    return () => {
+      saveListeners.delete(hear);
+    };
+  }, [project.id, showStatus]);
+
+  /** BUG-02: saves every picture with unconfirmed shapes (saveRound). Resolves true when nothing is left unsaved. */
+  const flush = useCallback(async (): Promise<boolean> => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    await saveRound(project.id, () => {
+      showStatus(true);
+    });
+    return unsaved.size === 0;
   }, [unsaved, showStatus, project.id]);
 
   // Load the picture's shapes; edits of the previous picture are saved first. Edits that could not be saved
@@ -260,9 +342,12 @@ export function ShapeEditor({
   useEffect(() => {
     const state = { live: true };
     const alive = (): boolean => state.live;
+    pictureSeq.current += 1;
+    editSeq.current += 1;
     void (async () => {
       await flush();
       if (!alive()) return;
+      setDropped(false);
       setSelected(null);
       setDraft({});
       setSmart(null);
@@ -301,16 +386,17 @@ export function ShapeEditor({
 
   const commit = useCallback(
     (next: Shape[], base: Shape[] = shapes) => {
-      if (readOnly || imageId === null || !ready) return;
+      if (readOnly || readOnlyRef.current || imageId === null || !ready) return;
       past.current = [...past.current.slice(-HISTORY_MAX + 1), base];
       future.current = [];
-      setShapes(next);
+      replaceShapes(next);
+      setDropped(false);
       unsaved.set(imageId, next);
       showStatus(false);
       if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(() => void flush().then(reloadList), SAVE_DELAY_MS);
     },
-    [readOnly, imageId, ready, shapes, flush, reloadList, unsaved, showStatus],
+    [readOnly, imageId, ready, shapes, flush, reloadList, unsaved, showStatus, replaceShapes],
   );
 
   // Masks are drawn on a canvas under the vector shapes.
@@ -381,7 +467,7 @@ export function ShapeEditor({
         i === selected ? { ...s2, points: insertPoint(shape.points ?? [], grip.index) } : s2,
       );
       g = { kind: 'vertex', index: grip.index + 1 };
-      setShapes(next);
+      replaceShapes(next);
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     edit.current = { index: selected, grip: g, x, y, before: shapes, changed: next !== shapes };
@@ -479,6 +565,7 @@ export function ShapeEditor({
   };
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
+    if (readOnly) return; // locked meanwhile: onUp puts the shapes back
     const ed = edit.current;
     if (ed && size) {
       const [x, y] = toImage(e);
@@ -492,7 +579,7 @@ export function ShapeEditor({
       else if (ed.grip.kind === 'vertex' && cur.points)
         shape = { ...cur, points: movePoint(cur.points, ed.grip.index, x, y, size.w, size.h) };
       ed.changed = true;
-      setShapes(shapes.map((s2, i) => (i === ed.index ? shape : s2)));
+      replaceShapes(shapes.map((s2, i) => (i === ed.index ? shape : s2)));
       return;
     }
     const d = drag.current;
@@ -506,6 +593,21 @@ export function ShapeEditor({
   };
 
   const onUp = (e: PointerEvent<SVGSVGElement>) => {
+    if (readOnly) {
+      // Locked in the middle of a drag or stroke: put back what it showed, it could not be saved.
+      const was = edit.current;
+      const stroke = drag.current;
+      edit.current = null;
+      drag.current = null;
+      setDraft({});
+      if (was?.changed) replaceShapes(was.before);
+      if (stroke && (tool === 'brush' || tool === 'eraser')) {
+        masks.current = new Map(); // drawn again from the saved masks
+        replaceShapes([...shapes]);
+      }
+      if (was?.changed || stroke) setDropped(true);
+      return;
+    }
     const ed = edit.current;
     if (ed) {
       edit.current = null;
@@ -513,7 +615,7 @@ export function ShapeEditor({
       const box = shape?.kind === 'box' ? shape.box : undefined;
       if (!ed.changed || !shape) return;
       if (box && (box[2] < 2 || box[3] < 2)) {
-        setShapes(ed.before); // too small: keep the box as it was
+        replaceShapes(ed.before); // too small: keep the box as it was
         return;
       }
       commit(
@@ -573,9 +675,15 @@ export function ShapeEditor({
     replace: number | null,
   ) => {
     if (imageId === null || !activeClass || smartBusy) return;
+    const seq = editSeq.current;
     setSmartBusy(true);
     const res = await call('annotation.segmentAssist', { image_id: imageId, box, include, exclude });
     setSmartBusy(false);
+    // The picture changed or was edited while the host cut: this mask belongs to shapes no longer on screen.
+    if (editSeq.current !== seq) {
+      setDropped(true);
+      return;
+    }
     if (!res.ok) {
       setError(res.error);
       return;
@@ -599,11 +707,11 @@ export function ShapeEditor({
   };
 
   const undo = async () => {
-    if (!ready) return; // the history still belongs to the previous picture
+    if (!ready || readOnly) return; // the history still belongs to the previous picture / nothing may change
     const prev = past.current.pop();
     if (prev) {
       future.current.push(shapes);
-      setShapes(prev);
+      replaceShapes(prev);
       unsaved.set(imageId, prev);
       setSelected(null);
       await flush();
@@ -616,11 +724,11 @@ export function ShapeEditor({
     if (res.ok) reloadImage();
   };
   const redo = async () => {
-    if (!ready) return;
+    if (!ready || readOnly) return;
     const next = future.current.pop();
     if (next) {
       past.current.push(shapes);
-      setShapes(next);
+      replaceShapes(next);
       unsaved.set(imageId, next);
       await flush();
       reloadList();
@@ -632,10 +740,13 @@ export function ShapeEditor({
   };
   const reloadImage = () => {
     if (imageId === null) return;
+    const seq = pictureSeq.current;
+    const edits = editSeq.current;
     void call('annotation.shapes', { image_id: imageId }).then((res) => {
-      if (res.ok) {
+      // Another picture, or an edit made meanwhile (it is in `unsaved` and wins): this answer is stale.
+      if (res.ok && pictureSeq.current === seq && editSeq.current === edits) {
         masks.current = new Map();
-        setShapes(res.value.shapes);
+        replaceShapes(res.value.shapes);
       }
     });
     reloadList();
@@ -667,7 +778,12 @@ export function ShapeEditor({
   const copyPrevious = async () => {
     const prev = pages.previous;
     if (!prev) return;
+    const seq = editSeq.current;
     const res = await call('annotation.shapes', { image_id: prev.id });
+    if (editSeq.current !== seq) {
+      setDropped(true); // changed picture or edited meanwhile
+      return;
+    }
     if (res.ok) paste(res.value.shapes);
     else setError(res.error);
   };
@@ -761,9 +877,25 @@ export function ShapeEditor({
 
   return (
     <div className="work annotate" data-testid="shape-editor">
-      {readOnly && (
+      {project.read_only && (
         <div className="bt-alert bt-alert--warning" role="status">
           {readOnlyMessage(project.read_only_reason)}
+        </div>
+      )}
+      {locked && !project.read_only && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="shape-locked">
+          {tr(
+            'AI กำลังเขียนคำแนะนำลง Project แก้ไขรูปได้อีกครั้งเมื่อเสร็จ',
+            'The AI is writing its suggestions into the Project; editing comes back when it is done',
+          )}
+        </div>
+      )}
+      {dropped && (
+        <div className="bt-alert bt-alert--warning" role="status" data-testid="shape-dropped">
+          {tr(
+            'ไม่ได้ใส่ผลที่เพิ่งได้ เพราะรูปหรือรายการในรูปเปลี่ยนระหว่างรอ ลองอีกครั้ง',
+            'The result that just came back was not added because the picture or its shapes changed meanwhile. Try again.',
+          )}
         </div>
       )}
       {(error ?? listError) && (

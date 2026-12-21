@@ -10,7 +10,8 @@
  * - Never stuck open: if the renderer does not answer, or hangs while a question is open, a native dialog
  *   lets the user wait or close anyway. Nothing is ever discarded without the user choosing it.
  * - A renderer reload / crash while a question is open cancels that close, quit or update (logged): the user
- *   asks again. Nothing is closed or installed on an unexpected event.
+ *   asks again. Nothing is closed or installed on an unexpected event. If it happens while the native dialog
+ *   is open, "wait" ends that question too (never waits on a renderer that is gone); "close" still closes.
  */
 
 import type { CloseAnswer } from '../../shared/ipc';
@@ -50,6 +51,8 @@ export class CloseGuard {
   private hold: ((allowed: boolean) => void) | null = null;
   /** prepareQuit() was granted and the updater has not quit or aborted yet. */
   private granted = false;
+  /** The renderer reloaded or crashed while the native dialog was open: "wait" must not resume that question. */
+  private resetWhileNative = false;
 
   constructor(
     private readonly host: CloseGuardHost,
@@ -75,6 +78,18 @@ export class CloseGuard {
         update: this.hold !== null,
       });
       this.toIdle();
+    } else if (this.phase === 'native') {
+      // The native dialog cannot be taken back; the user's choice decides. Whatever the old renderer said
+      // is gone with it, so "wait" ends this question (see goNative) instead of waiting for a renderer
+      // that no longer exists.
+      this.host.log('warn', 'close_interrupted_renderer_reset', {
+        quit: this.quitRequested,
+        update: this.hold !== null,
+        during: 'native',
+      });
+      this.resetWhileNative = true;
+      this.late = null;
+      this.acked = false;
     }
   }
 
@@ -192,11 +207,19 @@ export class CloseGuard {
     this.phase = 'native';
     this.host.log('warn', 'close_renderer_not_answering', { reason });
     // While the native dialog is open nothing else moves the phase: answers wait in `late`, close requests
-    // are refused and a renderer reset only matters in 'asking'.
+    // are refused, and a renderer reset only marks the question as dead (resetWhileNative).
     const closeAnyway = await this.host.askNative();
+    const reset = this.resetWhileNative;
+    this.resetWhileNative = false;
     if (closeAnyway) {
       this.host.log('warn', 'close_forced_without_renderer');
       this.finish();
+      return;
+    }
+    if (reset) {
+      // The renderer that was asked is gone: cancel this close / quit / update; the next close asks the new
+      // renderer (or closes at once if it holds nothing yet).
+      this.toIdle();
       return;
     }
     const late = this.late;

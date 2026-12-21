@@ -688,10 +688,12 @@ export class Updater {
         return; // still 'ready': the user can install later
       }
       this.phase = 'installing';
-      await writeState(this.stateFile, {
-        pending: { kind, from: this.d.currentVersion, to: release.version, at: this.now().toISOString() },
-      });
+      // BUG-02: once the close was granted, ANY failure before the installer runs (state file not writable,
+      // installer not started) must give the close back to the guard, or later closes would go unasked.
       try {
+        await writeState(this.stateFile, {
+          pending: { kind, from: this.d.currentVersion, to: release.version, at: this.now().toISOString() },
+        });
         await this.d.launchInstaller(this.readyFile, INSTALLER_ARGS);
       } catch {
         await writeState(this.stateFile, {}).catch(() => undefined);

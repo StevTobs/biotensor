@@ -4,7 +4,15 @@
  */
 // @vitest-environment node
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  readdirSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -468,7 +476,12 @@ describe('Updater (BT-06.03.10 Auto Update, BT-06.03.12 Rollback)', () => {
 
 describe('BUG-02: the installer starts only after the close guard allowed the app to close', () => {
   /** An updater with a downloaded, verified installer, ready to install; `order` records the hand-off steps. */
-  async function ready(name: string, prepareQuit: () => Promise<boolean>, launchFails = false) {
+  async function ready(
+    name: string,
+    prepareQuit: () => Promise<boolean>,
+    launchFails = false,
+    onAbort: () => void = () => undefined,
+  ) {
     serve(await publish(`1.${name}.0`));
     const dir = path.join(work, `bug02-${name}`);
     const order: string[] = [];
@@ -482,6 +495,7 @@ describe('BUG-02: the installer starts only after the close guard allowed the ap
     });
     const abortQuit = vi.fn(() => {
       order.push('abort');
+      onAbort();
     });
     const u = new Updater({
       config,
@@ -508,7 +522,11 @@ describe('BUG-02: the installer starts only after the close guard allowed the ap
     };
     const pending = () =>
       existsSync(path.join(dir, 'state.json')) && readFileSync(path.join(dir, 'state.json'), 'utf8');
-    return { u, launch, quit, abortQuit, order, logs, pending, asked };
+    /** From now on the update state file cannot be written (a folder is in the way of its temp file). */
+    const breakState = () => {
+      mkdirSync(path.join(dir, 'state.json.tmp'), { recursive: true });
+    };
+    return { u, launch, quit, abortQuit, order, logs, pending, asked, breakState };
   }
 
   it('cancel close: no installer, no quit, nothing pending, still ready to install later', async () => {
@@ -561,6 +579,60 @@ describe('BUG-02: the installer starts only after the close guard allowed the ap
     expect(r.order).toEqual(['prepare', 'launch', 'abort']);
     expect(r.quit).not.toHaveBeenCalled();
     expect(s.error?.code).toBe(UPDATE_ERROR.installFailed);
+  });
+
+  it('QA-01: the update state cannot be written after the close was allowed: abortQuit, no installer, no quit', async () => {
+    const r: Awaited<ReturnType<typeof ready>> = await ready('7', () => {
+      r.breakState(); // the close was granted; now preparing the update fails
+      return Promise.resolve(true);
+    });
+    const s = await r.u.install();
+    expect(r.launch).not.toHaveBeenCalled();
+    expect(r.quit).not.toHaveBeenCalled();
+    expect(r.order).toEqual(['prepare', 'abort']);
+    expect(s.phase).toBe('error');
+    expect(s.error?.code).toBe(UPDATE_ERROR.installFailed);
+    expect(r.pending() || '{}').not.toMatch(/pending/);
+  });
+
+  it('QA-01 with the real close guard: after a failed preparation the next window close is asked again (edits protected)', async () => {
+    const sent: number[] = [];
+    const host = {
+      sendRequest: (id: number) => {
+        sent.push(id);
+        return true;
+      },
+      closeWindow: vi.fn(),
+      quitApp: vi.fn(),
+      askNative: () => Promise.resolve(false),
+      startTimer: () => () => undefined,
+      log: vi.fn(),
+    };
+    const guard = new CloseGuard(host);
+    guard.arm();
+    const r: Awaited<ReturnType<typeof ready>> = await ready(
+      '8',
+      () => {
+        const p = guard.prepareQuit();
+        guard.answer(sent.at(-1) ?? 0, 'close'); // edits saved and confirmed
+        r.breakState();
+        return p;
+      },
+      false,
+      () => {
+        guard.abortQuit();
+      },
+    );
+    await r.u.install();
+    expect(r.launch).not.toHaveBeenCalled();
+    expect(guard.state).toBe('idle'); // the grant was given back
+    expect(host.log).toHaveBeenCalledWith('info', 'close_quit_aborted');
+    // new edits after the failed update: the next close asks the renderer, it does not slip through
+    expect(guard.requestClose()).toBe(false);
+    expect(sent).toHaveLength(2);
+    expect(host.closeWindow).not.toHaveBeenCalled();
+    guard.answer(sent.at(-1) ?? 0, 'close'); // the renderer saved them: only now the window closes
+    expect(host.closeWindow).toHaveBeenCalledTimes(1);
   });
 
   it('with the real close guard: renderer cancels -> no installer; renderer saves -> installer, then the window closes', async () => {

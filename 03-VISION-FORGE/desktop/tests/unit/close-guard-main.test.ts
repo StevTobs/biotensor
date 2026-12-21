@@ -348,6 +348,119 @@ describe('BUG-02 close guard: updater prepareQuit (installer only after the clos
   });
 });
 
+describe('BUG-02 close guard: renderer reload while the native dialog is open (QA-02, no deadlock)', () => {
+  /** Close asked, no answer in time: the native dialog is open. */
+  async function nativeOpen(opts: { update?: boolean } = {}) {
+    const h = harness();
+    h.guard.arm();
+    const update = opts.update ? h.guard.prepareQuit() : null;
+    if (!opts.update) expect(h.guard.requestClose()).toBe(false);
+    await h.expire();
+    expect(h.host.askNative).toHaveBeenCalledTimes(1);
+    return { ...h, update };
+  }
+
+  it('late "busy", then reload, then "wait": the question ends (idle, logged), never stuck in asking', async () => {
+    const { guard, host, native, lastId } = await nativeOpen();
+    guard.answer(lastId(), 'busy'); // the old renderer acknowledged while the native dialog was up
+    guard.rendererReset();
+    expect(host.log).toHaveBeenCalledWith('warn', 'close_interrupted_renderer_reset', {
+      quit: false,
+      update: false,
+      during: 'native',
+    });
+    await native(false);
+    expect(guard.state).toBe('idle');
+    expect(host.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it('after "wait" a new close can start: the reloaded renderer is asked again, with a new timeout', async () => {
+    const { guard, host, native, lastId, expire } = await nativeOpen();
+    const oldId = lastId();
+    guard.answer(oldId, 'busy');
+    guard.rendererReset();
+    await native(false);
+    guard.arm(); // the reloaded renderer listens again (it may hold new edits)
+    expect(guard.requestClose()).toBe(false); // asked, not closed past its edits
+    expect(host.sendRequest).toHaveBeenCalledTimes(2);
+    expect(lastId()).toBeGreaterThan(oldId);
+    await expire(); // and if it does not answer either, the native dialog comes back (never stuck)
+    expect(host.askNative).toHaveBeenCalledTimes(2);
+    await native(true);
+    expect(host.closeWindow).toHaveBeenCalledTimes(1);
+  });
+
+  it('after "wait" with the renderer not armed yet: the next close goes through (its memory is empty)', async () => {
+    const { guard, host, native, lastId } = await nativeOpen();
+    guard.answer(lastId(), 'busy');
+    guard.rendererReset();
+    await native(false);
+    expect(guard.requestClose()).toBe(true);
+    expect(host.sendRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('an answer of the renderer that is gone is ignored, also a "close" ("wait" does not close)', async () => {
+    const { guard, host, native, lastId } = await nativeOpen();
+    const oldId = lastId();
+    guard.rendererReset();
+    guard.answer(oldId, 'close');
+    await native(false);
+    expect(host.closeWindow).not.toHaveBeenCalled();
+    expect(guard.state).toBe('idle');
+  });
+
+  it('repeated closes after the reload, while the native dialog is open: no second dialog, no second question', async () => {
+    const { guard, host, native } = await nativeOpen();
+    guard.rendererReset();
+    guard.setResponsive(false);
+    expect(guard.requestClose()).toBe(false);
+    expect(guard.requestClose()).toBe(false);
+    await Promise.resolve();
+    expect(host.askNative).toHaveBeenCalledTimes(1);
+    expect(host.sendRequest).toHaveBeenCalledTimes(1);
+    await native(false);
+    expect(guard.state).toBe('idle');
+  });
+
+  it('"close without saving" after the reload still closes (and continues a menu Quit)', async () => {
+    const { guard, host, native } = await nativeOpen();
+    guard.beforeQuit();
+    guard.rendererReset();
+    await native(true);
+    expect(host.closeWindow).toHaveBeenCalledTimes(1);
+    expect(host.quitApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('updater waiting: reload during the native dialog, then "wait" refuses the update (no installer); a later one asks again', async () => {
+    const { guard, host, native, lastId, update } = await nativeOpen({ update: true });
+    guard.answer(lastId(), 'busy');
+    guard.rendererReset();
+    await native(false);
+    await expect(update).resolves.toBe(false);
+    guard.arm();
+    const again = guard.prepareQuit();
+    expect(host.sendRequest).toHaveBeenCalledTimes(2);
+    guard.answer(lastId(), 'close');
+    await expect(again).resolves.toBe(true);
+  });
+
+  it('a reload after "wait" was already answered does not leak into the next question', async () => {
+    const { guard, host, native, lastId, expire } = await nativeOpen();
+    guard.rendererReset();
+    await native(false);
+    guard.arm();
+    guard.requestClose();
+    await expire(); // second native dialog, renderer NOT reset this time
+    guard.answer(lastId(), 'busy');
+    guard.answer(lastId(), 'cancel');
+    await native(false);
+    // the late "cancel" of the live renderer is applied: idle, nothing closed
+    expect(guard.state).toBe('idle');
+    expect(host.log).toHaveBeenCalledWith('info', 'close_cancelled', { pictures: 0 });
+    expect(host.closeWindow).not.toHaveBeenCalled();
+  });
+});
+
 describe('BUG-02 close guard: Electron wiring (wireCloseGuard)', () => {
   function wired() {
     const h = harness();

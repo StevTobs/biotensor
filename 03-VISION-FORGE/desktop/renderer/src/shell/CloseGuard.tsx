@@ -9,20 +9,44 @@ import { workErrorMessage } from '../work/work';
  * has not confirmed, it saves them first and lets the app close only when the host confirmed all of them.
  * If the save fails the user picks Retry Save, Cancel Close (edits kept) or Exit Without Saving, which needs a
  * second, explicit confirmation. Edits are never dropped silently, and there is only ever one dialog.
+ *
+ * Edits are saved only into the Project the host confirms is open. When that cannot be checked (the lookup
+ * fails or times out) nothing is saved: the edits stay, and the user can check again (which saves only once
+ * the identity is confirmed), cancel, or exit without saving.
  */
+type Problem = { kind: 'failed'; result: CloseSave } | { kind: 'lookup'; pictures: number };
 type Phase =
   | { kind: 'idle' }
   | { kind: 'saving'; pictures: number }
-  | { kind: 'failed'; result: CloseSave }
-  | { kind: 'confirm'; result: CloseSave };
+  | Problem
+  | { kind: 'confirm'; pictures: number; back: Problem };
 
-/** The Project the host saves into right now (null when none is open or the host cannot tell). */
-async function openProjectId(): Promise<string | null> {
+/** How long the check of the open Project may take before it counts as failed. */
+export const PROJECT_LOOKUP_TIMEOUT_MS = 10_000;
+
+type Lookup = { ok: true; projectId: string | null } | { ok: false };
+
+/**
+ * The Project the host saves into right now. `projectId: null` = the host answered that no Project is open;
+ * `ok: false` = the host could not be asked (error, refusal or timeout): nothing may be saved then.
+ */
+async function lookupOpenProject(): Promise<Lookup> {
+  const bridge = window.forge?.project;
+  if (!bridge) return { ok: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<Lookup>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ ok: false });
+    }, PROJECT_LOOKUP_TIMEOUT_MS);
+  });
+  const ask = bridge.current().then(
+    (res): Lookup => (res.ok ? { ok: true, projectId: res.value?.id ?? null } : { ok: false }),
+    (): Lookup => ({ ok: false }),
+  );
   try {
-    const res = await window.forge?.project.current();
-    return res?.ok && res.value ? res.value.id : null;
-  } catch {
-    return null;
+    return await Promise.race([ask, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -43,7 +67,15 @@ export function CloseGuard() {
     attempt.current += 1;
     const mine = attempt.current;
     setPhase({ kind: 'saving', pictures: unsavedPictureCount() });
-    const result = await saveBeforeClose(await openProjectId());
+    const lookup = await lookupOpenProject();
+    if (!lookup.ok) {
+      // Which Project is open is unknown: save nothing (edits could land in the wrong Project), keep them.
+      if (attempt.current === mine && request.current !== null)
+        setPhase({ kind: 'lookup', pictures: unsavedPictureCount() });
+      return;
+    }
+    if (attempt.current !== mine) return;
+    const result = await saveBeforeClose(lookup.projectId);
     // Close cancelled (or retried) meanwhile: this result is not the answer any more. A newer close request
     // that came during the save is answered here, under its own id.
     const id = request.current;
@@ -107,7 +139,7 @@ export function CloseGuard() {
   /** Escape: never closes the app; it backs out of the confirmation, otherwise cancels the close. */
   const onEscape = (e: SyntheticEvent<HTMLDialogElement>): void => {
     e.preventDefault();
-    if (phase.kind === 'confirm') setPhase({ kind: 'failed', result: phase.result });
+    if (phase.kind === 'confirm') setPhase(phase.back);
     else cancelClose();
   };
 
@@ -168,7 +200,7 @@ export function CloseGuard() {
             className="bt-btn bt-btn--danger"
             data-testid="close-guard-discard"
             onClick={() => {
-              setPhase({ kind: 'confirm', result: phase.result });
+              setPhase({ kind: 'confirm', pictures: left + otherProjects, back: phase });
             }}
           >
             {tr('ออกโดยไม่บันทึก', 'Exit without saving')}
@@ -193,8 +225,60 @@ export function CloseGuard() {
         </div>
       </>
     );
+  } else if (phase.kind === 'lookup') {
+    body = (
+      <>
+        <h3 id="close-guard-title" className="bt-h3">
+          {tr(
+            'ตรวจสอบ Project ไม่ได้ ยังไม่ได้ปิดโปรแกรม',
+            'Could not check the Project. Vision Forge is still open',
+          )}
+        </h3>
+        <p>
+          {tr(
+            `การแก้ไข ${String(phase.pictures)} รูปยังไม่ได้ลงไฟล์ Project และยังอยู่ครบ`,
+            `Edits on ${String(phase.pictures)} picture(s) are not in the Project file yet. They are all still here.`,
+          )}
+        </p>
+        <p role="alert" data-testid="close-guard-lookup-error">
+          {tr(
+            'ตรวจสอบไม่ได้ว่า Project ไหนเปิดอยู่ จึงยังไม่บันทึก เพื่อไม่ให้การแก้ไขไปลง Project ผิด ลองตรวจสอบอีกครั้ง',
+            'Vision Forge could not check which Project is open, so nothing was saved: the edits must not go into the wrong Project. Check again.',
+          )}
+        </p>
+        <div className="bt-modal__actions">
+          <button
+            type="button"
+            className="bt-btn bt-btn--danger"
+            data-testid="close-guard-discard"
+            onClick={() => {
+              setPhase({ kind: 'confirm', pictures: phase.pictures, back: phase });
+            }}
+          >
+            {tr('ออกโดยไม่บันทึก', 'Exit without saving')}
+          </button>
+          <button
+            type="button"
+            className="bt-btn bt-btn--ghost"
+            data-testid="close-guard-cancel"
+            onClick={cancelClose}
+          >
+            {tr('ยกเลิกการปิด', 'Cancel close')}
+          </button>
+          <button
+            type="button"
+            className="bt-btn bt-btn--primary"
+            data-testid="close-guard-lookup-retry"
+            onClick={retry}
+          >
+            {tr('ตรวจสอบ Project อีกครั้ง', 'Check the Project again')}
+          </button>
+        </div>
+      </>
+    );
   } else if (phase.kind === 'confirm') {
-    const total = phase.result.left + phase.result.otherProjects;
+    const total = phase.pictures;
+    const back = phase.back;
     body = (
       <>
         <h3 id="close-guard-title" className="bt-h3">
@@ -212,7 +296,7 @@ export function CloseGuard() {
             className="bt-btn bt-btn--ghost"
             data-testid="close-guard-back"
             onClick={() => {
-              setPhase({ kind: 'failed', result: phase.result });
+              setPhase(back);
             }}
           >
             {tr('กลับ', 'Back')}

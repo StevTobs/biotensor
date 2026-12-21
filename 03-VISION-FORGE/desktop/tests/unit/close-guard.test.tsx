@@ -30,6 +30,7 @@ beforeAll(() => {
 const CLASS_GONE = { code: 'BT-ENG-2103', message: 'class not found' };
 const FAILED_TITLE = 'บันทึกไม่สำเร็จ ยังไม่ได้ปิดโปรแกรม';
 const SAVING_TITLE = 'กำลังบันทึกก่อนปิดโปรแกรม';
+const LOOKUP_TITLE = 'ตรวจสอบ Project ไม่ได้ ยังไม่ได้ปิดโปรแกรม';
 
 function setup(opts: { hostProject?: OpenProjectInfo | null } = {}) {
   const work = workBridge(
@@ -96,7 +97,7 @@ function setup(opts: { hostProject?: OpenProjectInfo | null } = {}) {
   };
   const finals = (): [number, CloseAnswer][] =>
     answers.filter(([, a]) => a !== 'busy').map(([id, a]) => [id, a] as [number, CloseAnswer]);
-  return { work, host, log, answers, finals, requestClose };
+  return { work, host, log, answers, finals, requestClose, project, open };
 }
 
 async function surface(): Promise<Element> {
@@ -190,7 +191,10 @@ describe('BUG-02 close guard (renderer)', () => {
     await waitFor(() => {
       expect(finals()).toEqual([[7, 'close']]);
     });
-    expect(guardDialog().open).toBe(false);
+    // the dialog closes on React's next render after the answer
+    await waitFor(() => {
+      expect(guardDialog().open).toBe(false);
+    });
   }, 15_000);
 
   it('5. save fails before close: the app stays open, edits are kept, the three choices are offered', async () => {
@@ -333,4 +337,162 @@ describe('BUG-02 close guard (renderer)', () => {
     expect(screen.getByTestId('close-guard-retry')).toBeDisabled();
     expect(finals()).toEqual([]);
   }, 15_000);
+
+  describe('project lookup failure (which Project is open cannot be checked)', () => {
+    const REFUSED = { ok: false as const, error: { code: 'BT-ENG-0400', message: 'request refused' } };
+
+    it('nothing is saved, edits are kept, Retry Save is not offered; "check again" is', async () => {
+      const { project, host, finals, requestClose } = setup();
+      const svg = await surface();
+      project.current.mockImplementation(async () => REFUSED);
+      drawBox(svg, 10, 10, 40, 40);
+      requestClose(1);
+      expect(await screen.findByText(LOOKUP_TITLE)).toBeInTheDocument();
+      expect(screen.getByTestId('close-guard-lookup-error')).toHaveTextContent(/ไม่ให้การแก้ไขไปลง Project ผิด/);
+      expect(screen.getByText(/การแก้ไข 1 รูปยังไม่ได้ลงไฟล์ Project และยังอยู่ครบ/)).toBeInTheDocument();
+      expect(screen.queryByTestId('close-guard-retry')).toBeNull();
+      expect(screen.getByTestId('close-guard-lookup-retry')).toBeEnabled();
+      expect(host.saves(1)).toBe(0); // the close sent nothing without a confirmed Project
+      expect(screen.getAllByTestId('shape-box')).toHaveLength(1);
+      expect(finals()).toEqual([]);
+    }, 15_000);
+
+    it('a lookup that throws is a lookup failure too (not "another Project")', async () => {
+      const { project, host, requestClose } = setup();
+      const svg = await surface();
+      project.current.mockImplementation(() => Promise.reject(new Error('ipc gone')));
+      drawBox(svg, 10, 10, 40, 40);
+      requestClose(1);
+      expect(await screen.findByText(LOOKUP_TITLE)).toBeInTheDocument();
+      expect(screen.queryByText(/เป็นของ Project อื่น/)).toBeNull();
+      expect(host.saves(1)).toBe(0);
+    }, 15_000);
+
+    it('check again while it still fails: stays, still nothing saved', async () => {
+      const { project, host, finals, requestClose } = setup();
+      const svg = await surface();
+      project.current.mockImplementation(async () => REFUSED);
+      drawBox(svg, 10, 10, 40, 40);
+      requestClose(1);
+      await screen.findByText(LOOKUP_TITLE);
+      const calls = project.current.mock.calls.length;
+      await userEvent.click(screen.getByTestId('close-guard-lookup-retry'));
+      await waitFor(() => {
+        expect(project.current.mock.calls.length).toBe(calls + 1);
+      });
+      expect(await screen.findByText(LOOKUP_TITLE)).toBeInTheDocument();
+      expect(host.saves(1)).toBe(0);
+      expect(finals()).toEqual([]);
+    }, 15_000);
+
+    it('recovery: once the open Project is confirmed, check again saves into it and closes', async () => {
+      const { project, open, work, finals, log, requestClose } = setup();
+      const svg = await surface();
+      project.current.mockImplementation(async () => REFUSED);
+      drawBox(svg, 10, 10, 40, 40);
+      requestClose(1);
+      await screen.findByText(LOOKUP_TITLE);
+      project.current.mockImplementation(async () => ({ ok: true as const, value: open }));
+      await userEvent.click(screen.getByTestId('close-guard-lookup-retry'));
+      await waitFor(() => {
+        expect(finals()).toEqual([[1, 'close']]);
+      });
+      expect(work.state.shapes?.get(1)?.map((s) => s.box)).toEqual([[10, 10, 30, 30]]);
+      expect(log.indexOf('saved:1:ok')).toBeLessThan(log.indexOf('answer:1:close'));
+    }, 15_000);
+
+    it('cross-Project protection: the lookup recovers but reports another Project, so nothing is sent', async () => {
+      const other = openProject({ id: '7a3c2f4e-0000-4000-8000-000000000098', name: 'อีก Project (ตัวอย่าง)' });
+      const { project, work, host, finals, requestClose } = setup();
+      const svg = await surface();
+      work.state.fail['annotation.saveShapes'] = CLASS_GONE;
+      drawBox(svg, 10, 10, 40, 40);
+      await waitFor(() => {
+        expect(status()).toHaveTextContent(/บันทึกไม่สำเร็จ/);
+      });
+      delete work.state.fail['annotation.saveShapes'];
+      const sent = host.saves(1);
+      project.current.mockImplementation(async () => REFUSED);
+      requestClose(1);
+      await screen.findByText(LOOKUP_TITLE);
+      project.current.mockImplementation(async () => ({ ok: true as const, value: other }));
+      await userEvent.click(screen.getByTestId('close-guard-lookup-retry'));
+      expect(await screen.findByText(FAILED_TITLE)).toBeInTheDocument();
+      expect(screen.getByText(/1 รูปเป็นของ Project อื่นที่ไม่ได้เปิดอยู่/)).toBeInTheDocument();
+      expect(screen.getByTestId('close-guard-retry')).toBeDisabled();
+      expect(host.saves(1)).toBe(sent);
+      expect(finals()).toEqual([]);
+    }, 15_000);
+
+    it('exit without saving from the lookup failure still needs the confirmation; back returns there', async () => {
+      const { project, finals, requestClose } = setup();
+      const svg = await surface();
+      project.current.mockImplementation(async () => REFUSED);
+      drawBox(svg, 10, 10, 40, 40);
+      requestClose(1);
+      await screen.findByText(LOOKUP_TITLE);
+      await userEvent.click(screen.getByTestId('close-guard-discard'));
+      expect(screen.getByText('ออกโดยไม่บันทึก?')).toBeInTheDocument();
+      expect(finals()).toEqual([]);
+      await userEvent.click(screen.getByTestId('close-guard-back'));
+      expect(screen.getByText(LOOKUP_TITLE)).toBeInTheDocument();
+      await userEvent.click(screen.getByTestId('close-guard-discard'));
+      await userEvent.click(screen.getByTestId('close-guard-discard-confirm'));
+      expect(finals()).toEqual([[1, 'discard']]);
+    }, 15_000);
+
+    it('a lookup that never answers counts as failed after the timeout (nothing saved)', async () => {
+      const { project, host, requestClose } = setup();
+      const svg = await surface();
+      drawBox(svg, 10, 10, 40, 40);
+      project.current.mockImplementation(() => new Promise(() => undefined));
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        requestClose(1);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_500);
+        });
+        expect(await screen.findByText(LOOKUP_TITLE)).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(host.saves(1)).toBe(0);
+    }, 20_000);
+  });
+
+  it('cancel then retry with several failing pictures: both kept, then each saved once and closed', async () => {
+    const { work, host, finals, requestClose } = setup();
+    let svg = await surface();
+    work.state.fail['annotation.saveShapes'] = CLASS_GONE;
+    drawBox(svg, 10, 10, 40, 40);
+    fireEvent.keyDown(screen.getByTestId('annotation-stage'), { key: 'ArrowRight' });
+    await waitFor(() => {
+      expect(screen.getByText(/รูปที่ 2 จาก/)).toBeInTheDocument();
+      expect(screen.getByTestId('shape-count')).toHaveTextContent('0 รายการในรูปนี้');
+    });
+    svg = await surface();
+    drawBox(svg, 50, 10, 80, 40);
+    requestClose(1);
+    await screen.findByText(FAILED_TITLE);
+    expect(screen.getByText(/การแก้ไข 2 รูปยังไม่ได้ลงไฟล์ Project/)).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('close-guard-cancel'));
+    expect(finals()).toEqual([[1, 'cancel']]);
+    expect(work.state.shapes?.get(1)).toBeUndefined();
+    expect(work.state.shapes?.get(2)).toBeUndefined();
+    requestClose(2);
+    await screen.findByText(FAILED_TITLE);
+    expect(screen.getByText(/การแก้ไข 2 รูปยังไม่ได้ลงไฟล์ Project/)).toBeInTheDocument();
+    delete work.state.fail['annotation.saveShapes'];
+    const before = [host.saves(1), host.saves(2)];
+    await userEvent.click(screen.getByTestId('close-guard-retry'));
+    await waitFor(() => {
+      expect(finals()).toEqual([
+        [1, 'cancel'],
+        [2, 'close'],
+      ]);
+    });
+    expect(work.state.shapes?.get(1)?.map((s) => s.box)).toEqual([[10, 10, 30, 30]]);
+    expect(work.state.shapes?.get(2)?.map((s) => s.box)).toEqual([[50, 10, 30, 30]]);
+    expect([host.saves(1) - (before[0] ?? 0), host.saves(2) - (before[1] ?? 0)]).toEqual([1, 1]);
+  }, 25_000);
 });

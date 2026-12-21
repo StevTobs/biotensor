@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CloseGuard, parseCloseAnswer, type CloseGuardHost } from '../../electron/main/close-guard';
+import { EventEmitter } from 'node:events';
+import {
+  CloseGuard,
+  askNativeClose,
+  parseCloseAnswer,
+  wireCloseGuard,
+  type CloseGuardHost,
+  type GuardedWindow,
+  type NativeCloseBox,
+} from '../../electron/main/close-guard';
 
 /**
  * BUG-02 P0 (BT-04.04): the main process may close the window only after the renderer answered (saved, or the
@@ -223,5 +232,231 @@ describe('BUG-02 close guard (main process)', () => {
     expect(parseCloseAnswer('close')).toBeNull();
     expect(parseCloseAnswer(null)).toBeNull();
     expect(parseCloseAnswer({ id: 1, answer: 'busy', pictures: -4 })?.pictures).toBe(0);
+  });
+});
+
+describe('BUG-02 close guard: updater prepareQuit (installer only after the close is allowed)', () => {
+  it('nothing can hold edits (guard not armed): allowed at once, nothing asked', async () => {
+    const { guard, host } = harness();
+    await expect(guard.prepareQuit()).resolves.toBe(true);
+    expect(host.sendRequest).not.toHaveBeenCalled();
+  });
+
+  it('asks the renderer and resolves true on "close", without closing the window itself', async () => {
+    const { guard, host, lastId } = harness();
+    guard.arm();
+    const p = guard.prepareQuit();
+    expect(host.sendRequest).toHaveBeenCalledTimes(1);
+    guard.answer(lastId(), 'busy');
+    guard.answer(lastId(), 'close');
+    await expect(p).resolves.toBe(true);
+    expect(host.closeWindow).not.toHaveBeenCalled(); // the updater starts the installer, then quits
+    guard.beforeQuit();
+    expect(guard.requestClose()).toBe(true); // the updater's quit closes the window without asking again
+    expect(host.sendRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancel close: resolves false (no installer), the app stays and the next close asks again', async () => {
+    const { guard, host, lastId } = harness();
+    guard.arm();
+    const p = guard.prepareQuit();
+    guard.answer(lastId(), 'busy');
+    guard.answer(lastId(), 'cancel');
+    await expect(p).resolves.toBe(false);
+    expect(host.closeWindow).not.toHaveBeenCalled();
+    expect(guard.requestClose()).toBe(false);
+    expect(host.sendRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('save failed and the user is still deciding: stays pending (no automatic installer start)', async () => {
+    const { guard, lastId } = harness();
+    guard.arm();
+    let settled = false;
+    void guard.prepareQuit().then(() => {
+      settled = true;
+    });
+    guard.answer(lastId(), 'busy'); // the renderer shows "could not save" and waits for the user
+    await new Promise((r) => setTimeout(r, 20));
+    expect(settled).toBe(false);
+  });
+
+  it('explicit discard resolves true and is logged', async () => {
+    const { guard, host, lastId } = harness();
+    guard.arm();
+    const p = guard.prepareQuit();
+    guard.answer(lastId(), 'discard', 2);
+    await expect(p).resolves.toBe(true);
+    expect(host.log).toHaveBeenCalledWith('warn', 'close_discarded_unsaved_edits', { pictures: 2 });
+  });
+
+  it('repeated update requests, or one while a close is being decided, are refused (one question only)', async () => {
+    const { guard, host, lastId } = harness();
+    guard.arm();
+    const first = guard.prepareQuit();
+    await expect(guard.prepareQuit()).resolves.toBe(false);
+    expect(host.sendRequest).toHaveBeenCalledTimes(1);
+    expect(guard.requestClose()).toBe(false); // the window X during the question: no second question
+    expect(host.sendRequest).toHaveBeenCalledTimes(1);
+    guard.answer(lastId(), 'close');
+    await expect(first).resolves.toBe(true);
+
+    const other = harness();
+    other.guard.arm();
+    other.guard.requestClose(); // a window close is being decided
+    await expect(other.guard.prepareQuit()).resolves.toBe(false);
+  });
+
+  it('renderer timeout: native "wait" refuses the update, "close without saving" allows it', async () => {
+    const a = harness();
+    a.guard.arm();
+    const p = a.guard.prepareQuit();
+    await a.expire();
+    await a.native(false);
+    await expect(p).resolves.toBe(false);
+
+    const b = harness();
+    b.guard.arm();
+    const q = b.guard.prepareQuit();
+    await b.expire();
+    await b.native(true);
+    await expect(q).resolves.toBe(true);
+    expect(b.host.closeWindow).not.toHaveBeenCalled();
+  });
+
+  it('installer launch failure: abortQuit keeps the app open, and the next close asks again', async () => {
+    const { guard, host, lastId } = harness();
+    guard.arm();
+    const p = guard.prepareQuit();
+    guard.answer(lastId(), 'close');
+    await p;
+    guard.abortQuit();
+    expect(guard.state).toBe('idle');
+    expect(guard.requestClose()).toBe(false);
+    expect(host.sendRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('a renderer reload while the update waits refuses it (logged)', async () => {
+    const { guard, host } = harness();
+    guard.arm();
+    const p = guard.prepareQuit();
+    guard.rendererReset();
+    await expect(p).resolves.toBe(false);
+    expect(host.log).toHaveBeenCalledWith('warn', 'close_interrupted_renderer_reset', {
+      quit: false,
+      update: true,
+    });
+  });
+});
+
+describe('BUG-02 close guard: Electron wiring (wireCloseGuard)', () => {
+  function wired() {
+    const h = harness();
+    const win = Object.assign(new EventEmitter(), { webContents: new EventEmitter() });
+    const app = new EventEmitter();
+    const onClose = vi.fn();
+    // Node's EventEmitter types its listeners with any[]; Electron's BrowserWindow / app match GuardedWindow as is.
+    wireCloseGuard(h.guard, win as unknown as GuardedWindow, app as unknown as GuardedWindow, onClose);
+    const close = (): { prevented: boolean } => {
+      const e = { prevented: false, preventDefault: () => (e.prevented = true) };
+      win.emit('close', e);
+      return e;
+    };
+    return { ...h, win, app, onClose, close };
+  }
+
+  it("the window 'close' event is prevented while the renderer decides; a close that goes through saves state", () => {
+    const { guard, close, onClose, lastId } = wired();
+    guard.arm();
+    expect(close().prevented).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    guard.answer(lastId(), 'close');
+    expect(close().prevented).toBe(false); // the real close that follows
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("app 'before-quit' is wired: a menu Quit continues after the renderer allowed the close", () => {
+    const { guard, host, app, close, lastId } = wired();
+    guard.arm();
+    app.emit('before-quit');
+    close();
+    guard.answer(lastId(), 'close');
+    expect(host.closeWindow).toHaveBeenCalledTimes(1);
+    expect(host.quitApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("'unresponsive' is wired: a repeated close with a hung renderer shows the native fallback", async () => {
+    const { guard, host, win, close, lastId } = wired();
+    guard.arm();
+    close();
+    guard.answer(lastId(), 'busy');
+    win.emit('unresponsive');
+    close();
+    await Promise.resolve();
+    expect(host.askNative).toHaveBeenCalledTimes(1);
+  });
+
+  it("'responsive' is wired: once the renderer recovers, a repeated close asks nothing new", () => {
+    const { guard, host, win, close, lastId } = wired();
+    guard.arm();
+    close();
+    guard.answer(lastId(), 'busy');
+    win.emit('unresponsive');
+    win.emit('responsive');
+    close();
+    expect(host.askNative).not.toHaveBeenCalled();
+  });
+
+  it('a renderer reload during a quit cancels the quit (logged); a same-document navigation does not', () => {
+    const { guard, host, win, app, close } = wired();
+    guard.arm();
+    app.emit('before-quit');
+    close();
+    win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true }); // hash change
+    expect(guard.state).toBe('asking');
+    win.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false }); // reload
+    expect(guard.state).toBe('idle');
+    expect(host.log).toHaveBeenCalledWith('warn', 'close_interrupted_renderer_reset', {
+      quit: true,
+      update: false,
+    });
+    expect(host.quitApp).not.toHaveBeenCalled();
+  });
+
+  it("'render-process-gone' is wired: the guard resets (nothing left to protect, not armed)", () => {
+    const { guard, win, close } = wired();
+    guard.arm();
+    close();
+    win.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    expect(guard.state).toBe('idle');
+    expect(close().prevented).toBe(false);
+  });
+});
+
+describe('BUG-02 close guard: native fallback dialog', () => {
+  it('Thai: "รอ" is the default and Esc; only "ปิดโดยไม่บันทึก" closes', async () => {
+    const boxes: NativeCloseBox[] = [];
+    const show = (response: number) => (box: NativeCloseBox) => {
+      boxes.push(box);
+      return Promise.resolve({ response });
+    };
+    await expect(askNativeClose(show(0), false)).resolves.toBe(false);
+    await expect(askNativeClose(show(1), false)).resolves.toBe(true);
+    expect(boxes[0]).toMatchObject({
+      type: 'warning',
+      message: 'Vision Forge ไม่ตอบสนอง',
+      buttons: ['รอ', 'ปิดโดยไม่บันทึก'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    expect(boxes[0]?.detail).toMatch(/ยังไม่ได้บันทึกอาจหาย/);
+  });
+
+  it('English labels', async () => {
+    let seen: NativeCloseBox | undefined;
+    await askNativeClose((box) => {
+      seen = box;
+      return Promise.resolve({ response: 0 });
+    }, true);
+    expect(seen?.buttons).toEqual(['Wait', 'Close without saving']);
   });
 });

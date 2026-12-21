@@ -491,6 +491,14 @@ export interface UpdaterDeps {
   allowLoopback: boolean;
   /** Starts the installer detached; resolves once it has started. */
   launchInstaller: (file: string, args: readonly string[]) => Promise<void>;
+  /**
+   * BUG-02: asked before the installer starts; resolves true when the app may close (unsaved annotation edits
+   * saved, or the user chose to exit without saving). False = the user stayed: nothing is started.
+   * Default: always true.
+   */
+  prepareQuit?: () => Promise<boolean>;
+  /** The installer could not start after prepareQuit() said yes: the app stays open. */
+  abortQuit?: () => void;
   quit: () => void;
   now?: () => Date;
   freeBytes?: ((dir: string) => Promise<number>) | undefined;
@@ -674,6 +682,11 @@ export class Updater {
         throw new UpdateError(UPDATE_ERROR.nothingToInstall, 'nothing has been downloaded to install');
       if (!(await isVerifiedInstaller(this.readyFile, release)))
         throw new UpdateError(UPDATE_ERROR.integrity, 'the downloaded installer changed; download it again');
+      // BUG-02: the app must be allowed to close before anything is started (edits saved or dropped by choice).
+      if (!(await (this.d.prepareQuit?.() ?? Promise.resolve(true)))) {
+        this.log('info', 'update_install_cancelled', { kind, to: release.version });
+        return; // still 'ready': the user can install later
+      }
       this.phase = 'installing';
       await writeState(this.stateFile, {
         pending: { kind, from: this.d.currentVersion, to: release.version, at: this.now().toISOString() },
@@ -682,6 +695,7 @@ export class Updater {
         await this.d.launchInstaller(this.readyFile, INSTALLER_ARGS);
       } catch {
         await writeState(this.stateFile, {}).catch(() => undefined);
+        this.d.abortQuit?.();
         throw new UpdateError(UPDATE_ERROR.installFailed, 'the installer could not be started');
       }
       this.log('info', 'update_install_started', { kind, to: release.version });

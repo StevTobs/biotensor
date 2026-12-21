@@ -23,6 +23,7 @@ import {
   type FetchFn,
   type UpdateConfig,
 } from '../../electron/main/updater';
+import { CloseGuard } from '../../electron/main/close-guard';
 
 const work = mkdtempSync(path.join(tmpdir(), 'bt-update-'));
 const keys = path.join(work, 'keys');
@@ -462,5 +463,137 @@ describe('Updater (BT-06.03.10 Auto Update, BT-06.03.12 Rollback)', () => {
 
   it('the signing script refuses to put a private key inside the repository', () => {
     expect(() => keygen(path.join(__dirname, 'keys-here'))).toThrow(/inside the repository/);
+  });
+});
+
+describe('BUG-02: the installer starts only after the close guard allowed the app to close', () => {
+  /** An updater with a downloaded, verified installer, ready to install; `order` records the hand-off steps. */
+  async function ready(name: string, prepareQuit: () => Promise<boolean>, launchFails = false) {
+    serve(await publish(`1.${name}.0`));
+    const dir = path.join(work, `bug02-${name}`);
+    const order: string[] = [];
+    const logs: string[] = [];
+    const launch = vi.fn(() => {
+      order.push('launch');
+      return launchFails ? Promise.reject(new Error('spawn failed')) : Promise.resolve();
+    });
+    const quit = vi.fn(() => {
+      order.push('quit');
+    });
+    const abortQuit = vi.fn(() => {
+      order.push('abort');
+    });
+    const u = new Updater({
+      config,
+      product: 'vision-forge',
+      currentVersion: '0.5.0',
+      dir,
+      fetch: fetchFn,
+      allowLoopback: true,
+      launchInstaller: launch,
+      prepareQuit: () => {
+        order.push('prepare');
+        return prepareQuit();
+      },
+      abortQuit,
+      quit,
+      log: (_level, event) => logs.push(event),
+    });
+    await u.check(true);
+    expect(u.status().phase).toBe('ready');
+    /** Waits until install() has reached the close guard question. */
+    const asked = async (times = 1): Promise<void> => {
+      for (let i = 0; i < 200 && order.filter((x) => x === 'prepare').length < times; i += 1)
+        await new Promise((res) => setTimeout(res, 10));
+    };
+    const pending = () =>
+      existsSync(path.join(dir, 'state.json')) && readFileSync(path.join(dir, 'state.json'), 'utf8');
+    return { u, launch, quit, abortQuit, order, logs, pending, asked };
+  }
+
+  it('cancel close: no installer, no quit, nothing pending, still ready to install later', async () => {
+    const r = await ready('1', () => Promise.resolve(false));
+    const s = await r.u.install();
+    expect(r.launch).not.toHaveBeenCalled();
+    expect(r.quit).not.toHaveBeenCalled();
+    expect(r.order).toEqual(['prepare']);
+    expect(s.phase).toBe('ready');
+    expect(s.error).toBeNull();
+    expect(r.pending() || '{}').not.toMatch(/pending/);
+    expect(r.logs).toContain('update_install_cancelled');
+  });
+
+  it('save succeeds: prepare, then the installer, then quit (in that order)', async () => {
+    const r = await ready('2', () => new Promise((resolve) => setTimeout(() => resolve(true), 30)));
+    await r.u.install();
+    expect(r.order).toEqual(['prepare', 'launch', 'quit']);
+  });
+
+  it('save failed and the user has not decided: the installer does not start', async () => {
+    let decide: (v: boolean) => void = () => undefined;
+    const r = await ready('3', () => new Promise((resolve) => (decide = resolve)));
+    const run = r.u.install();
+    await r.asked();
+    await new Promise((res) => setTimeout(res, 30));
+    expect(r.launch).not.toHaveBeenCalled();
+    expect(r.pending() || '{}').not.toMatch(/pending/); // nothing recorded as installing yet
+    decide(false);
+    await run;
+    expect(r.launch).not.toHaveBeenCalled();
+  });
+
+  it('repeated install requests while the close is decided: asked once, one installer at most', async () => {
+    let decide: (v: boolean) => void = () => undefined;
+    const r = await ready('4', () => new Promise((resolve) => (decide = resolve)));
+    const a = r.u.install();
+    const b = r.u.install();
+    const c = r.u.install();
+    await r.asked();
+    decide(true);
+    await Promise.all([a, b, c]);
+    expect(r.order.filter((x) => x === 'prepare')).toHaveLength(1);
+    expect(r.launch).toHaveBeenCalledTimes(1);
+  });
+
+  it('installer launch failure after the close was allowed: abortQuit, no quit, error shown', async () => {
+    const r = await ready('5', () => Promise.resolve(true), true);
+    const s = await r.u.install();
+    expect(r.order).toEqual(['prepare', 'launch', 'abort']);
+    expect(r.quit).not.toHaveBeenCalled();
+    expect(s.error?.code).toBe(UPDATE_ERROR.installFailed);
+  });
+
+  it('with the real close guard: renderer cancels -> no installer; renderer saves -> installer, then the window closes', async () => {
+    const sent: number[] = [];
+    const host = {
+      sendRequest: (id: number) => {
+        sent.push(id);
+        return true;
+      },
+      closeWindow: vi.fn(),
+      quitApp: vi.fn(),
+      askNative: () => Promise.resolve(false),
+      startTimer: () => () => undefined,
+      log: () => undefined,
+    };
+    const guard = new CloseGuard(host);
+    guard.arm();
+    const r = await ready('6', () => guard.prepareQuit());
+    let run = r.u.install();
+    await r.asked(1);
+    guard.answer(sent.at(-1) ?? 0, 'busy');
+    guard.answer(sent.at(-1) ?? 0, 'cancel');
+    await run;
+    expect(r.launch).not.toHaveBeenCalled();
+    run = r.u.install();
+    await r.asked(2);
+    expect(r.launch).not.toHaveBeenCalled(); // asked again, not started yet
+    guard.answer(sent.at(-1) ?? 0, 'close'); // saved and confirmed by the host
+    await run;
+    expect(r.order).toEqual(['prepare', 'prepare', 'launch', 'quit']);
+    // the updater's quit -> before-quit + window close: goes through without a new question
+    guard.beforeQuit();
+    expect(guard.requestClose()).toBe(true);
+    expect(sent).toHaveLength(2);
   });
 });

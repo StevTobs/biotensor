@@ -23,7 +23,7 @@ import {
   type WebContents,
 } from 'electron';
 import { IPC, type AppInfo, type ForgeResult, type SettingsView, type UpdateStatus } from '../../shared/ipc';
-import { CloseGuard, parseCloseAnswer } from './close-guard';
+import { CloseGuard, askNativeClose, parseCloseAnswer, wireCloseGuard } from './close-guard';
 import { EngineClient } from './engine';
 import { resolveConfigPath, resolveEngineLaunch } from './engine-launch';
 import { Updater, parseUpdateConfig } from './updater';
@@ -365,23 +365,10 @@ if (!app.requestSingleInstanceLock()) {
       quitApp: () => {
         app.quit();
       },
-      askNative: async () => {
-        if (win.isDestroyed()) return true;
-        const en = settings.get().language === 'en';
-        const { response } = await dialog.showMessageBox(win, {
-          type: 'warning',
-          title: 'BIOTENSOR Vision Forge',
-          message: en ? 'Vision Forge is not responding' : 'Vision Forge ไม่ตอบสนอง',
-          detail: en
-            ? 'Annotation edits that are not saved yet may be lost if you close now.'
-            : 'การแก้ไข Annotation ที่ยังไม่ได้บันทึกอาจหายถ้าปิดตอนนี้',
-          buttons: en ? ['Wait', 'Close without saving'] : ['รอ', 'ปิดโดยไม่บันทึก'],
-          defaultId: 0,
-          cancelId: 0,
-          noLink: true,
-        });
-        return response === 1;
-      },
+      askNative: () =>
+        win.isDestroyed()
+          ? Promise.resolve(true)
+          : askNativeClose((box) => dialog.showMessageBox(win, box), settings.get().language === 'en'),
       startTimer: (fn, ms) => {
         const t = setTimeout(fn, ms);
         return () => {
@@ -391,29 +378,15 @@ if (!app.requestSingleInstanceLock()) {
       log,
     });
     closeGuard = guard;
-    win.on('close', (event) => {
-      if (!guard.requestClose()) {
-        event.preventDefault();
-        return;
-      }
+    // close / before-quit / unresponsive / reload / crash all go to the guard (close-guard.ts, unit tested)
+    wireCloseGuard(guard, win, app, () => {
       saveWindowState(currentState());
-    });
-    win.on('unresponsive', () => {
-      guard.setResponsive(false);
-    });
-    win.on('responsive', () => {
-      guard.setResponsive(true);
-    });
-    win.webContents.on('did-start-navigation', (details) => {
-      // a reload or a new page: the old renderer memory and its close guard are gone
-      if (details.isMainFrame && !details.isSameDocument) guard.rendererReset();
     });
     win.on('closed', () => {
       mainWindow = null;
       closeGuard = null;
     });
     win.webContents.on('render-process-gone', (_e, details) => {
-      guard.rendererReset();
       log('error', 'renderer_gone', { reason: details.reason, exitCode: details.exitCode });
       if (details.reason !== 'clean-exit' && !win.isDestroyed()) win.webContents.reload();
     });
@@ -1024,10 +997,6 @@ if (!app.requestSingleInstanceLock()) {
     app.quit();
   });
 
-  app.on('before-quit', () => {
-    closeGuard?.beforeQuit();
-  });
-
   app.on('will-quit', () => {
     engine?.stop();
   });
@@ -1087,6 +1056,12 @@ if (!app.requestSingleInstanceLock()) {
             resolve();
           });
         }),
+      // BUG-02: the installer starts only after the close guard allowed the app to close (unsaved annotation
+      // edits saved, or the user chose to exit without saving); a cancelled close starts nothing.
+      prepareQuit: () => closeGuard?.prepareQuit() ?? Promise.resolve(true),
+      abortQuit: () => {
+        closeGuard?.abortQuit();
+      },
       quit: () => {
         app.quit();
       },

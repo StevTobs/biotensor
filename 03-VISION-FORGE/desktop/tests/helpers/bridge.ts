@@ -877,6 +877,8 @@ export function installBridge(
       openLogsFolder: vi.fn(async () => true),
       exportLogs: vi.fn(async () => true),
       saveHardwareReport: vi.fn(async () => true),
+      onCloseRequest: vi.fn(() => () => undefined),
+      answerClose: vi.fn(),
       chooseProjectsFolder: vi.fn(async () => {
         settingsState.view = {
           settings: { ...settingsState.view.settings, projectsFolder: 'D:\\Work\\Projects' },

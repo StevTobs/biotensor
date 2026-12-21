@@ -136,6 +136,34 @@ export async function saveUnsavedShapes(projectId: string): Promise<boolean> {
   return unsavedFor(projectId).size === 0;
 }
 
+/** BUG-02 P0: pictures with edits the host has not confirmed, over all Projects. */
+export function unsavedPictureCount(): number {
+  let n = 0;
+  for (const m of unsavedByProject.values()) n += m.size;
+  return n;
+}
+
+export interface CloseSave {
+  /** Pictures of the open Project still unsaved after the save. */
+  left: number;
+  /** Pictures of other Projects: they cannot be saved now (the host saves into the open Project only). */
+  otherProjects: number;
+  error: ForgeError | null;
+}
+
+/**
+ * BUG-02 P0: before the app closes. Saves the open Project's unconfirmed edits (queued after any save already
+ * running, so a save in flight is awaited, not repeated) and reports what is still unsaved. Edits of another
+ * Project are never sent: picture ids belong to one Project, and the host writes into the open one.
+ */
+export async function saveBeforeClose(openProjectId: string | null): Promise<CloseSave> {
+  let error: ForgeError | null = null;
+  if (openProjectId !== null && unsavedFor(openProjectId).size > 0)
+    error = (await saveRound(openProjectId)).lastError;
+  const left = openProjectId === null ? 0 : unsavedFor(openProjectId).size;
+  return { left, otherProjects: unsavedPictureCount() - left, error: left > 0 ? error : null };
+}
+
 /** Calls `hear(allSaved)` after every save round of the Project; returns the unsubscribe function. */
 export function onShapeSaves(projectId: string, hear: (allSaved: boolean) => void): () => void {
   const listener = (id: string): void => {

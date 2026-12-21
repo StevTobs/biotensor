@@ -23,6 +23,7 @@ import {
   type WebContents,
 } from 'electron';
 import { IPC, type AppInfo, type ForgeResult, type SettingsView, type UpdateStatus } from '../../shared/ipc';
+import { CloseGuard, parseCloseAnswer } from './close-guard';
 import { EngineClient } from './engine';
 import { resolveConfigPath, resolveEngineLaunch } from './engine-launch';
 import { Updater, parseUpdateConfig } from './updater';
@@ -116,6 +117,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   let mainWindow: BrowserWindow | null = null;
+  /** BUG-02 P0: holds the main window open while the renderer has unsaved annotation edits. */
+  let closeGuard: CloseGuard | null = null;
   let splash: BrowserWindow | null = null;
   let splashShownAt = 0;
   let revealed = false;
@@ -348,11 +351,69 @@ if (!app.requestSingleInstanceLock()) {
       zoomTo(nextZoom(win.webContents.getZoomLevel(), direction === 'in' ? 'in' : 'out'));
     });
 
-    win.on('close', () => {
+    // BUG-02 P0: every close path (window button, Alt+F4, menu Quit, updater) asks the renderer first, so
+    // annotation edits the host has not confirmed are saved, or kept, or dropped only by an explicit choice.
+    const guard = new CloseGuard({
+      sendRequest: (id) => {
+        if (win.isDestroyed() || win.webContents.isCrashed()) return false;
+        win.webContents.send(IPC.closeRequested, id);
+        return true;
+      },
+      closeWindow: () => {
+        if (!win.isDestroyed()) win.close();
+      },
+      quitApp: () => {
+        app.quit();
+      },
+      askNative: async () => {
+        if (win.isDestroyed()) return true;
+        const en = settings.get().language === 'en';
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'warning',
+          title: 'BIOTENSOR Vision Forge',
+          message: en ? 'Vision Forge is not responding' : 'Vision Forge ไม่ตอบสนอง',
+          detail: en
+            ? 'Annotation edits that are not saved yet may be lost if you close now.'
+            : 'การแก้ไข Annotation ที่ยังไม่ได้บันทึกอาจหายถ้าปิดตอนนี้',
+          buttons: en ? ['Wait', 'Close without saving'] : ['รอ', 'ปิดโดยไม่บันทึก'],
+          defaultId: 0,
+          cancelId: 0,
+          noLink: true,
+        });
+        return response === 1;
+      },
+      startTimer: (fn, ms) => {
+        const t = setTimeout(fn, ms);
+        return () => {
+          clearTimeout(t);
+        };
+      },
+      log,
+    });
+    closeGuard = guard;
+    win.on('close', (event) => {
+      if (!guard.requestClose()) {
+        event.preventDefault();
+        return;
+      }
       saveWindowState(currentState());
     });
-    win.on('closed', () => (mainWindow = null));
+    win.on('unresponsive', () => {
+      guard.setResponsive(false);
+    });
+    win.on('responsive', () => {
+      guard.setResponsive(true);
+    });
+    win.webContents.on('did-start-navigation', (details) => {
+      // a reload or a new page: the old renderer memory and its close guard are gone
+      if (details.isMainFrame && !details.isSameDocument) guard.rendererReset();
+    });
+    win.on('closed', () => {
+      mainWindow = null;
+      closeGuard = null;
+    });
     win.webContents.on('render-process-gone', (_e, details) => {
+      guard.rendererReset();
       log('error', 'renderer_gone', { reason: details.reason, exitCode: details.exitCode });
       if (details.reason !== 'clean-exit' && !win.isDestroyed()) win.webContents.reload();
     });
@@ -942,6 +1003,14 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on(IPC.rendererReady, (event) => {
       if (isTrustedSender(event.sender, event.senderFrame?.url)) reveal();
     });
+    ipcMain.on(IPC.closeGuardReady, (event) => {
+      if (isTrustedSender(event.sender, event.senderFrame?.url)) closeGuard?.arm();
+    });
+    ipcMain.on(IPC.closeAnswer, (event, raw: unknown) => {
+      if (!isTrustedSender(event.sender, event.senderFrame?.url)) return;
+      const answer = parseCloseAnswer(raw);
+      if (answer) closeGuard?.answer(answer.id, answer.answer, answer.pictures);
+    });
   }
 
   app.on('second-instance', () => {
@@ -953,6 +1022,10 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => {
     app.quit();
+  });
+
+  app.on('before-quit', () => {
+    closeGuard?.beforeQuit();
   });
 
   app.on('will-quit', () => {

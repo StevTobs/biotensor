@@ -9,6 +9,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AppInfo,
   AppSettingsPatch,
+  CloseAnswer,
   SettingsView,
   CreateProjectRequest,
   ForgeBridge,
@@ -39,6 +40,9 @@ const IPC = {
   hardwareSaveReport: 'forge:hardware:save-report',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
+  closeGuardReady: 'forge:app:close-guard-ready',
+  closeRequested: 'forge:app:close-requested',
+  closeAnswer: 'forge:app:close-answer',
   licenseCall: 'forge:license:call',
   projectDefaultLocation: 'forge:project:default-location',
   projectChooseLocation: 'forge:project:choose-location',
@@ -96,6 +100,20 @@ const bridge: ForgeBridge = {
     exportLogs: () => ipcRenderer.invoke(IPC.logsExport) as Promise<boolean>,
     saveHardwareReport: (text: string) =>
       ipcRenderer.invoke(IPC.hardwareSaveReport, text) as Promise<boolean>,
+    onCloseRequest: (hear: (id: number) => void) => {
+      // the renderer gets only the request id, never the IPC event
+      const listener = (_event: unknown, id: unknown): void => {
+        if (typeof id === 'number') hear(id);
+      };
+      ipcRenderer.on(IPC.closeRequested, listener);
+      ipcRenderer.send(IPC.closeGuardReady);
+      return () => {
+        ipcRenderer.removeListener(IPC.closeRequested, listener);
+      };
+    },
+    answerClose: (id: number, answer: CloseAnswer, pictures?: number) => {
+      ipcRenderer.send(IPC.closeAnswer, { id, answer, pictures });
+    },
   }),
   shell: Object.freeze({
     openExternal: (url: string) => ipcRenderer.invoke(IPC.openExternal, url) as Promise<boolean>,

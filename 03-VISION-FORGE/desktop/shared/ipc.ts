@@ -16,6 +16,9 @@ export const IPC = {
   hardwareSaveReport: 'forge:hardware:save-report',
   openExternal: 'forge:shell:open-external',
   rendererReady: 'forge:shell:renderer-ready',
+  closeGuardReady: 'forge:app:close-guard-ready',
+  closeRequested: 'forge:app:close-requested',
+  closeAnswer: 'forge:app:close-answer',
   licenseCall: 'forge:license:call',
   projectDefaultLocation: 'forge:project:default-location',
   projectChooseLocation: 'forge:project:choose-location',
@@ -87,6 +90,13 @@ export interface SettingsView {
   projectsFolder: string;
 }
 
+/**
+ * BUG-02 P0: the renderer's answer to a close request. `busy` = it is saving or asking the user (the window
+ * stays open); `close` = nothing is left unsaved; `discard` = the user confirmed closing without saving;
+ * `cancel` = the user chose to stay.
+ */
+export type CloseAnswer = 'busy' | 'close' | 'discard' | 'cancel';
+
 export interface ForgeBridge {
   readonly app: {
     getInfo(): Promise<AppInfo>;
@@ -102,6 +112,13 @@ export interface ForgeBridge {
     exportLogs(): Promise<boolean>;
     /** BT-04.02.17: save dialog, then the hardware report as one text file; false when cancelled or failed. */
     saveHardwareReport(text: string): Promise<boolean>;
+    /**
+     * BUG-02 P0: main asks before the window closes; `hear(id)` gets every request. Subscribing also tells main
+     * that close requests are answered from now on. Returns the unsubscribe function.
+     */
+    onCloseRequest(hear: (id: number) => void): () => void;
+    /** Answers close request `id`; `pictures` = pictures with unsaved edits (for the log). */
+    answerClose(id: number, answer: CloseAnswer, pictures?: number): void;
   };
   readonly shell: {
     /** Opens an allow-listed https URL in the system browser. Resolves false when refused. */

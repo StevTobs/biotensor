@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import type { CloseAnswer } from '../../../shared/ipc';
-import { saveBeforeClose, unsavedPictureCount, type CloseSave } from '../annotate/ShapeEditor';
+import {
+  hasUnfinishedShape,
+  saveBeforeClose,
+  saveErrorMessage,
+  unsavedPictureCount,
+  type CloseSave,
+} from '../annotate/ShapeEditor';
 import { useT } from '../i18n';
-import { workErrorMessage } from '../work/work';
 
 /**
  * BUG-02 P0 (BT-04.04): answers the main process before the app closes. With annotation edits the engine host
@@ -13,8 +18,12 @@ import { workErrorMessage } from '../work/work';
  * Edits are saved only into the Project the host confirms is open. When that cannot be checked (the lookup
  * fails or times out) nothing is saved: the edits stay, and the user can check again (which saves only once
  * the identity is confirmed), cancel, or exit without saving.
+ *
+ * A shape still being drawn (polygon points placed but not closed) is in no save: the app does not close over
+ * it without asking either; the user goes back to finish it or confirms exiting without it.
  */
-type Problem = { kind: 'failed'; result: CloseSave } | { kind: 'lookup'; pictures: number };
+type Problem =
+  { kind: 'failed'; result: CloseSave } | { kind: 'lookup'; pictures: number } | { kind: 'drawing' };
 type Phase =
   | { kind: 'idle' }
   | { kind: 'saving'; pictures: number }
@@ -81,7 +90,11 @@ export function CloseGuard() {
     const id = request.current;
     if (attempt.current !== mine || id === null) return;
     if (result.left === 0 && result.otherProjects === 0) {
-      // the host confirmed every edit
+      // the host confirmed every edit; a shape still being drawn is asked about first
+      if (hasUnfinishedShape()) {
+        setPhase({ kind: 'drawing' });
+        return;
+      }
       request.current = null;
       setPhase({ kind: 'idle' });
       answer(id, 'close', 0);
@@ -99,13 +112,15 @@ export function CloseGuard() {
         return;
       }
       const pictures = unsavedPictureCount();
-      if (pictures === 0) {
+      const drawingNow = hasUnfinishedShape();
+      if (pictures === 0 && !drawingNow) {
         answer(id, 'close', 0);
         return;
       }
       request.current = id;
       answer(id, 'busy', pictures);
-      void trySave();
+      if (pictures > 0) void trySave();
+      else setPhase({ kind: 'drawing' });
     });
   }, [trySave]);
 
@@ -183,7 +198,15 @@ export function CloseGuard() {
         </p>
         {error && (
           <p role="alert" data-testid="close-guard-error">
-            {workErrorMessage(error)}
+            {saveErrorMessage(error)}
+          </p>
+        )}
+        {hasUnfinishedShape() && (
+          <p data-testid="close-guard-also-drawing">
+            {tr(
+              'และมีรูปร่างที่ยังวาดไม่เสร็จ ซึ่งยังไม่ได้บันทึก',
+              'There is also a shape that is not finished and not saved.',
+            )}
           </p>
         )}
         {otherProjects > 0 && (
@@ -240,6 +263,14 @@ export function CloseGuard() {
             `Edits on ${String(phase.pictures)} picture(s) are not in the Project file yet. They are all still here.`,
           )}
         </p>
+        {hasUnfinishedShape() && (
+          <p data-testid="close-guard-also-drawing">
+            {tr(
+              'และมีรูปร่างที่ยังวาดไม่เสร็จ ซึ่งยังไม่ได้บันทึก',
+              'There is also a shape that is not finished and not saved.',
+            )}
+          </p>
+        )}
         <p role="alert" data-testid="close-guard-lookup-error">
           {tr(
             'ตรวจสอบไม่ได้ว่า Project ไหนเปิดอยู่ จึงยังไม่บันทึก เพื่อไม่ให้การแก้ไขไปลง Project ผิด ลองตรวจสอบอีกครั้ง',
@@ -276,20 +307,65 @@ export function CloseGuard() {
         </div>
       </>
     );
+  } else if (phase.kind === 'drawing') {
+    body = (
+      <>
+        <h3 id="close-guard-title" className="bt-h3">
+          {tr('ยังวาดรูปร่างไม่เสร็จ ยังไม่ได้ปิดโปรแกรม', 'A shape is not finished. Vision Forge is still open')}
+        </h3>
+        <p data-testid="close-guard-drawing">
+          {tr(
+            'รูปร่างที่กำลังวาดอยู่ยังไม่ได้บันทึก ถ้าปิดตอนนี้จะหายไป กลับไปวาดให้เสร็จ (คลิกจุดแรกหรือกด Enter) แล้วปิดอีกครั้ง',
+            'The shape being drawn is not saved and would be lost. Go back and finish it (click the first point or press Enter), then close again.',
+          )}
+        </p>
+        <div className="bt-modal__actions">
+          <button
+            type="button"
+            className="bt-btn bt-btn--danger"
+            data-testid="close-guard-discard"
+            onClick={() => {
+              setPhase({ kind: 'confirm', pictures: unsavedPictureCount(), back: phase });
+            }}
+          >
+            {tr('ออกโดยไม่บันทึก', 'Exit without saving')}
+          </button>
+          <button
+            type="button"
+            className="bt-btn bt-btn--primary"
+            data-testid="close-guard-cancel"
+            onClick={cancelClose}
+          >
+            {tr('กลับไปวาดต่อ', 'Go back to drawing')}
+          </button>
+        </div>
+      </>
+    );
   } else if (phase.kind === 'confirm') {
     const total = phase.pictures;
     const back = phase.back;
+    const drawingNow = hasUnfinishedShape();
     body = (
       <>
         <h3 id="close-guard-title" className="bt-h3">
           {tr('ออกโดยไม่บันทึก?', 'Exit without saving?')}
         </h3>
-        <p>
-          {tr(
-            `การแก้ไข ${String(total)} รูปที่ยังไม่ได้บันทึกจะหายถาวร กู้คืนไม่ได้`,
-            `Unsaved edits on ${String(total)} picture(s) will be lost for good. This cannot be undone.`,
-          )}
-        </p>
+        {total > 0 && (
+          <p>
+            {tr(
+              `การแก้ไข ${String(total)} รูปที่ยังไม่ได้บันทึกจะหายถาวร กู้คืนไม่ได้`,
+              `Unsaved edits on ${String(total)} picture(s) will be lost for good. This cannot be undone.`,
+            )}
+          </p>
+        )}
+        {drawingNow && (
+          <p data-testid="close-guard-confirm-drawing">
+            {tr(
+              'รูปร่างที่ยังวาดไม่เสร็จจะหายถาวร กู้คืนไม่ได้',
+              'The unfinished shape will be lost for good. This cannot be undone.',
+            )}
+          </p>
+        )}
         <div className="bt-modal__actions">
           <button
             type="button"

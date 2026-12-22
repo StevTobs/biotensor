@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react';
@@ -23,10 +24,10 @@ import {
   type Shape,
   type WorkMethods,
 } from '../../../shared/ipc';
-import { useT } from '../i18n';
+import { t, useT } from '../i18n';
 import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
-import { call, workErrorMessage } from '../work/work';
+import { call, markSaved, workErrorMessage } from '../work/work';
 import { ImagePager, useOpenImageFromHash, usePagedImages } from './ImagePager';
 import {
   BOX_HANDLES,
@@ -77,10 +78,76 @@ function unsavedFor(projectId: string): Map<number, Shape[]> {
   return m;
 }
 
+/** Why the last save round of each Project failed; null when it did not. */
+const lastSaveError = new Map<string, ForgeError | null>();
+/** Save rounds running now, over all Projects. */
+let roundsRunning = 0;
+/** Editors with a shape still being drawn (polygon points placed, a box being dragged): not a shape yet. */
+const drawing = new Set<symbol>();
+/** Listeners of the unsaved state (status bar); `stateVersion` changes whenever it may have changed. */
+const stateListeners = new Set<() => void>();
+let stateVersion = 0;
+function notifyUnsaved(): void {
+  stateVersion += 1;
+  for (const l of stateListeners) l();
+}
+
 /** Tests only: start from no unsaved edits. */
 export function resetUnsavedShapes(): void {
   unsavedByProject.clear();
   saveQueues.clear();
+  lastSaveError.clear();
+  drawing.clear();
+  roundsRunning = 0;
+  notifyUnsaved();
+}
+
+export interface AnnotationSaveState {
+  /** Pictures with edits the engine host has not confirmed, over all Projects. */
+  pictures: number;
+  /** The last save of a Project with such edits failed (they are kept, not in the Project file yet). */
+  failed: boolean;
+  saving: boolean;
+}
+
+/** BUG-02: what is not saved yet, from the same records the save and the close guard use. */
+export function annotationSaveState(): AnnotationSaveState {
+  let pictures = 0;
+  let failed = false;
+  for (const [projectId, m] of unsavedByProject) {
+    pictures += m.size;
+    if (m.size > 0 && lastSaveError.get(projectId)) failed = true;
+  }
+  return { pictures, failed, saving: roundsRunning > 0 };
+}
+
+function subscribeUnsaved(listener: () => void): () => void {
+  stateListeners.add(listener);
+  return () => {
+    stateListeners.delete(listener);
+  };
+}
+const unsavedVersion = (): number => stateVersion;
+
+/** The status bar's view of annotation saves: it must never say saved while edits are not in the Project. */
+export function useAnnotationSaveState(): AnnotationSaveState {
+  useSyncExternalStore(subscribeUnsaved, unsavedVersion);
+  return annotationSaveState();
+}
+
+/** BUG-02: a shape is being drawn but not finished, so it is in no save and would go with the app. */
+export function hasUnfinishedShape(): boolean {
+  return drawing.size > 0;
+}
+
+/** A save error in words for the user; a request that never reached the host is said as such. */
+export function saveErrorMessage(error: ForgeError): string {
+  if (error === SAVE_NOT_SENT)
+    return t(
+      'ส่งคำขอบันทึกไปยัง AI Engine ไม่ได้ ลองอีกครั้ง',
+      'The save request could not be sent to the AI Engine. Try again.',
+    );
+  return workErrorMessage(error);
 }
 
 interface SaveRound {
@@ -100,18 +167,32 @@ function saveRound(projectId: string, busy?: () => void): Promise<SaveRound> {
   const run = async (): Promise<SaveRound> => {
     let lastError: ForgeError | null = null;
     let tried = 0;
-    for (const [id, list] of [...unsaved]) {
-      tried += 1;
-      busy?.();
-      let res: ForgeResult<unknown>;
-      try {
-        res = await call('annotation.saveShapes', { image_id: id, shapes: list.map(toSaved) });
-      } catch {
-        res = { ok: false, error: SAVE_NOT_SENT };
+    let confirmed = 0;
+    roundsRunning += 1;
+    notifyUnsaved();
+    try {
+      for (const [id, list] of [...unsaved]) {
+        tried += 1;
+        busy?.();
+        let res: ForgeResult<unknown>;
+        try {
+          res = await call('annotation.saveShapes', { image_id: id, shapes: list.map(toSaved) });
+        } catch {
+          res = { ok: false, error: SAVE_NOT_SENT };
+        }
+        if (!res.ok) lastError = res.error;
+        // Confirmed: done, unless a newer list for the same picture came in meanwhile (that one is still to save).
+        else {
+          confirmed += 1;
+          if (unsaved.get(id) === list) unsaved.delete(id);
+        }
       }
-      if (!res.ok) lastError = res.error;
-      // Confirmed: done, unless a newer list for the same picture came in meanwhile (that one is still to save).
-      else if (unsaved.get(id) === list) unsaved.delete(id);
+    } finally {
+      roundsRunning -= 1;
+      if (tried > 0) lastSaveError.set(projectId, lastError);
+      // the status bar's "last saved" time follows what the host confirmed
+      if (confirmed > 0) markSaved();
+      notifyUnsaved();
     }
     const round = { tried, lastError };
     for (const hear of saveListeners) hear(projectId, round);
@@ -262,6 +343,16 @@ export function ShapeEditor({
   const [draft, setDraft] = useState<{ box?: [number, number, number, number]; points?: [number, number][] }>(
     {},
   );
+  // BUG-02: a shape being drawn is in no save yet; the close guard asks before the app closes over it.
+  const drawingNow = draft.box !== undefined || (draft.points?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!drawingNow) return;
+    const token = Symbol('drawing');
+    drawing.add(token);
+    return () => {
+      drawing.delete(token);
+    };
+  }, [drawingNow]);
   const [zoom, setZoom] = useState(1);
   const [brush, setBrush] = useState(12);
   /** 'saved' only after the engine host confirmed every edit; 'failed' keeps the edits and shows why. */
@@ -330,6 +421,7 @@ export function ShapeEditor({
   const showStatus = useCallback(
     (busy: boolean) => {
       setUnsavedCount(unsaved.size);
+      notifyUnsaved();
       setStatus(busy ? 'saving' : unsaved.size === 0 ? 'saved' : failed.current ? 'failed' : 'dirty');
     },
     [unsaved],
@@ -928,7 +1020,7 @@ export function ShapeEditor({
       )}
       {(error ?? listError) && (
         <div className="bt-alert bt-alert--danger" role="alert">
-          {workErrorMessage((error ?? listError) as ForgeError)}
+          {saveErrorMessage((error ?? listError) as ForgeError)}
         </div>
       )}
       <div className="work__toolbar">

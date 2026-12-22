@@ -305,6 +305,14 @@ export function workErrorMessage(error: ForgeError): string {
   }
   if (error.code === 'BT-ENG-2006' && error.feature?.startsWith('forge.export'))
     return t('สิทธิ์ใช้งานของคุณไม่รวมการ Export รูปแบบนี้', 'Your License does not include this Export format');
+  // A JSON-RPC error without a BIOTENSOR code (e.g. RPC--32602) is the host's internal answer: no code for users.
+  if (error.code.startsWith('RPC-'))
+    return error.code === 'RPC--32602'
+      ? t(
+          'AI Engine ไม่รับข้อมูลนี้ เพราะข้อมูลไม่ถูกต้อง',
+          'The AI Engine did not accept this data because it is not valid.',
+        )
+      : t('AI Engine ทำคำขอนี้ไม่สำเร็จ ลองอีกครั้ง', 'The AI Engine could not complete this request. Try again.');
   return workErrors(error.code) ?? settingsErrorMessage(error);
 }
 

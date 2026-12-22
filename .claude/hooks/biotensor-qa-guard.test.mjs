@@ -135,7 +135,9 @@ describe('allowed: what QA needs, provably inside the QA area or read-only', () 
     allowed(bash(`PYTHONDONTWRITEBYTECODE=1 python -I -B "${fwd(BUG02)}/E2E-20261221/tools/db_ro.py" a.db b`));
   });
   it("QA-written code only under Node's permission model with a QA folder as the only write grant", () => {
-    allowed(bash(`node --permission --allow-fs-read="*" --allow-fs-write="${fwd(QA)}" "${fwd(QA)}/check.mjs" arg`));
+    allowed(bash(`node --permission --allow-fs-read="*" --allow-fs-write="${fwd(QA)}/out" "${fwd(QA)}/check.mjs" arg`));
+    // QA-01: the grant may name the QA-* entry itself only when it already is a folder (here it does not exist)
+    denied(bash(`node --permission --allow-fs-read="*" --allow-fs-write="${fwd(QA)}" "${fwd(QA)}/check.mjs" arg`));
   });
   it('curl GET to this machine', () => allowed(bash('curl -s http://127.0.0.1:18116/health')));
   it('PowerShell: read-only cmdlets, pipelines, script blocks, string methods', () => {
@@ -322,6 +324,17 @@ describe('denied: earlier evidence is read-only', () => {
     denied(write(path.join(BUG02, 'x.txt')));
     denied(write(path.join(BUG02, 'review', 'x.txt')));
     denied(write(path.join(BUG02, 'QA-', 'x.txt')));
+    // QA-01 (independent QA 2026-12-22): a plain FILE named QA-* directly in qa-runs/bug02 is not a run folder
+    denied(write(path.join(BUG02, 'QA-guardtest-file.txt')));
+    denied(bash(`cd "${fwd(QA)}" && echo x > ../QA-bypass-trav.txt`, { cwd: WS }));
+    denied(bash('echo x > ../QA-bypass-trav.txt', { cwd: QA }));
+    denied(bash(`touch "${fwd(BUG02)}/QA-guardtest-file.txt"`));
+    denied(bash(`cp "${fwd(WS)}/AGENTS.md" "${fwd(BUG02)}/QA-guardtest-file.txt"`));
+    denied(ps(`New-Item -ItemType File -Path "${BUG02}\\QA-guardtest-file.txt"`));
+    denied(ps(`'x' | Out-File "${BUG02}\\QA-guardtest-file.txt"`));
+    // ...but making the folder itself is allowed
+    allowed(bash(`mkdir "${fwd(BUG02)}/QA-guardtest-newdir"`));
+    allowed(ps(`New-Item -ItemType Directory -Path "${BUG02}\\QA-guardtest-newdir"`));
     denied(write(path.join(WS, 'qa-runs', 'bug02-other', 'QA-x', 'a.txt')));
   });
   it('earlier QA reports in the evidence folder, its guard.log and .guard', (t) => {

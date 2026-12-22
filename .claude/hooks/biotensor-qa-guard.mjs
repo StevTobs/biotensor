@@ -123,15 +123,22 @@ function listEvidence() {
  *  - the QA evidence folder, below a depth-1 or depth-2 entry that did not exist at start (earlier reports stay);
  *  - test code in the QA worktree.
  */
-function writableReason(raw) {
+function writableReason(raw, dirOk = false) {
   const lex = lexical(raw);
   if (!lex || /[*?[\]{}]/.test(lex)) return null;
   if (canonical(raw) !== lex) return null;
   if (!start) return null; // fail closed without the session start lists
   if (lex.startsWith(`${N.runs}/`)) {
-    const first = lex.slice(N.runs.length + 1).split('/')[0];
+    const parts = lex.slice(N.runs.length + 1).split('/');
+    const first = parts[0];
     if (!/^qa-[a-z0-9][a-z0-9._-]*$/.test(first) || first.endsWith('.')) return null;
-    return start.runs.includes(first) ? null : 'new QA run folder';
+    if (start.runs.includes(first)) return null;
+    // The QA-* entry itself must be a folder (made now or already a folder): a plain file named QA-* directly in
+    // qa-runs/bug02 is not a QA run folder (independent QA 2026-12-22, QA-01).
+    if (parts.length === 1 && !dirOk) {
+      try { if (!statSync(path.join(QA_RUNS_BUG02, first)).isDirectory()) return null; } catch { return null; }
+    }
+    return 'new QA run folder';
   }
   if (lex.startsWith(`${N.ev}/`)) {
     const parts = lex.slice(N.ev.length + 1).split('/');
@@ -189,11 +196,11 @@ function resolveAll(word, cwds) {
   if (!cwds.length || cwds.some((c) => !c)) return null;
   return cwds.map((c) => path.win32.join(c, word));
 }
-function mustWrite(word, cwds, what) {
+function mustWrite(word, cwds, what, dirOk = false) {
   if (word === '/dev/null' || /^nul$/i.test(word)) return;
   const all = resolveAll(word, cwds);
   if (!all) deny(`${what}: "${word}" is relative and the working directory is unknown or ambiguous; use an absolute path. ${AREA_HELP}`);
-  for (const p of all) if (!writableReason(p)) deny(`${what}: "${p}" is not a QA write area. ${AREA_HELP}`);
+  for (const p of all) if (!writableReason(p, dirOk)) deny(`${what}: "${p}" is not a QA write area. ${AREA_HELP}`);
 }
 /** A path QA did not write (developer code), so running it is the developers' trust, not QA's. */
 function mustBeDevCode(word, cwds, what) {
@@ -265,7 +272,7 @@ function checkCommand(rawName, args, cwds) {
       const pos = consts().filter((x) => !/^-/.test(x));
       if (args.some((x) => /^-/.test(x) && !/^-(p|v|c|a|m|-parents|-verbose)$/.test(x))) deny(`${base}: unknown option.`);
       if (!pos.length) deny(`${base}: no path.`);
-      for (const p of pos) mustWrite(p, cwds, base);
+      for (const p of pos) mustWrite(p, cwds, base, base === 'mkdir');
       return;
     }
     case 'rm': {
@@ -817,11 +824,12 @@ function checkPsWrite(cmdlet, els, cwds) {
     const ty = String(bound.itemtype ?? bound.type ?? 'File').toLowerCase();
     if (!['file', 'directory'].includes(ty)) deny('New-Item: only -ItemType File or Directory (no junctions, symbolic or hard links).');
   }
+  const makesDir = cmdlet === 'new-item' && String(bound.itemtype ?? bound.type ?? 'File').toLowerCase() === 'directory';
   let wrote = false;
   for (const [k, v] of Object.entries(bound)) {
     if (spec[k] !== 'write') continue;
     if (typeof v !== 'string' || /[*?[\]]/.test(v)) deny(`${cmdlet} -${k}: a constant path without wildcards is required.`);
-    mustWrite(v, cwds, `${cmdlet} -${k}`);
+    mustWrite(v, cwds, `${cmdlet} -${k}`, makesDir);
     wrote = true;
   }
   if (!wrote) deny(`${cmdlet}: no target path given.`);

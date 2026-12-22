@@ -46,8 +46,8 @@
 | Annotation | Auto Save / Close Guard (BUG-02) | WORKING (automated) | unit + E2E 3 รอบต่อ spec | Human QA เลื่อนโดยเจ้าของ · crash ระหว่างแก้ยังหายได้ (P1) |
 | Annotation | Auto Label / Segment Assist | PARTIAL | host tests (ที่ไม่ต้องใช้ weights) | เทสต์ที่ใช้โมเดลจริงต้องใช้ weights |
 | Training | Engine train 3 task + resume + OOM / RAM / ไฟดับ | WORKING (engine, real, tiny, synthetic) | engine pytest | ใช้ `pretrained: false` |
-| Training | Host + UI start / stop / queue / progress / artifacts / registration | WORKING (Classification ในแอปจริง) · Det / Seg ผ่าน Host จริง | หลัง B-01: host pytest 495 passed (train / export / predict จริงครบ 3 task, test weights) · `pipeline.e2e.ts` ผ่านในแอปจริง (GPU, 4.2 นาที) | Det / Seg ยังไม่มี E2E ในแอป (B-02) · ข้อความ 2202 (B-05) |
-| Evaluation | Cls: Accuracy / P / R / F1 / Confusion · Det / Seg: mAP / P / R / F1 / IoU | WORKING (Cls ในแอปจริง · Det / Seg ใน engine / host) | engine metric tests · `pipeline.e2e.ts` หน้า Evaluation | ไม่มี Dice · Det ไม่มี confusion matrix |
+| Training | Host + UI start / stop / queue / progress / artifacts / registration | WORKING (Classification ในแอปจริง) · Det / Seg ผ่าน Host จริง | หลัง B-01: host pytest 495 passed (train / export / predict จริงครบ 3 task, test weights) · `pipeline.e2e.ts` ผ่านในแอปจริง (GPU, 4.2 นาที) | Detection: E2E ในแอปจริงผ่าน (B-02) · Segmentation ยังไม่มี E2E ในแอป (B-11) · ข้อความ 2202 (B-05) |
+| Evaluation | Cls: Accuracy / P / R / F1 / Confusion · Det / Seg: mAP / P / R / F1 / IoU | WORKING (Cls + Det ในแอปจริง · Seg ใน engine / host) | engine metric tests · `pipeline.e2e.ts` หน้า Evaluation | ไม่มี Dice · Det ไม่มี confusion matrix |
 | Export | Native (safetensors) + ตรวจผลก่อน / หลัง + reload | WORKING (engine) | test_native_export S01–S22 | Host / UI export เฉพาะ native |
 | Export | ONNX / OpenVINO / TFLite / TensorRT / Hailo | PARTIAL | code: มีใน engine `convert` / `package` แต่ Host / UI ไม่เรียก | |
 | Runtime | ทดสอบรูป / วิดีโอ / กล้องใน Forge | PARTIAL | code `engine/cli.py:227` | Segmentation ไม่คืน mask (คืนแค่กรอบ) |
@@ -60,6 +60,21 @@
 - Pretrained weights สำหรับทดสอบอยู่ที่ `qa-runs/test-weights/` (ดาวน์โหลดด้วย `engine/devtools/fetch_weights.py`, ตรวจ SHA-256 ตาม `weights.json`, เจ้าของอนุมัติ) และส่งให้เทสต์ผ่าน `BT_TEST_WEIGHTS_DIR`
 - เทสต์ไม่อ่าน `%APPDATA%` อีก ถ้าไม่ตั้ง env เทสต์ที่ใช้ Engine จริงจะ skip (6 ตัว) แทน fail
 - หลักฐาน: `qa-runs/core-audit-20261222/b01/host-*.log` และ `runs/pipeline-r1/evidence/` (log + 7 ภาพ) · ระหว่างรัน Profile จริงไม่มีไฟล์ถูกเขียน (0 ไฟล์ใน 40 นาที)
+
+## อัปเดตหลัง B-02 (2026-12-23)
+
+Detection ครบวงจรผ่าน Electron UI จริง (`desktop/tests/e2e/pipeline-detection.e2e.ts`, รอบที่ 3 PASS 1.7 นาที, GPU):
+
+- สร้าง Project Detection → นำเข้า 20 รูปสังเคราะห์ (ตัวอย่าง ไม่ใช่ข้อมูลจริง) → วาดด้วยเมาส์ 10 กรอบ + 10 Polygon
+- `project.db` ตรงกับที่วาด (คลาดเคลื่อน ≤ 4 px) และกลับมาครบหลังปิด / เปิด Editor
+- `runs/1/manifest.json` มีทุกรูป: Polygon ส่งเป็นจุด และกรอบล้อมรอบตรงกับวัตถุ (Engine Train Polygon เป็นกรอบนั้น: engine test `test_detection_trains_a_polygon_as_its_bounding_box`) · `fasterrcnn_mobilenet_v3_large_fpn`, pretrained จาก test weights · split 14 / 3 / 3
+- Train จบ (`training_run` completed, best.pt / last.pt / evaluation.json) · หน้า Evaluation แสดง mAP และผลราย Class · `evaluation.json` นับวัตถุ Test = 3
+- Export native ผ่านการตรวจก่อน / หลัง · `native.json` task detection, class `part`
+- ทดสอบรูปใหม่ด้วยโมเดลที่ Export: ได้ `part 76.7%` กรอบ IoU 0.81 กับวัตถุจริง และวาดกรอบบนรูป
+- ตัวเลข mAP บนรูปสังเคราะห์ 3 รูปไม่ใช่หลักฐานความแม่นยำกับข้อมูลจริง
+- Profile จริงไม่มีไฟล์ถูกเขียนระหว่างรัน · ไม่มีโปรเซสค้าง
+- รอบ 1–2 ล้มจากเทสต์เอง ไม่ใช่โปรแกรม (วาดก่อน Editor พร้อม / คลิกตกที่แถบสถานะเพราะรูปที่ Zoom 100% สูงเกินหน้าต่าง) แก้เทสต์ให้รอสัญญาณพร้อมและตรวจว่าทุกจุดอยู่บนรูป · ข้อสังเกต UX บันทึกเป็น B-12 / B-13
+- หลักฐาน: `qa-runs/core-audit-20261222/runs/pipeline-detection-r1..r3/`, `runs/diag-detection-r1..r3/`
 
 ## ข้อสังเกตอื่น
 

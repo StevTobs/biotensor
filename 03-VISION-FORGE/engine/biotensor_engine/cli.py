@@ -231,11 +231,17 @@ def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]
             out = native.model(x)
         sx, sy = image.width / inp["width"], image.height / inp["height"]
         dets = []
-        for det in unpack(out, 0, inp["height"], inp["width"], args.threshold)[: args.max_objects]:
+        found = unpack(out, 0, inp["height"], inp["width"], args.threshold)[: args.max_objects]
+        for q, det in zip(_kept(out, args.threshold), found, strict=False):
             x0, y0, bw, bh = det["box"]
-            dets.append({"class_id": det["class_index"], "name": names.get(det["class_index"], "?"),
-                         "score": det["score"], "box": [round(x0 * sx, 1), round(y0 * sy, 1), round(bw * sx, 1),
-                                                        round(bh * sy, 1)]})
+            obj: dict[str, Any] = {"class_id": det["class_index"], "name": names.get(det["class_index"], "?"),
+                                   "score": det["score"], "box": [round(x0 * sx, 1), round(y0 * sy, 1),
+                                                                  round(bw * sx, 1), round(bh * sy, 1)]}
+            # B-07: Instance Segmentation also returns the model's own mask, in the tested picture's pixels
+            mask = _object_mask(out, q, image.width, image.height)
+            if mask is not None:
+                obj["mask"] = mask
+            dets.append(obj)
         emit({"event": "result", "task": d["task"], "width": image.width, "height": image.height,
               "detections": dets, "predictions": [
                   {"class_id": k["class_id"], "name": k["name"], "score": k["score"]} for k in dets[: args.top]]})
@@ -252,6 +258,18 @@ def cmd_predict(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]
             ],
         }
     )
+
+
+def _object_mask(out: Any, q: int, width: int, height: int) -> dict[str, Any] | None:
+    """The mask the model predicted for query ``q`` (``pred_masks`` covers the whole resized input), scaled to the
+    picture and run-length encoded; None for models without masks or an empty mask. Never made from the box."""
+    if "pred_masks" not in out:
+        return None
+    import torch.nn.functional as F
+
+    m = F.interpolate(out["pred_masks"][0, q][None, None].float(), size=(height, width), mode="bilinear",
+                      align_corners=False)[0, 0] > 0.5
+    return _rle(m.cpu().numpy()) if bool(m.any()) else None
 
 
 def _rle(mask: Any) -> dict[str, Any]:
@@ -274,7 +292,6 @@ def cmd_label(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) 
     progress events go to stdout. Pictures that cannot be read are reported, not fatal.
     """
     import torch
-    import torch.nn.functional as F  # noqa: N812
     from torchvision.transforms import v2
 
     from biotensor_engine.export.native import load_native
@@ -315,11 +332,9 @@ def cmd_label(args: argparse.Namespace, emit: Callable[[dict[str, Any]], None]) 
                 obj: dict[str, Any] = {"class": names.get(det["class_index"]), "score": round(det["score"], 4),
                                        "box": [round(x0 * sx, 1), round(y0 * sy, 1), round(bw * sx, 1),
                                                round(bh * sy, 1)]}
-                if "pred_masks" in out:
-                    m = F.interpolate(out["pred_masks"][0, q][None, None].float(), size=(image.height, image.width),
-                                      mode="bilinear", align_corners=False)[0, 0] > 0.5
-                    if bool(m.any()):
-                        obj["mask"] = _rle(m.cpu().numpy())
+                mask = _object_mask(out, q, image.width, image.height)
+                if mask is not None:
+                    obj["mask"] = mask
                 objs.append(obj)
             entry["objects"] = objs
         else:

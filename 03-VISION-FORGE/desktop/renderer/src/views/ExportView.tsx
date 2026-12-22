@@ -5,7 +5,7 @@
  * engine reloads it and compares outputs before publishing it. Needs `forge.export.native` (has()).
  * ONNX / TensorRT / OpenVINO / TFLite are later Checklist steps.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type {
   Detection,
   ExportInfo,
@@ -21,6 +21,7 @@ import { hrefFor } from '../routes';
 import { call, percent, useJob, useLoad, workErrorMessage } from '../work/work';
 import { useRuns } from './EvaluationView';
 import { CameraTest, SpeedTest, VideoTest } from './ModelTests';
+import { maskColor, maskImageUrl } from './maskOverlay';
 
 interface ExportResult {
   name: string;
@@ -242,7 +243,14 @@ export function ExportView({
   );
 }
 
-/** The tested picture with the result on it: the top Class (classification) or the boxes (detection). */
+/** Box and label colour of the i-th object, matching its mask (B-07). */
+function colorOf(i: number): string {
+  const [r, g, b] = maskColor(i);
+  return `rgb(${String(r)} ${String(g)} ${String(b)})`;
+}
+
+/** The tested picture with the result on it: the top Class (classification), the boxes (detection) or the
+ *  masks and boxes (instance segmentation). */
 function PredictPreview({
   preview,
   top,
@@ -256,6 +264,17 @@ function PredictPreview({
   const { width: w, height: h } = preview;
   const stroke = Math.max(2, Math.round(Math.max(w, h) / 300));
   const font = Math.max(12, Math.round(Math.max(w, h) / 32));
+  const shown = useMemo(() => (detections ?? []).slice(0, 10), [detections]);
+  // B-07: the model's own masks (Instance Segmentation), in the same picture-pixel space as the boxes
+  const maskUrl = useMemo(
+    () =>
+      maskImageUrl(
+        shown.map((d) => d.mask),
+        w,
+        h,
+      ),
+    [shown, w, h],
+  );
   return (
     <figure className="export__preview" data-testid="export-preview">
       <div
@@ -263,9 +282,20 @@ function PredictPreview({
         style={{ width: `min(100%, ${Math.round((280 * w) / h)}px, 480px)` }}
       >
         <img src={preview.url} alt={tr('รูปที่ใช้ทดสอบ', 'Tested picture')} />
-        {detections && detections.length > 0 && (
+        {shown.length > 0 && (
           <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
-            {detections.slice(0, 10).map((d, i) => (
+            {maskUrl && (
+              <image
+                href={maskUrl}
+                x={0}
+                y={0}
+                width={w}
+                height={h}
+                preserveAspectRatio="none"
+                data-testid="export-preview-masks"
+              />
+            )}
+            {shown.map((d, i) => (
               <g key={i}>
                 <rect
                   x={d.box[0]}
@@ -273,14 +303,14 @@ function PredictPreview({
                   width={d.box[2]}
                   height={d.box[3]}
                   fill="none"
-                  stroke="var(--bt-color-accent, #22d3ee)"
+                  stroke={maskUrl && d.mask ? colorOf(i) : 'var(--bt-color-accent, #22d3ee)'}
                   strokeWidth={stroke}
                 />
                 <text
                   x={d.box[0] + stroke}
                   y={Math.max(font, d.box[1] - stroke)}
                   fontSize={font}
-                  fill="var(--bt-color-accent, #22d3ee)"
+                  fill={maskUrl && d.mask ? colorOf(i) : 'var(--bt-color-accent, #22d3ee)'}
                   paintOrder="stroke"
                   stroke="#000"
                   strokeWidth={stroke}

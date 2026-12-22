@@ -962,6 +962,8 @@ export interface PicturePreview {
 export interface Detection extends Prediction {
   /** [x, y, width, height] in pixels of the tested picture */
   box: [number, number, number, number];
+  /** B-07 Instance Segmentation: the mask the model predicted, in pixels of the tested picture */
+  mask?: Rle;
 }
 
 export interface WorkMethods {

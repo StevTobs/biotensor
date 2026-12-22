@@ -25,7 +25,10 @@ from .test_project_settings import Licence
 
 ENGINE_DIR = Path(__file__).resolve().parents[2] / "engine"
 ENGINE_PY = Path(os.environ.get("BT_FORGE_AI_PYTHON") or ENGINE_DIR / ".venv" / "Scripts" / "python.exe")
-WEIGHTS = Path(os.environ.get("APPDATA", "")) / "BIOTENSOR Vision Forge" / "weights"
+# Pretrained weights for the real-engine tests come from a test-only folder (BT_TEST_WEIGHTS_DIR, filled with
+# engine/devtools/fetch_weights.py), never from the user's profile. Unset: those tests are skipped.
+WEIGHTS = (Path(os.environ["BT_TEST_WEIGHTS_DIR"]) if os.environ.get("BT_TEST_WEIGHTS_DIR")
+           else Path(__file__).resolve().parent / "no-test-weights")
 FULL = {**ALL_TASKS, "forge.export.native": True}
 
 
@@ -173,7 +176,7 @@ def test_export_needs_the_export_feature(tmp_path):
 
 needs_engine = pytest.mark.skipif(
     not (ENGINE_PY.is_file() and (WEIGHTS / "mobilenet_v3_large-5c1a4163.pth").is_file()),
-    reason="AI engine venv or pretrained weights not installed on this machine")
+    reason="AI engine venv or pretrained weights (BT_TEST_WEIGHTS_DIR) not installed on this machine")
 
 
 @needs_engine

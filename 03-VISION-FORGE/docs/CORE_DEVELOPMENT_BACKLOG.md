@@ -9,7 +9,7 @@
 | ID | Pri | Module | ปัญหา (Actual vs Expected) | Root cause | ผลต่อธุรกิจ | Dependencies | Action | Acceptance criteria | Status |
 |---|---|---|---|---|---|---|---|---|---|
 | B-00 | P0 | Annotation | วาด Polygon ใน Detection แล้วบันทึกไม่สำเร็จตลอด (คาดว่าบันทึกและใช้เป็นกรอบตอน Train) | `shapes.py` ยังเป็น boxes only หลัง `cf93650` | ผู้ใช้ Detection ใช้เครื่องมือที่หน้าจอเสนอไม่ได้ และงานค้างไม่ลงไฟล์ | — | ให้ Host รับ box + polygon ใน Detection | host / engine / E2E ตาม Audit | **DONE `0aa1794`** |
-| B-01 | P0 | Training (test infra) | เทสต์ Host ที่ใช้ Engine จริง และ `pipeline.e2e.ts` ใช้ weights จาก Production Profile เมื่อไม่มีก็ FAIL หรือ skip | path ฝังใน `test_training.py:28`, `pipeline.e2e.ts:16` และ `pretrained: true` | พิสูจน์ Train → Evaluate → Export ผ่าน UI จริงไม่ได้โดยไม่ละเมิดกฎ | **การตัดสินใจของเจ้าของ:** (ก) อนุมัติดาวน์โหลด public weights ที่ pin sha256 (`engine/devtools/fetch_weights.py`) ไปโฟลเดอร์ทดสอบ หรือ (ข) ใช้ `pretrained: false` ในเทสต์ | ให้เทสต์อ่าน weights จาก env ทดสอบ (เช่น `BT_TEST_WEIGHTS_DIR`) ไม่อ่าน APPDATA และเพิ่มเส้นทาง `pretrained: false` ที่ไม่ต้องดาวน์โหลด | เทสต์ที่ใช้ Engine จริงรันได้โดยไม่แตะ `%APPDATA%` · `pipeline.e2e.ts` ผ่านในแอปจริง | TODO |
+| B-01 | P0 | Training (test infra) | เทสต์ Host ที่ใช้ Engine จริง และ `pipeline.e2e.ts` ใช้ weights จาก Production Profile เมื่อไม่มีก็ FAIL หรือ skip | path ฝังใน `test_training.py:28`, `pipeline.e2e.ts:16` และ `pretrained: true` | พิสูจน์ Train → Evaluate → Export ผ่าน UI จริงไม่ได้โดยไม่ละเมิดกฎ | **การตัดสินใจของเจ้าของ:** (ก) อนุมัติดาวน์โหลด public weights ที่ pin sha256 (`engine/devtools/fetch_weights.py`) ไปโฟลเดอร์ทดสอบ หรือ (ข) ใช้ `pretrained: false` ในเทสต์ | ให้เทสต์อ่าน weights จาก env ทดสอบ (เช่น `BT_TEST_WEIGHTS_DIR`) ไม่อ่าน APPDATA และเพิ่มเส้นทาง `pretrained: false` ที่ไม่ต้องดาวน์โหลด | เทสต์ที่ใช้ Engine จริงรันได้โดยไม่แตะ `%APPDATA%` · `pipeline.e2e.ts` ผ่านในแอปจริง | **DONE** (เจ้าของเลือก (ก) ดาวน์โหลด · host 495 passed · pipeline E2E ผ่าน) |
 | B-02 | P0 | Training / Evaluation | ยังไม่มี E2E ของ Detection / Segmentation: Train → Evaluate → Export → Test รูป | `pipeline.e2e.ts` ทำแค่ Classification | ทดสอบเส้นทางหลักของ 2 ใน 3 task ในแอปจริงไม่ได้ | B-01 | เพิ่ม E2E Detection (box + polygon) บนรูปสังเคราะห์ | Train จบ, มี metric ใน DB, Export native ผ่านการตรวจ, Test รูปได้กรอบ | TODO |
 | B-03 | P1 | Export / Runtime | ผล Export ของ Forge เปิดใน Vision Runtime ไม่ได้ | Forge UI export เฉพาะ native · Runtime loader ไม่มี native (`loader.py:30`) · engine มี `convert` ONNX / OpenVINO แต่ Host ไม่เรียก | เส้นทาง Forge → Runtime ตาม Blueprint ข้อ 6.3 ยังไม่ครบ | — | เพิ่ม `export.run {format:onnx}` ใน Host โดยใช้ `engine convert` / `package` เดิม และปุ่มใน ExportView ภายใต้สิทธิ์ `forge.export.onnx` | Export ONNX จาก UI → Runtime `run` ได้ผลตรงกับ native ภายในค่าที่ engine ตรวจ | TODO (ต้องอนุมัติ: เพิ่มความสามารถใหม่) |
 | B-04 | P1 | Dataset | Analysis / Freeze / Versions / Export Dataset ของ Detection / Segmentation ได้ผลว่าง · UI ไม่ Train จาก Version | `_labels()` อ่านเฉพาะ `kind='label'` · TrainingView ไม่ส่ง `version_id` | Dataset Versioning ใช้ได้แค่ Classification | — | ทำให้ analysis / freeze อ่าน shapes ด้วย หรือซ่อนฟังก์ชันเหล่านี้ใน Det / Seg พร้อมข้อความ | ไม่มีปุ่มที่ให้ผลว่างโดยไม่บอกเหตุผล | TODO |
@@ -24,14 +24,12 @@
 ## Quick wins
 
 - B-05 (ข้อความ 2202)
-- ส่วนเทสต์ของ B-01: อ่าน weights จาก env ทดสอบแทน APPDATA
 
 ## Blockers
 
-- B-01 ต้องตัดสินใจเรื่องแหล่ง weights สำหรับทดสอบ (การดาวน์โหลดถือเป็นการใช้บริการภายนอก)
 - B-03 เป็นความสามารถใหม่ใน UI ต้องอนุมัติ
 - Security Gate ยัง BLOCKED
 
 ## งาน P0 ถัดไปที่แนะนำ
 
-**B-01 → B-02:** ให้เทสต์ Training ที่ใช้ Engine จริงไม่ผูกกับ Production Profile แล้วเพิ่ม E2E Detection: Train → Evaluate → Export → Test ในแอปจริง ซึ่งเป็นเส้นทางที่ผู้ใช้ทำบ่อยที่สุดและยังไม่มีหลักฐานในแอปจริง
+**B-02:** เพิ่ม E2E Detection (box + polygon): Train → Evaluate → Export → Test ในแอปจริง (B-01 เสร็จแล้ว ไม่มี blocker)

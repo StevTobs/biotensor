@@ -46,14 +46,20 @@
 | Annotation | Auto Save / Close Guard (BUG-02) | WORKING (automated) | unit + E2E 3 รอบต่อ spec | Human QA เลื่อนโดยเจ้าของ · crash ระหว่างแก้ยังหายได้ (P1) |
 | Annotation | Auto Label / Segment Assist | PARTIAL | host tests (ที่ไม่ต้องใช้ weights) | เทสต์ที่ใช้โมเดลจริงต้องใช้ weights |
 | Training | Engine train 3 task + resume + OOM / RAM / ไฟดับ | WORKING (engine, real, tiny, synthetic) | engine pytest | ใช้ `pretrained: false` |
-| Training | Host + UI start / stop / queue / progress / artifacts / registration | PARTIAL | host tests ที่ไม่ใช้ Engine ผ่าน · ที่ใช้ Engine จริง BLOCKED (weights) | ข้อความ 2202 ใน UI ล้าสมัยหรือกว้างเกินไป (B-05) |
-| Evaluation | Cls: Accuracy / P / R / F1 / Confusion · Det / Seg: mAP / P / R / F1 / IoU | WORKING (engine) | engine metric tests · forge integration | ไม่มี Dice · Det ไม่มี confusion matrix · ไม่มี E2E |
+| Training | Host + UI start / stop / queue / progress / artifacts / registration | WORKING (Classification ในแอปจริง) · Det / Seg ผ่าน Host จริง | หลัง B-01: host pytest 495 passed (train / export / predict จริงครบ 3 task, test weights) · `pipeline.e2e.ts` ผ่านในแอปจริง (GPU, 4.2 นาที) | Det / Seg ยังไม่มี E2E ในแอป (B-02) · ข้อความ 2202 (B-05) |
+| Evaluation | Cls: Accuracy / P / R / F1 / Confusion · Det / Seg: mAP / P / R / F1 / IoU | WORKING (Cls ในแอปจริง · Det / Seg ใน engine / host) | engine metric tests · `pipeline.e2e.ts` หน้า Evaluation | ไม่มี Dice · Det ไม่มี confusion matrix |
 | Export | Native (safetensors) + ตรวจผลก่อน / หลัง + reload | WORKING (engine) | test_native_export S01–S22 | Host / UI export เฉพาะ native |
 | Export | ONNX / OpenVINO / TFLite / TensorRT / Hailo | PARTIAL | code: มีใน engine `convert` / `package` แต่ Host / UI ไม่เรียก | |
 | Runtime | ทดสอบรูป / วิดีโอ / กล้องใน Forge | PARTIAL | code `engine/cli.py:227` | Segmentation ไม่คืน mask (คืนแค่กรอบ) |
 | Runtime | Forge → Vision Runtime | BROKEN (ไม่เชื่อมกัน) | code `runtime/loader.py:30` | Runtime โหลด onnx / openvino / … ได้ แต่ Forge ส่งออกได้แค่ native (B-03) |
 | Workflow | Validate / Save / Version / Run / Preview | PARTIAL | host tests ผ่าน ยกเว้นตัวที่ใช้โมเดลจริง (weights) | |
 | License | Gating ราย Feature | PARTIAL | host tests | `advanced_mode`, `compare_models`, `pdf_report`, `live_camera` ตรวจแค่ใน UI · `dataset.versioning` / `quality_analysis` / `export.onnx…` ยังไม่ถูกตรวจที่ใด |
+
+## อัปเดตหลัง B-01 (2026-12-22)
+
+- Pretrained weights สำหรับทดสอบอยู่ที่ `qa-runs/test-weights/` (ดาวน์โหลดด้วย `engine/devtools/fetch_weights.py`, ตรวจ SHA-256 ตาม `weights.json`, เจ้าของอนุมัติ) และส่งให้เทสต์ผ่าน `BT_TEST_WEIGHTS_DIR`
+- เทสต์ไม่อ่าน `%APPDATA%` อีก ถ้าไม่ตั้ง env เทสต์ที่ใช้ Engine จริงจะ skip (6 ตัว) แทน fail
+- หลักฐาน: `qa-runs/core-audit-20261222/b01/host-*.log` และ `runs/pipeline-r1/evidence/` (log + 7 ภาพ) · ระหว่างรัน Profile จริงไม่มีไฟล์ถูกเขียน (0 ไฟล์ใน 40 นาที)
 
 ## ข้อสังเกตอื่น
 

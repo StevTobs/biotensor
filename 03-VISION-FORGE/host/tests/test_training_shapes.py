@@ -24,7 +24,10 @@ from .test_project_settings import Licence
 from .test_training import ENGINE_DIR, ENGINE_PY, FULL, WEIGHTS
 
 PRO = {**FULL, "forge.training.queue": True, "forge.annotation.ai_assist": True}
-needs_engine = pytest.mark.skipif(not ENGINE_PY.is_file(), reason="AI engine venv not installed")
+# These trains use pretrained backbones (the default), so they need the test weights as well as the engine.
+needs_engine = pytest.mark.skipif(
+    not (ENGINE_PY.is_file() and (WEIGHTS / "mobilenet_v3_large-5c1a4163.pth").is_file()),
+    reason="AI engine venv or pretrained weights (BT_TEST_WEIGHTS_DIR) not installed")
 
 
 def shape_project(tmp_path: Path, task: str, n: int = 12, engine: bool = True):

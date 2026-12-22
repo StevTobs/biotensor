@@ -13,7 +13,9 @@ import { PYTHON, startLicenseServer, type LicenseServer } from './support/licens
 
 const ENGINE_PY = path.resolve(APP_DIR, '..', 'engine', '.venv', 'Scripts', 'python.exe');
 const WEIGHT = 'mobilenet_v3_large-5c1a4163.pth';
-const WEIGHTS_SRC = path.join(process.env['APPDATA'] ?? '', 'BIOTENSOR Vision Forge', 'weights', WEIGHT);
+// Test-only weights folder (engine/devtools/fetch_weights.py), never the user's profile.
+const WEIGHTS_DIR = process.env['BT_TEST_WEIGHTS_DIR'] ?? '';
+const WEIGHTS_SRC = WEIGHTS_DIR ? path.join(WEIGHTS_DIR, WEIGHT) : '';
 const READY = existsSync(ENGINE_PY) && existsSync(WEIGHTS_SRC);
 
 let server: LicenseServer;

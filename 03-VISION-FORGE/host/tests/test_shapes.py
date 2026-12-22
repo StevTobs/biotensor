@@ -84,14 +84,38 @@ def test_unknown_class_image_and_wrong_task(tmp_path: Path) -> None:
     with pytest.raises(RpcError) as e:
         svc.get({"image_id": 12345})
     assert err(e) == IMAGE_NOT_FOUND
-    with pytest.raises(RpcError):  # detection keeps boxes only
-        svc.save({"image_id": ids[0], "shapes": [{"class_id": cls, "kind": "polygon",
-                                                  "points": [[0, 0], [10, 0], [10, 10]]}]})
+    m = Image.new("1", (64, 48))
+    m.putpixel((3, 3), 1)
+    with pytest.raises(RpcError):  # detection has no masks (brush / eraser are segmentation tools)
+        svc.save({"image_id": ids[0], "shapes": [{"class_id": cls, "kind": "mask", "mask": rle_encode(m)}]})
     (tmp_path / "c").mkdir()
     svc2, _d, _f, _cls2, ids2 = shapes_setup(tmp_path / "c", "classification")
     with pytest.raises(RpcError) as e:
         svc2.save({"image_id": ids2[0], "shapes": []})
     assert err(e) == TASK_NOT_SHAPES
+
+
+def test_detection_keeps_polygons_for_training_as_boxes(tmp_path: Path) -> None:
+    """The editor offers Polygon on Detection (cf93650): the host must store it, not fail every auto save."""
+    from bt_forge_host.training import TrainingService
+
+    svc, ds, folder, cls, ids = shapes_setup(tmp_path)
+    res = svc.save({"image_id": ids[0], "shapes": [
+        {"class_id": cls, "kind": "box", "box": [2, 2, 10, 10]},
+        {"class_id": cls, "kind": "polygon", "points": [[20, 5], [40, 8], [30, 30]]}]})
+    assert res["saved"] == 2
+    got = svc.get({"image_id": ids[0]})["shapes"]
+    assert [s["kind"] for s in got] == ["box", "polygon"]
+    assert got[1]["points"] == [[20, 5], [40, 8], [30, 30]]
+    assert ds.stats({})["labeled"] == 1
+    conn = sqlite3.connect(folder / "project.db")
+    try:
+        rows, objects = TrainingService._shape_rows(conn)
+    finally:
+        conn.close()
+    assert [r[0] for r in rows] == [ids[0]]
+    manifest = [TrainingService._manifest_object(o, 0) for o in objects[ids[0]]]
+    assert manifest == [{"label": 0, "box": [2, 2, 10, 10]}, {"label": 0, "polygon": [[20, 5], [40, 8], [30, 30]]}]
 
 
 def test_polygons_and_masks_for_segmentation(tmp_path: Path) -> None:

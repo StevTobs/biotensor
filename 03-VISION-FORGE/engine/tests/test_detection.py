@@ -48,6 +48,16 @@ def test_detection_report_counts_tp_fp_fn() -> None:
     assert alone["map50"] == pytest.approx(1.0) and alone["map"] == pytest.approx(1.0)
 
 
+def test_detection_trains_a_polygon_as_its_bounding_box(tmp_path: Path) -> None:
+    """Forge's Detection editor saves polygons; detection training must use their bounding boxes."""
+    objects = [{"label": 0, "box": [2, 3, 10, 5]}, {"label": 1, "polygon": [[20, 10], [40, 12], [30, 30]]}]
+    labels, boxes, masks = detection._instances(objects, tmp_path, 64, 48, masks=False)
+    assert labels == [0, 1]
+    assert boxes[0] == [2.0, 3.0, 12.0, 8.0]
+    x1, y1, x2, y2 = boxes[1]
+    assert (x1, y1) == (20.0, 10.0) and 40.0 <= x2 <= 41.0 and 30.0 <= y2 <= 31.0
+
+
 def test_mask_iou() -> None:
     a = torch.zeros((1, 4, 4), dtype=torch.bool)
     a[0, :2] = True

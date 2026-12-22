@@ -211,8 +211,10 @@ class ShapeService:
         image_id, w, h = self._image(conn, params.get("image_id"))
         classes = {r[0] for r in conn.execute("SELECT id FROM class WHERE deleted = 0")}
         shapes = self._clean(params.get("shapes"), w, h, classes)
-        if current.summary["task"] == "detection" and any(s["kind"] != "box" for s in shapes):
-            raise RpcError(INVALID_PARAMS, "detection projects use boxes only")
+        # Detection draws boxes and polygons (a polygon is trained as its bounding box, training.py / engine
+        # train/detection.py); masks are for segmentation only.
+        if current.summary["task"] == "detection" and any(s["kind"] not in ("box", "polygon") for s in shapes):
+            raise RpcError(INVALID_PARAMS, "detection projects use boxes and polygons only")
         before = self._as_input(self._shapes(current.path, conn, image_id))
         after_input = [self._strip(s) for s in shapes]
         folder = current.path

@@ -164,6 +164,30 @@ test('draw, auto-save, undo / redo and copy a box in the real app', async () => 
   await expect(page.getByTestId('annotation-quality-result')).toContainText('1');
   await page.screenshot({ path: path.join(SHOTS, 'annotation-shapes.png'), fullPage: true });
 
+  // Polygon on a Detection Project (trained as its bounding box): it must be saved, not fail every auto save.
+  await page.getByTestId('tool-polygon').click();
+  for (const [fx, fy] of [
+    [0.6, 0.2],
+    [0.85, 0.25],
+    [0.75, 0.5],
+  ] as const) {
+    await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+  }
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('shape-save-status')).toHaveText('บันทึกแล้ว', { timeout: 10_000 });
+  await expect.poll(() => shapesIn(projectDir), { timeout: 10_000 }).toContain('"polygon"');
+  // Next picture and back: the polygon is still there and nothing waits to be saved.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('shape-save-status')).toHaveText('บันทึกแล้ว', { timeout: 10_000 });
+  expect((JSON.parse(shapesIn(projectDir)) as [number, string, string][]).map((r) => r[1])).toEqual([
+    'box',
+    'box',
+    'polygon',
+  ]);
+  await page.screenshot({ path: path.join(SHOTS, 'annotation-detection-polygon.png'), fullPage: true });
+
   // BT-04.04.13 Smart Select on a Segmentation Project: drag a box around the orange block, the engine host
   // cuts it out (GrabCut) and the mask is saved in the Project.
   await page.evaluate(() => {

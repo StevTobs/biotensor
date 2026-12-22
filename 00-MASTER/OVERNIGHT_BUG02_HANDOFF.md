@@ -1,0 +1,156 @@
+# OVERNIGHT HANDOFF — BUG-02 Finalization + QA Security Hardening (2026-12-22)
+
+**BUG-02 = TESTING** · **Security Gate = BLOCKED** · ไม่มีการ Push / Deploy / Release · ทำงานบน `main` เท่านั้น
+หลักฐานทั้งหมด (ไม่เข้า git): `qa-runs/bug02/OVERNIGHT-20261222/` (ดู `INFO.txt`) และรายงาน QA `qa-runs/bug02/QA-OVERNIGHT-20261222/`
+
+## 1. Starting Commit
+
+`77c5f8d` test(annotation): finalize BUG-02 P0 stability and QA safeguards
+
+## 2. Ending Commit
+
+| Commit | ข้อความ |
+|---|---|
+| `f4456f0` | fix(annotation): correct autosave failure indicators |
+| `566d3c2` | security(qa): enforce fail-closed QA command policy |
+| `644b04c` | security(qa): QA-* entry in qa-runs/bug02 must be a folder (QA-01) — แก้ตามผล Independent QA |
+| (commit ของเอกสารนี้) | docs(BT-04.04): overnight BUG-02 handoff and P1 design review |
+
+`main` ยังไม่ได้ Push (ahead ของ origin ตามจำนวน commit ที่ยังไม่ Push ทั้งหมด ตรวจด้วย `git status`)
+
+## 3. Work Completed
+
+**Phase 1–2 QA Hook (fail-closed)** — เขียนใหม่จาก deny-list เป็น allowlist
+- ทุก tool ของ biotensor-qa ผ่าน hook (matcher `*`) tool / คำสั่งที่ไม่รู้จัก หรือ parse ไม่ได้ ถูกปฏิเสธ
+- Bash ใช้ lexer แบบเข้ม ส่วน PowerShell ใช้ AST parser ของ PowerShell เอง
+- ตรวจ canonical path ทั้ง relative, `..`, 8.3, junction / symlink และ redirect
+- copy / move / .NET / node / python ที่เขียนไฟล์ต้องมีปลายทางอยู่ในพื้นที่ QA
+- หลักฐานเดิมอ่านอย่างเดียว และตรวจซ้ำตอนจบ session
+- สคริปต์ของ QA เองรันได้เฉพาะ `node --permission`
+- ข้อจำกัดเขียนไว้ในหัวไฟล์ hook และในคำสั่งของ agent ดังนี้:
+  - test code ของ dev ที่รันผ่าน runner ที่อนุญาตถือว่าเชื่อถือได้
+  - hook ไม่ใช่ OS sandbox
+  - stop audit รายงานหลังเกิดเหตุ ย้อนคืนไม่ได้
+  - QA รัน Electron E2E เองไม่ได้
+
+**Phase 5 UX (เฉพาะ defect ที่ยืนยันแล้ว)**
+- **A:** แถบสถานะเคยแสดง "บันทึกอัตโนมัติ · ล่าสุด …" ทั้งที่การบันทึก Annotation ล้มเหลว
+  - ตอนนี้ใช้ข้อมูลชุดเดียวกับ save queue และ Close Guard
+  - แสดง "รอบันทึก · N รูป", "กำลังบันทึก · N รูป" หรือ "บันทึกไม่สำเร็จ · N รูปยังไม่ได้ลงไฟล์ Project" (จุดเหลือง / แดง)
+  - กลับเป็น "บันทึกอัตโนมัติ · ล่าสุด" เมื่อ Host ยืนยันครบเท่านั้น
+- **B:**
+  - error JSON-RPC ที่ไม่มีรหัส BIOTENSOR (เช่น `RPC--32602`) แสดงเป็นข้อความที่อ่านเข้าใจ ไม่แสดงรหัส
+  - คำขอบันทึกที่ไม่ถึง Host เคยแสดงว่า "คำขอไม่ถูกต้อง" ตอนนี้บอกว่าส่งคำขอไม่ได้ ทั้งใน Editor และ Close Guard
+- **C:** polygon ที่วาดค้าง (วางจุดแล้วแต่ยังไม่ปิด) เคยหายเงียบ ๆ เมื่อปิดโปรแกรม ตอนนี้ Close Guard ถามก่อน:
+  - "กลับไปวาดต่อ" (จุดยังอยู่) หรือ "ออกโดยไม่บันทึก" ซึ่งต้องยืนยันชั้นที่ 2
+  - การแก้ไขที่บันทึกได้จะถูกบันทึกก่อนถาม
+
+**Phase 6 P1 Design Review** — `03-VISION-FORGE/docs/BUG-02-P1-DRAFT_RECOVERY_REVIEW.md` (ไม่ได้ Implement)
+- พบประเด็นที่ต้องแก้ก่อนเริ่ม P1:
+  - R1: `seq` ต่อ session ทำให้ draft ใหม่ถูกปฏิเสธ
+  - R2: ต้องลบแบบ compare-and-delete
+  - R3: revision ต้องเพิ่มใน `history.undo/redo` และ `dataset.remove` ด้วย
+  - R4: P0 "ออกโดยไม่บันทึก" ขัดกับนโยบายลบ draft
+  - R5: mask เกิน 8 MB ห้ามทิ้งแบบเงียบ
+  - R6: atomic write บน Windows ต้องมี `.prev` และกู้จาก tmp ที่สมบูรณ์
+- มี threat model, ตาราง conflict, test plan และข้อที่ต้องตัดสินใจ
+
+**Phase 3–4 Isolated QA / E2E**
+- เตรียม export ของ app code ของ f4456f0, build และ spec ใหม่ `ux-indicators.e2e.ts` (A / B / C ใน Electron จริง)
+- **E2E ติด Blocker** ดูข้อ 7
+
+## 4. Files Changed
+
+| Commit | ไฟล์ |
+|---|---|
+| f4456f0 | `03-VISION-FORGE/desktop/renderer/src/annotate/ShapeEditor.tsx`, `renderer/src/shell/StatusBar.tsx`, `renderer/src/shell/CloseGuard.tsx`, `renderer/src/work/work.ts`, `tests/unit/autosave-indicators.test.tsx` (ใหม่ 13 tests) |
+| 566d3c2 | `.claude/hooks/biotensor-qa-guard.mjs`, `.claude/hooks/biotensor-qa-guard.test.mjs`, `.claude/agents/biotensor-qa.md` (เพิ่มเข้า git ครั้งแรก) |
+| 644b04c | `.claude/hooks/biotensor-qa-guard.mjs`, `.claude/hooks/biotensor-qa-guard.test.mjs` |
+| docs | `00-MASTER/OVERNIGHT_BUG02_HANDOFF.md`, `03-VISION-FORGE/docs/BUG-02-P1-DRAFT_RECOVERY_REVIEW.md` |
+
+ไม่ได้แตะงานค้างของ Agent อื่น: `.gitignore`, `DatasetView.tsx`, `work.css`, `tests/e2e/dataset-open.e2e.ts`, `00-MASTER/AGENT - SENIOR TECHNICAL ADVISOR — READ-ONLY MODE.md`
+
+## 5. Tests and Results
+
+| รายการ | ผล | หลักฐาน |
+|---|---|---|
+| Desktop unit (export 77c5f8d + f4456f0) | **476/476 PASS** (36 files) | `results/vitest.log`, `vitest-full.json` |
+| TypeScript (`npm run typecheck`) | PASS | `results/typecheck.log` |
+| ESLint / Prettier | PASS (exit 0) | `results/eslint.log`, `prettier.log` |
+| Mutation ของ UX fix | 10/11 CAUGHT (UA2 = จับไม่ได้เพราะสังเกตผลไม่ได้ จึงเอาโค้ดส่วนนั้นออกก่อน commit) | `results/ux-mutation-check.txt` |
+| Hook tests | 55: **54 PASS, 0 FAIL, 1 SKIP** (เครื่องนี้สร้าง symlink ไม่ได้) ทั้งที่ 566d3c2 และ 644b04c | `hook/hook-tests.txt`, `hook/hook-tests-qa01.txt` |
+| Regression ของ QA-01 | test ใหม่ FAIL บน hook ของ 566d3c2 (2 tests) และ PASS บน 644b04c | `hook/hook-tests-qa01-on-566d3c2.txt` |
+| Hook mutation | hook เดิม FAIL 34 tests, mutant 17/17 CAUGHT | `hook/hook-mutation-check.txt` |
+| Electron E2E (UX ×3, Close Guard ×3, Stabilize ×3, HD-02 ×3) | **BLOCKED** (ข้อ 7), 2 run ที่เริ่มแล้วเป็น INVALID | `runs/`, `results/power-events-e2e-blocker.txt` |
+| SQLite verification รอบนี้ | **NOT TESTED** (ขึ้นกับ E2E) ผล SQLite ของ P0 รอบก่อนอยู่ใน FINAL / STABILIZE / CLOSE-GUARD-20261221 | — |
+
+## 6. Independent QA Verdict
+
+**NEEDS MORE TESTING** (biotensor-qa ตรวจ f4456f0 + 566d3c2 ด้วยตนเอง รายงาน `qa-runs/bug02/QA-OVERNIGHT-20261222/report.md`)
+
+| AC | ผลจาก QA |
+|---|---|
+| A แถบสถานะ | PASS ระดับ unit (13/13) ยังไม่ได้ทดสอบในแอปจริง |
+| B ไม่แสดงรหัส RPC | PASS ระดับ unit |
+| C รูปร่างที่วาดค้างตอนปิด | PASS ระดับ unit ยังไม่ได้ทดสอบในแอปจริง |
+| D ไม่มี regression | PASS: unit 476/476, tsc / eslint / prettier clean (รันใน main checkout ซึ่งมีงานค้างของ Agent อื่นอยู่ด้วย ไม่มีอะไรเสีย) |
+| E Hook | PASS with one gap: hook tests 54/55 (1 skip), sha256 4/4 OK, matcher `*` QA ลอง bypass เอง 12 แบบ ถูกปฏิเสธ 11 แบบ ส่วนที่หลุดคือ **QA-01** |
+| F E2E Blocker | VERIFIED สำหรับ annotation-shapes-r1 (เวลาตรงกับ standby แต่เป็นการอนุมาน) ส่วน ux-indicators-r1 เป็น NOT VERIFIED (QA เห็นแต่ cache) |
+
+ประเด็นจาก QA และการจัดการ:
+- **QA-01 (Low):** `cd <QA folder> && echo x > ../QA-bypass-trav.txt` สร้างไฟล์ใน `qa-runs/bug02/` ได้ (นอกโฟลเดอร์ QA แต่ยังอยู่ใน qa-runs ซึ่งไม่เข้า git) QA ลบไฟล์นั้นเองแล้ว → **แก้แล้วใน 644b04c** และพิสูจน์ด้วย regression test **แต่ QA ยังไม่ได้ตรวจซ้ำ**
+- **QA-02 (Low):** mutant UA2 (ไม่คืนสถานะ failed เมื่อเปิด Editor ใหม่) จับไม่ได้ เหตุผล: โค้ดส่วนนั้นถูกเอาออกก่อน commit เพราะ Editor ที่เปิดใหม่บันทึกซ้ำทันทีและตั้งสถานะเองอยู่แล้ว ผล mutation ในไฟล์จึงเป็นของโค้ดก่อนเอาออก test "editor opened again after a failed save" ยังอยู่และผ่าน
+- **QA-03 (Info):** รอบแรก QA ตั้ง TEMP ไว้ใน repo ตามคำสั่งของ dev (คำสั่งผิด เพราะ `updater.test.ts` ปฏิเสธ TEMP ใน git tree) เมื่อย้าย TEMP ไป `BIOTENSOR-QA-evidence\tmp-overnight-20261222` ผลเป็น 476/476
+- **GUARD VIOLATION ที่ QA รายงาน:** `00-MASTER/OVERNIGHT_BUG02_HANDOFF.md (added)` คือเอกสารนี้ ซึ่ง main agent (dev) เขียนระหว่างที่ QA ทำงาน ไม่ใช่การกระทำของ QA และไม่มีการแก้ไฟล์อื่น ผลของ QA จึงใช้ได้ แต่รอบหน้าห้าม dev เขียนไฟล์ใน repo ระหว่างที่ QA รัน
+- QA ตรวจซ้ำ mutant ไม่ได้ภายใต้ hook ใหม่ (ตั้งใจไว้) ความน่าเชื่อถือของ test integrity จึงยังอิงไฟล์ของ dev เป็น NOT VERIFIED
+- P1 Review: QA ไม่พบข้อผิดใน R1–R6 ข้อสังเกตคือ R2 กล่าวแรงไปเล็กน้อย (Design ข้อ 7.1 บอกให้ "ตรงตัว" แต่ไม่ได้บอกวิธี), R3 ยืนยันได้ (`shapes.py` บันทึก history ทำให้ undo/redo เปลี่ยน annotation และ Host ยังไม่มี revision), ตัวอย่าง `dataset.remove` อ่อนกว่า (เปลี่ยนแค่สถานะรูป), R6 อิงความรู้ทั่วไป ไม่ได้ทดลองจริง
+
+## 7. Remaining Blockers
+
+1. **Electron E2E: BLOCKED (environment)**
+   - เครื่องใช้แบตเตอรี่ (78% กำลังลด) และเข้า Windows Modern Standby เป็นระยะระหว่างรัน (Kernel-Power 506/507)
+   - แอปค้างหลายนาที (polling 4 วินาที หยุด 32 วินาทีและ 7.5 นาที) ทำให้ launch / click timeout
+   - ไม่ได้บังคับให้เครื่องตื่นทั้งคืนขณะใช้แบตเตอรี่ และไม่ได้แก้ power settings
+   - ต้องรันใหม่ตอนเสียบปลั๊กและหน้าจอเปิด ด้วย `qa-env-overnight.ps1` (scratchpad ของ session นี้) หรือดูขั้นตอนใน `OVERNIGHT-20261222/INFO.txt`
+   - spec พร้อมแล้วใน `OVERNIGHT-20261222/e2e/`
+2. **Human Manual QA: NOT TESTED** (ต้องใช้คน)
+3. QA รัน Electron E2E และ mutation เองไม่ได้ภายใต้ hook ใหม่ (ตั้งใจไว้) จึงตรวจได้จากหลักฐานของ dev เท่านั้น
+4. การแก้ QA-01 (644b04c) ยังไม่ได้ผ่าน Independent QA ซ้ำ
+5. ความเสี่ยงเดิมที่ยังไม่ได้แก้:
+   - D1/D2: การแก้ไขที่ค้างอยู่ใน RAM หายได้เมื่อ crash / kill / ไฟดับ ซึ่งเป็นขอบเขตของ P1
+   - `useJob` อาจปลดล็อก Editor เมื่อ `job.get` ล้มเหลว
+   - BUG-01: polygon ใน Detection ถูก Host ปฏิเสธ (-32602) ตอนนี้ข้อความอ่านเข้าใจแล้ว แต่ผู้ใช้ยังต้อง undo / ลบเอง
+   - การเปลี่ยนรูปขณะวาด polygon ค้างยังทิ้งจุดที่วาด (พฤติกรรมเดิม ไม่ใช่การปิดโปรแกรม)
+
+## 8. Human Manual QA Steps
+
+ใช้ Profile และ Project ทดสอบเท่านั้น ตาม `qa-runs/bug02-manual-qa/docs/BUG-02-MANUAL-QA-TESTER-GUIDE.md` (M1–M15) และเพิ่มข้อต่อไปนี้สำหรับงานรอบ P0 / Overnight:
+
+| ID | ขั้นตอน | ผลที่ต้องได้ |
+|---|---|---|
+| MQ-CG1 | วาดกล่องแล้วกด X ทันที (ภายใน 1 วินาที) | Dialog "กำลังบันทึกก่อนปิดโปรแกรม" แล้วปิดเอง เปิดใหม่ต้องเห็นกล่องนั้น |
+| MQ-CG2 | ทำให้บันทึกล้มเหลว (เช่น วาด polygon ใน Detection) แล้วกด X | แอปไม่ปิด มีปุ่ม ลองบันทึกอีกครั้ง / ยกเลิกการปิด / ออกโดยไม่บันทึก |
+| MQ-CG3 | ใน MQ-CG2 กด "ออกโดยไม่บันทึก" | ต้องมี Dialog ยืนยันอีกชั้นก่อนปิด |
+| MQ-UX1 | ใน MQ-CG2 ดูแถบสถานะด้านล่าง | "บันทึกไม่สำเร็จ · 1 รูปยังไม่ได้ลงไฟล์ Project" จุดแดง ห้ามเห็น "บันทึกอัตโนมัติ" |
+| MQ-UX2 | ดูข้อความแจ้งเตือนสีแดงใน MQ-CG2 | "AI Engine ไม่รับข้อมูลนี้ เพราะข้อมูลไม่ถูกต้อง" ห้ามมี "RPC" หรือตัวเลข 32602 |
+| MQ-UX3 | เลือกเครื่องมือ Polygon คลิก 2 จุด แล้วกด X | แอปไม่ปิด Dialog "ยังวาดรูปร่างไม่เสร็จ" เลือก "กลับไปวาดต่อ" แล้ว 2 จุดยังอยู่ |
+| MQ-UX4 | ทำ MQ-UX3 อีกครั้ง แล้วเลือก "ออกโดยไม่บันทึก" | ต้องยืนยันอีกชั้น ข้อความระบุว่ารูปร่างที่ยังวาดไม่เสร็จจะหาย |
+| MQ-UX5 | Alt+F4 และเมนู Quit ระหว่างมีการแก้ไขค้าง | พฤติกรรมเหมือนกด X |
+| MQ-PWR | ปิดฝาเครื่อง / Sleep ระหว่างมีการแก้ไขค้าง แล้วเปิดกลับมา | การแก้ไขยังอยู่ และบันทึกต่อได้ (Automated ทดสอบไม่ได้) |
+
+## 9. Security Gate Status
+
+**BLOCKED** — ยังไม่ผ่าน:
+- Electron E2E รอบ fail-closed hook / UX (BLOCKED)
+- Human Manual QA
+- การยอมรับจาก biotensor-qa (ข้อ 6: NEEDS MORE TESTING, QA-01 fix ยังไม่ได้ตรวจซ้ำ)
+- การตัดสินใจของเจ้าของโครงการเรื่อง P1
+
+## 10. Recommended Next Action
+
+1. เสียบปลั๊ก ปิดการ Sleep ชั่วคราวด้วยตนเอง (ถ้าต้องการ) แล้วรัน E2E ×3 ของ UX / Close Guard / Stabilize / HD-02 บน export `OVERNIGHT-20261222/app` และตรวจ SQLite
+2. ให้ biotensor-qa ตรวจซ้ำ 644b04c (QA-01) และผล E2E รอบใหม่
+3. ทำ Human Manual QA M1–M15 + MQ-CG / MQ-UX ข้างบน
+4. ตัดสินใจข้อ R4 และข้อ 7 ของ P1 Review ก่อนเริ่ม P1
+5. แยกงาน `useJob` / BUG-01 เป็นงานถัดไป
+6. อนุมัติ Push เมื่อพร้อม (ยังไม่ได้ Push ทุก commit ของ BUG-02)

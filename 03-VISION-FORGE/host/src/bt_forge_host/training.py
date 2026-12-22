@@ -313,13 +313,16 @@ class TrainingService:
                 images_of.setdefault(o["class_id"], set()).add(image_id)
         used = images_of if shapes else {c: set(ids) for c, ids in by_class.items()}
         small = [names[c] for c, ids in used.items() if len(ids) < MIN_PER_CLASS]
-        if len(used) < (1 if shapes else 2):
+        # Classification learns to tell classes apart (engine: >= 2); Detection / Segmentation learn objects against
+        # the background, so 1 class is enough. The task goes with the error so the message fits the Project.
+        min_classes = 1 if shapes else 2
+        if len(used) < min_classes:
             raise app_error(DATASET_NOT_READY,
                             "draw objects of at least 1 class" if shapes else "label images of at least 2 classes",
-                            reason="classes")
+                            reason="classes", task=task, min_classes=min_classes, found=len(used))
         if small:
             raise app_error(DATASET_NOT_READY, "every class needs at least 3 labelled images", reason="per_class",
-                            classes=small[:10], min_per_class=MIN_PER_CLASS)
+                            classes=small[:10], min_per_class=MIN_PER_CLASS, task=task)
 
         opts = self.options({})
         if not opts.get("available"):

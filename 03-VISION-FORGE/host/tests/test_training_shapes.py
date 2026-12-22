@@ -13,6 +13,7 @@ from bt_forge_host.shapes import ShapeService
 from bt_forge_host.training import (
     DATASET_NOT_READY,
     TRAINING_RUNNING,
+    TRAINING_UNAVAILABLE,
     TrainingService,
     primary_class,
     resource_sample,
@@ -45,6 +46,44 @@ def shape_project(tmp_path: Path, task: str, n: int = 12, engine: bool = True):
         shapes.save({"image_id": item["id"], "shapes": [shape]})
     py, d = (ENGINE_PY, ENGINE_DIR) if engine else (None, None)
     return TrainingService(projects, jobs, py, d, WEIGHTS), ds, projects, jobs, folder, shapes, cid
+
+
+@pytest.mark.parametrize("task", ["detection", "instance-segmentation"])
+def test_shape_tasks_train_from_one_object_class(tmp_path, task):
+    # B-05: Detection / Segmentation learn objects against the background, so 1 class is enough (engine: >= 1).
+    # No engine here: getting past the dataset checks ends in TRAINING_UNAVAILABLE.
+    tr, ds, projects, _jobs, _folder, shapes, cid = shape_project(tmp_path, task, n=4, engine=False)
+    items = ds.list_images({"limit": 500})["items"]
+    for item in items:  # 0 classes: nothing drawn
+        shapes.save({"image_id": item["id"], "shapes": []})
+    with pytest.raises(RpcError) as e:
+        tr.start({})
+    assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "classes"
+    want = {"task": task, "min_classes": 1, "found": 0}
+    assert {k: e.value.data[k] for k in want} == want
+    for item in items:  # 1 class on every picture
+        shapes.save({"image_id": item["id"], "shapes": [
+            {"class_id": cid, "kind": "polygon", "points": [[10, 10], [50, 10], [50, 40], [10, 40]]}]})
+    with pytest.raises(RpcError) as e:
+        tr.start({})
+    assert err(e) == TRAINING_UNAVAILABLE
+    other = ds.create_class({"name": "อื่น"})["id"]
+    for item in items[:3]:  # 2 classes, the second on 3 pictures: still fine
+        shapes.save({"image_id": item["id"], "shapes": [
+            {"class_id": cid, "kind": "polygon", "points": [[10, 10], [50, 10], [50, 40], [10, 40]]},
+            {"class_id": other, "kind": "box", "box": [55, 20, 20, 20]}]})
+    with pytest.raises(RpcError) as e:
+        tr.start({})
+    assert err(e) == TRAINING_UNAVAILABLE
+    shapes.save({"image_id": items[0]["id"], "shapes": [  # the second class on 2 pictures only
+        {"class_id": cid, "kind": "polygon", "points": [[10, 10], [50, 10], [50, 40], [10, 40]]}]})
+    shapes.save({"image_id": items[1]["id"], "shapes": [
+        {"class_id": cid, "kind": "polygon", "points": [[10, 10], [50, 10], [50, 40], [10, 40]]}]})
+    with pytest.raises(RpcError) as e:
+        tr.start({})
+    assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "per_class"
+    assert e.value.data["classes"] == ["อื่น"] and e.value.data["task"] == task
+    projects.close({})
 
 
 def test_primary_class_and_resource_sample():

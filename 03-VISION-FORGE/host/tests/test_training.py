@@ -96,11 +96,18 @@ def labelled(ds, jobs, tmp_path: Path, per_class: dict[str, int]) -> dict[str, i
 
 
 def test_training_needs_two_classes(tmp_path):
+    # B-05: Classification tells classes apart (engine: >= 2); the error says so, with the task, for the message
     tr, ds, _p, jobs, _f = training(tmp_path)
-    labelled(ds, jobs, tmp_path, {"cat": 5})
-    with pytest.raises(RpcError) as e:
+    with pytest.raises(RpcError) as e:  # 0 classes
         tr.start({})
     assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "classes"
+    assert {k: e.value.data[k] for k in ("task", "min_classes", "found")} == {
+        "task": "classification", "min_classes": 2, "found": 0}
+    labelled(ds, jobs, tmp_path, {"cat": 5})
+    with pytest.raises(RpcError) as e:  # 1 class
+        tr.start({})
+    assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "classes"
+    assert e.value.data["min_classes"] == 2 and e.value.data["found"] == 1
 
 
 def test_training_needs_three_images_per_class(tmp_path):
@@ -110,6 +117,7 @@ def test_training_needs_three_images_per_class(tmp_path):
         tr.start({})
     assert err(e) == DATASET_NOT_READY and e.value.data["reason"] == "per_class"
     assert e.value.data["classes"] == ["dog"] and e.value.data["min_per_class"] == 3
+    assert e.value.data["task"] == "classification"
 
 
 def test_training_without_engine_says_unavailable(tmp_path):

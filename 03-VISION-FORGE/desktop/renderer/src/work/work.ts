@@ -231,22 +231,54 @@ function workErrors(code: string): string | undefined {
 
 export function workErrorMessage(error: ForgeError): string {
   if (error.code === 'BT-ENG-2202') {
-    if (error.reason === 'classes')
-      return t('ต้องติดป้ายรูปอย่างน้อย 2 Class ก่อน Train', 'Label images in at least 2 Classes before Training');
-    if (error.reason === 'per_class')
+    // Classification learns to tell classes apart (2 or more); Detection / Segmentation learn objects (1 is enough).
+    const shapes = error.task !== undefined && error.task !== 'classification';
+    if (error.reason === 'classes') {
+      if (shapes)
+        return t(
+          'ยังไม่มีวัตถุที่วาดไว้ วาดกรอบหรือ Polygon รอบวัตถุอย่างน้อย 1 Class ก่อน Train',
+          'No objects drawn yet. Draw boxes or polygons around objects of at least 1 Class before Training',
+        );
+      const need = error.min_classes ?? 2;
       return t(
-        `ทุก Class ต้องมีรูปที่ติดป้ายแล้วอย่างน้อย ${String(error.min_per_class ?? 3)} รูป (ยังไม่พอ: ${(error.classes ?? []).join(', ')})`,
-        `Every Class needs at least ${String(error.min_per_class ?? 3)} labeled images (not enough: ${(error.classes ?? []).join(', ')})`,
+        `ต้องติดป้ายรูปอย่างน้อย ${String(need)} Class ก่อน Train (ตอนนี้มี ${String(error.found ?? 0)})`,
+        `Label images in at least ${String(need)} Classes before Training (now ${String(error.found ?? 0)})`,
       );
+    }
+    if (error.reason === 'per_class') {
+      const n = String(error.min_per_class ?? 3);
+      const names = (error.classes ?? []).join(', ');
+      return shapes
+        ? t(
+            `ทุก Class ที่วาดไว้ต้องมีวัตถุในอย่างน้อย ${n} รูป (ยังไม่พอ: ${names})`,
+            `Every Class you drew needs objects in at least ${n} images (not enough: ${names})`,
+          )
+        : t(
+            `ทุก Class ต้องมีรูปที่ติดป้ายแล้วอย่างน้อย ${n} รูป (ยังไม่พอ: ${names})`,
+            `Every Class needs at least ${n} labeled images (not enough: ${names})`,
+          );
+    }
     if (error.reason === 'import_running')
       return t('รอให้นำเข้ารูปภาพเสร็จก่อน', 'Wait for the image import to finish');
-    if (error.reason === 'task')
+    if (error.reason === 'split')
       return t(
-        'รุ่นนี้ Train ได้เฉพาะ Project แบบ Classification (Detection กำลังพัฒนา)',
-        'This version can only Train Classification Projects (Detection is in development)',
+        'รูปยังน้อยเกินไปจนแบ่งชุด Train / Validation ไม่ได้ เพิ่มรูปที่ติดป้ายหรือวาดวัตถุแล้ว',
+        'Too few images to make both a Training and a Validation set. Add more labeled images',
+      );
+    if (error.reason === 'version')
+      return t('ไม่พบ Dataset Version ที่เลือก', 'The chosen Dataset Version was not found');
+    if (error.reason === 'not_resumable')
+      return t(
+        'การ Train นี้ทำต่อไม่ได้ (จบแล้วหรือไม่มีจุดบันทึก) เริ่ม Train ใหม่แทน',
+        'This Training run cannot be resumed (it finished or has no checkpoint). Start a new one instead',
       );
     return t('ข้อมูลยังไม่พร้อมสำหรับ Train', 'The data is not ready for Training');
   }
+  if (error.code === 'BT-ENG-2201' && error.reason === 'pretrained_missing')
+    return t(
+      'เครื่องนี้ยังไม่มีน้ำหนักโมเดลตั้งต้น (Pretrained) ของโมเดลที่เลือก เลือกโมเดลที่ไม่มีป้าย "ไม่มีน้ำหนักตั้งต้น"',
+      'The pretrained weights of the chosen model are not on this computer. Choose a model without the "No pretrained weights" badge',
+    );
   if (error.code === 'BT-ENG-2205') {
     const inner = error.engine_code ? workErrors(error.engine_code) : undefined;
     return (

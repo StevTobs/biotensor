@@ -244,6 +244,10 @@ export interface ForgeError {
   /** BT-ENG-2202: classes that have too few labelled images. */
   classes?: string[];
   min_per_class?: number;
+  /** BT-ENG-2202 `classes`: the Project task, how many classes it needs and how many have data. */
+  task?: string;
+  min_classes?: number;
+  found?: number;
   /** Code reported by the AI engine (BT-ENG-3xxx / 4xxx) when a job failed there. */
   engine_code?: string;
 }

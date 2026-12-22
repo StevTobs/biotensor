@@ -161,3 +161,27 @@
 4. ตัดสินใจข้อ R4 และข้อ 7 ของ P1 Review ก่อนเริ่ม P1
 5. แยกงาน `useJob` / BUG-01 เป็นงานถัดไป
 6. อนุมัติ Push เมื่อพร้อม (ยังไม่ได้ Push ทุก commit ของ BUG-02)
+
+## 11. Owner Decision — 2026-12-22 (ล่าสุด)
+
+**Human QA: NOT EXECUTED — OWNER DEFERRED** เจ้าของโครงการเลือกให้ความสำคัญกับการพัฒนาฟังก์ชันหลักของผลิตภัณฑ์ก่อน
+
+| รายการ | สถานะ |
+|---|---|
+| Automated Verification | PASSED (unit, Close Guard, Electron E2E 3 รอบต่อ spec ตามข้อ 5 และ smoke ล่าสุดด้านล่าง) |
+| Human QA | NOT EXECUTED — OWNER DEFERRED (ยังเป็นงานค้าง ห้ามรายงานว่า PASS) |
+| BUG-02 | **TESTING / MONITORED** (ยังไม่ ACCEPTED / CLOSED) |
+| Security Gate | **BLOCKED** |
+| Release Approval | NOT GRANTED |
+
+- Smoke ก่อนการตัดสินใจ บน `f92395d`: unit BUG-02 / Close Guard / updater 155/155 PASS · Electron close-guard r6 CG-01..09 PASS (42 checks) · CG-10 FAIL 1 check (โปรเซสออกช้า ไม่มีข้อมูลหาย) · r5 INVALID (มีคนคลิกหน้าต่างทดสอบระหว่างรัน)
+- หยุดการทดสอบ BUG-02 เพิ่มเติม จนกว่าจะพบ defect ใหม่ที่ทำซ้ำได้ และไม่เปิดรอบ QA review ใหม่
+- หลักฐานทั้งหมดเก็บไว้ตามเดิม: `qa-runs/bug02/OVERNIGHT-20261222/`, `qa-runs/bug02/HUMAN-READY-20261222/` (checklist และ launcher พร้อมใช้เมื่อเจ้าของต้องการทดสอบ), `qa-runs/bug02/BUG-02-20261222-223813/` (run ที่เปิดไว้แล้วปิดด้วย stop script)
+- ความเสี่ยงที่ทราบและยังเปิดอยู่:
+  1. Electron shutdown ช้าเป็นครั้งคราว (ประมาณ 3 ใน 60 ครั้งที่ปิด) ไม่มีข้อมูลหาย
+  2. เปิด Project ซ้ำเร็วหลังปิดแล้ว `project.open` ล้มด้วย `PermissionError` (BT-ENG-9000) ยังไม่ทราบสาเหตุ
+  3. P1 Crash-Safe Recovery ยังไม่ได้ Implement (การแก้ไขที่ค้างใน RAM หายได้เมื่อ crash / kill / ไฟดับ)
+- **ผลกระทบจาก `0aa1794` (2026-12-22):** Host รับ Polygon ใน Detection แล้ว (แก้ BUG-01)
+  - ขั้นตอน Human QA ที่ใช้ "วาด Polygon ใน Detection" เพื่อทำให้บันทึกล้มเหลว (M3, M11, M12, MQ-CG2, MQ-UX1/2 และข้อ 2, 4, 10b ใน `HUMAN-READY-20261222/CHECKLIST.md`) จะบันทึกสำเร็จแทน
+  - เมื่อจะทดสอบ Save Failure ด้วยคน ต้องใช้วิธีอื่น (เช่น ทำให้โฟลเดอร์ Project อ่านอย่างเดียว) และต้องปรับ checklist ก่อน
+

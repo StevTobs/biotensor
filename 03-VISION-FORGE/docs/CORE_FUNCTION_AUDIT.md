@@ -42,15 +42,15 @@
 | Annotation | Classification label | WORKING (host + unit) | host tests · desktop unit | E2E (`pipeline.e2e.ts`) ต้องใช้ weights |
 | Annotation | Detection box: สร้าง / แก้ / ลบ / undo / redo / copy | WORKING | E2E annotation-shapes (SQLite ตรงกับจอ) | |
 | Annotation | Detection polygon | **BROKEN → FIXED `0aa1794`** | host test (FAIL บนโค้ดเดิม) · E2E: บันทึกแล้ว, อยู่ใน project.db, เปลี่ยนรูปแล้วไม่หาย | UI ให้วาดตั้งแต่ `cf93650` แต่ Host ปฏิเสธทุกครั้ง (BUG-01) |
-| Annotation | Segmentation polygon / mask / brush / Smart Select | WORKING (host) · Smart Select E2E | host test_shapes / segment_assist · E2E mask ลง project.db | ไม่มี E2E ของ polygon / brush ใน Segmentation |
+| Annotation | Segmentation polygon / mask / brush / Smart Select | WORKING (polygon ในแอปจริง) · Smart Select E2E | E2E `pipeline-segmentation` (40 polygon ลง project.db ตรงกับที่วาด) · host test_shapes | ไม่มี E2E ของ brush |
 | Annotation | Auto Save / Close Guard (BUG-02) | WORKING (automated) | unit + E2E 3 รอบต่อ spec | Human QA เลื่อนโดยเจ้าของ · crash ระหว่างแก้ยังหายได้ (P1) |
 | Annotation | Auto Label / Segment Assist | PARTIAL | host tests (ที่ไม่ต้องใช้ weights) | เทสต์ที่ใช้โมเดลจริงต้องใช้ weights |
 | Training | Engine train 3 task + resume + OOM / RAM / ไฟดับ | WORKING (engine, real, tiny, synthetic) | engine pytest | ใช้ `pretrained: false` |
-| Training | Host + UI start / stop / queue / progress / artifacts / registration | WORKING (Classification ในแอปจริง) · Det / Seg ผ่าน Host จริง | หลัง B-01: host pytest 495 passed (train / export / predict จริงครบ 3 task, test weights) · `pipeline.e2e.ts` ผ่านในแอปจริง (GPU, 4.2 นาที) | Detection: E2E ในแอปจริงผ่าน (B-02) · Segmentation ยังไม่มี E2E ในแอป (B-11) · ข้อความ 2202 (B-05) |
-| Evaluation | Cls: Accuracy / P / R / F1 / Confusion · Det / Seg: mAP / P / R / F1 / IoU | WORKING (Cls + Det ในแอปจริง · Seg ใน engine / host) | engine metric tests · `pipeline.e2e.ts` หน้า Evaluation | ไม่มี Dice · Det ไม่มี confusion matrix |
+| Training | Host + UI start / stop / queue / progress / artifacts / registration | WORKING (Classification ในแอปจริง) · Det / Seg ผ่าน Host จริง | หลัง B-01: host pytest 495 passed (train / export / predict จริงครบ 3 task, test weights) · `pipeline.e2e.ts` ผ่านในแอปจริง (GPU, 4.2 นาที) | Detection / Segmentation: E2E ในแอปจริงผ่าน (B-02, B-11) · ข้อความ 2202 แก้แล้ว (B-05) |
+| Evaluation | Cls: Accuracy / P / R / F1 / Confusion · Det / Seg: mAP / P / R / F1 / IoU | WORKING (Cls / Det / Seg ในแอปจริง) | engine metric tests · `pipeline.e2e.ts` หน้า Evaluation | ไม่มี Dice · Det ไม่มี confusion matrix |
 | Export | Native (safetensors) + ตรวจผลก่อน / หลัง + reload | WORKING (engine) | test_native_export S01–S22 | Host / UI export เฉพาะ native |
 | Export | ONNX / OpenVINO / TFLite / TensorRT / Hailo | PARTIAL | code: มีใน engine `convert` / `package` แต่ Host / UI ไม่เรียก | |
-| Runtime | ทดสอบรูป / วิดีโอ / กล้องใน Forge | PARTIAL | code `engine/cli.py:227` | Segmentation ไม่คืน mask (คืนแค่กรอบ) |
+| Runtime | ทดสอบรูป / วิดีโอ / กล้องใน Forge | WORKING (รูป: Cls / Det / Seg ในแอปจริง) · วิดีโอ / กล้อง PARTIAL | E2E pipeline / pipeline-detection / pipeline-segmentation · Seg คืน mask จากโมเดลและแสดงทับรูป (B-07) | วิดีโอ / กล้องของ Seg ยังไม่แสดง mask |
 | Runtime | Forge → Vision Runtime | BROKEN (ไม่เชื่อมกัน) | code `runtime/loader.py:30` | Runtime โหลด onnx / openvino / … ได้ แต่ Forge ส่งออกได้แค่ native (B-03) |
 | Workflow | Validate / Save / Version / Run / Preview | PARTIAL | host tests ผ่าน ยกเว้นตัวที่ใช้โมเดลจริง (weights) | |
 | License | Gating ราย Feature | PARTIAL | host tests | `advanced_mode`, `compare_models`, `pdf_report`, `live_camera` ตรวจแค่ใน UI · `dataset.versioning` / `quality_analysis` / `export.onnx…` ยังไม่ถูกตรวจที่ใด |
@@ -75,6 +75,23 @@ Detection ครบวงจรผ่าน Electron UI จริง (`desktop/t
 - Profile จริงไม่มีไฟล์ถูกเขียนระหว่างรัน · ไม่มีโปรเซสค้าง
 - รอบ 1–2 ล้มจากเทสต์เอง ไม่ใช่โปรแกรม (วาดก่อน Editor พร้อม / คลิกตกที่แถบสถานะเพราะรูปที่ Zoom 100% สูงเกินหน้าต่าง) แก้เทสต์ให้รอสัญญาณพร้อมและตรวจว่าทุกจุดอยู่บนรูป · ข้อสังเกต UX บันทึกเป็น B-12 / B-13
 - หลักฐาน: `qa-runs/core-audit-20261222/runs/pipeline-detection-r1..r3/`, `runs/diag-detection-r1..r3/`
+
+## อัปเดตหลัง B-05 / B-07 / B-11 (2026-12-23)
+
+- **B-05** (`84ad891`): กฎจำนวน Class ถูกแล้วทั้ง 3 ชั้น (Cls ≥ 2, Det / Seg ≥ 1 ตรงกับ Engine) แต่ข้อความผิด · Host ส่ง `task`, `min_classes`, `found` ไปกับ 2202 · UI แยกข้อความตาม task และ reason (`classes`, `per_class`, `split`, `version`, `not_resumable`) · 2201 `pretrained_missing` ไม่แสดงเป็น "ไม่ได้ติดตั้ง AI Engine" · เทสต์ host 0 / 1 / 2 Class ทุก task + renderer
+- **B-07** (`4a4cba1`): `predict` คืน mask ของแต่ละวัตถุจาก `pred_masks` ของโมเดล (ไม่สร้างจากกรอบ) · Host ส่งต่อไม่แก้ · UI วาด mask ทับรูปใน picture-pixel space เดียวกับกรอบ · 10 สีต่อผลลัพธ์ (เดิม 6 สี ผลลัพธ์ที่ 1 และ 7 สีซ้ำกันจนแยกไม่ได้: พบใน E2E รอบ 2)
+- **B-11** (`desktop/tests/e2e/pipeline-segmentation.e2e.ts`, รอบ 4 PASS 1.6 นาที, GPU):
+  - วาด Polygon ด้วยเมาส์ 40 รูป (สามเหลี่ยม 2 ชิ้นต่อรูป, รูปสังเคราะห์) ลง project.db ตรงกับที่วาด และกลับมาหลังเปิด Editor ใหม่
+  - Manifest มีทุก Polygon · `maskrcnn_mobilenet_v3_large_fpn` pretrained · Train จบ · Evaluation แสดง Mask IoU (`iou_kind: mask`)
+  - Export native ผ่านการตรวจ · ทดสอบรูปใหม่ที่มี 2 วัตถุ: 2 ผลลัพธ์ (98.5%, 97.6%) พร้อม mask ของโมเดล
+  - mask บนจอตรงกับผลของ Engine (รัน `predict` เดียวกันแยกต่างหาก) 100% ทุก pixel · mask เทียบวัตถุจริง IoU 0.92 / 0.89 · เต็มกรอบเพียง ~47% (เป็นรูปสามเหลี่ยม ไม่ใช่กรอบ)
+  - ปรับขนาดหน้าต่างและ Zoom 150%: mask ยังทับรูปตรงพิกัดเดิม
+  - ตัวเลขบนรูปสังเคราะห์ไม่ใช่หลักฐานความแม่นยำกับข้อมูลจริง · Profile จริงไม่มีไฟล์ถูกเขียน
+- รอบที่ล้ม:
+  - รอบ 1: เทสต์เทียบสีแบบตรงตัว แต่ canvas → PNG เปลี่ยนสีไป 1 ระดับ (premultiplied alpha)
+  - รอบ 2: สีซ้ำเมื่อผลลัพธ์เกิน 6 (แก้ในโปรแกรม) และโมเดลรอบนั้นให้ผลซ้ำหลายรายการ (Train บน GPU ให้ผลไม่เหมือนเดิมทุกครั้ง) → เทสต์เปลี่ยนไปเทียบจอกับผลของ Engine โดยตรง
+  - รอบ 3: หน้าต่างแอปถูกเปลี่ยนไปหน้าหลักระหว่าง Train (ไม่พบโค้ดที่ทำเช่นนั้น คาดว่ามีการคลิกหน้าต่างทดสอบ) · ตอนนี้เทสต์เก็บ Profile ไว้เมื่อล้มเพื่อใช้ตรวจ
+- หลักฐาน: `qa-runs/core-audit-20261222/runs/pipeline-segmentation-r1..r4/`
 
 ## ข้อสังเกตอื่น
 

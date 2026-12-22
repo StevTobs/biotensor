@@ -13,20 +13,21 @@
 | B-02 | P0 | Training / Evaluation | ยังไม่มี E2E ของ Detection / Segmentation: Train → Evaluate → Export → Test รูป | `pipeline.e2e.ts` ทำแค่ Classification | ทดสอบเส้นทางหลักของ 2 ใน 3 task ในแอปจริงไม่ได้ | B-01 | เพิ่ม E2E Detection (box + polygon) บนรูปสังเคราะห์ | Train จบ, มี metric ใน DB, Export native ผ่านการตรวจ, Test รูปได้กรอบ | **DONE (Detection)** `pipeline-detection.e2e.ts` · Segmentation แยกเป็น B-11 |
 | B-03 | P1 | Export / Runtime | ผล Export ของ Forge เปิดใน Vision Runtime ไม่ได้ | Forge UI export เฉพาะ native · Runtime loader ไม่มี native (`loader.py:30`) · engine มี `convert` ONNX / OpenVINO แต่ Host ไม่เรียก | เส้นทาง Forge → Runtime ตาม Blueprint ข้อ 6.3 ยังไม่ครบ | — | เพิ่ม `export.run {format:onnx}` ใน Host โดยใช้ `engine convert` / `package` เดิม และปุ่มใน ExportView ภายใต้สิทธิ์ `forge.export.onnx` | Export ONNX จาก UI → Runtime `run` ได้ผลตรงกับ native ภายในค่าที่ engine ตรวจ | TODO (ต้องอนุมัติ: เพิ่มความสามารถใหม่) |
 | B-04 | P1 | Dataset | Analysis / Freeze / Versions / Export Dataset ของ Detection / Segmentation ได้ผลว่าง · UI ไม่ Train จาก Version | `_labels()` อ่านเฉพาะ `kind='label'` · TrainingView ไม่ส่ง `version_id` | Dataset Versioning ใช้ได้แค่ Classification | — | ทำให้ analysis / freeze อ่าน shapes ด้วย หรือซ่อนฟังก์ชันเหล่านี้ใน Det / Seg พร้อมข้อความ | ไม่มีปุ่มที่ให้ผลว่างโดยไม่บอกเหตุผล | TODO |
-| B-05 | P1 | Training UX | Error 2202 แสดงข้อความผิดหรือกว้างเกินไป: บอก "ต้องมี 2 Class" ใน Det / Seg ที่ต้องการแค่ 1, `pretrained_missing` / `split` / `version` / `not_resumable` เป็นข้อความทั่วไป, ข้อความ "Detection กำลังพัฒนา" ล้าสมัย | `work.ts:233-249` | ผู้ใช้ไม่รู้ว่าต้องแก้อะไร | — | ทำข้อความตาม `reason` ของ Host | unit test ครบทุก reason | TODO (quick win) |
+| B-05 | P1 | Training UX | Error 2202 แสดงข้อความผิดหรือกว้างเกินไป: บอก "ต้องมี 2 Class" ใน Det / Seg ที่ต้องการแค่ 1, `pretrained_missing` / `split` / `version` / `not_resumable` เป็นข้อความทั่วไป, ข้อความ "Detection กำลังพัฒนา" ล้าสมัย | `work.ts:233-249` | ผู้ใช้ไม่รู้ว่าต้องแก้อะไร | — | ทำข้อความตาม `reason` ของ Host | unit test ครบทุก reason | **DONE `84ad891`** (กฎจำนวน Class ถูกอยู่แล้ว แก้ข้อความ + ส่ง task / min_classes จาก Host · `pretrained_missing` ไม่แสดงเป็น "ไม่ได้ติดตั้ง AI Engine" อีก) |
 | B-06 | P1 | Core | `project.open` ล้มด้วย `PermissionError` เมื่อเปิดซ้ำเร็วหลังปิด (BT-ENG-9000) | ยังไม่ทราบ: `rpc_crash` log ไม่มี traceback | ผู้ใช้เห็น error ทั่วไป ต้องลองใหม่ | — | เพิ่ม traceback ลง host log แล้วทำซ้ำ | หาไฟล์ต้นเหตุเจอ แก้แล้ว E2E เปิดซ้ำ 1 วินาที 10 ครั้งผ่าน | TODO |
-| B-07 | P1 | Runtime (in-app) | ทดสอบโมเดล Segmentation ได้แค่กรอบ ไม่มี mask | `engine/cli.py:227-240` คืนแค่ box | ผลทดสอบ Segmentation ไม่ตรงกับงาน | — | คืน mask (RLE) และวาดใน ModelTests | ทดสอบรูปแล้วเห็น mask | TODO |
+| B-07 | P1 | Runtime (in-app) | ทดสอบโมเดล Segmentation ได้แค่กรอบ ไม่มี mask | `engine/cli.py:227-240` คืนแค่ box | ผลทดสอบ Segmentation ไม่ตรงกับงาน | — | คืน mask (RLE) และวาดใน ModelTests | ทดสอบรูปแล้วเห็น mask | **DONE `4a4cba1`** (mask จาก `pred_masks` ของโมเดล · แสดงทับรูปตรงตำแหน่ง · 10 สีต่อผลลัพธ์) |
 | B-08 | P1 | License | บางฟีเจอร์ตรวจสิทธิ์แค่ใน UI หรือยังไม่ตรวจที่ใดเลย | Host ไม่ตรวจ `advanced_mode`, `compare_models`, `pdf_report`, `live_camera` | Lite อาจใช้ฟีเจอร์ Pro ผ่าน IPC ได้ | — | ตรวจที่ Host ด้วย `has()` | host tests ปฏิเสธเมื่อไม่มีสิทธิ์ | TODO (ต้องทบทวนกับ Security Gate) |
 | B-09 | P2 | Core | งานเบื้องหลังไม่ถูกเก็บถาวร | ตาราง `job` ไม่ถูกใช้ | ประวัติงานหายเมื่อปิดแอป | — | ตัดสินใจว่าจะใช้หรือเอาออก | — | TODO |
-| B-11 | P1 | Training / Runtime | ยังไม่มี E2E ของ Segmentation ในแอปจริง (polygon / brush → Train → Evaluate → Export → Test) | B-02 ทำเฉพาะ Detection | เส้นทางหลักของ Segmentation ยังไม่ได้พิสูจน์ใน UI | B-07 (Test รูปได้แค่กรอบ) | เพิ่ม E2E แบบเดียวกับ `pipeline-detection.e2e.ts` | Train จบ, Mask IoU ในหน้า Evaluation, Export ผ่าน, Test รูปได้ผล | TODO |
+| B-11 | P1 | Training / Runtime | ยังไม่มี E2E ของ Segmentation ในแอปจริง (polygon / brush → Train → Evaluate → Export → Test) | B-02 ทำเฉพาะ Detection | เส้นทางหลักของ Segmentation ยังไม่ได้พิสูจน์ใน UI | B-07 (Test รูปได้แค่กรอบ) | เพิ่ม E2E แบบเดียวกับ `pipeline-detection.e2e.ts` | Train จบ, Mask IoU ในหน้า Evaluation, Export ผ่าน, Test รูปได้ผล | **DONE (polygon)** `pipeline-segmentation.e2e.ts` · brush ยังไม่มี E2E |
 | B-12 | P2 | Annotation UX | ปุ่ม "พอดีจอ" ตั้ง Zoom 100% = พอดีความกว้าง ในหน้าต่างเตี้ย ส่วนล่างของรูปอยู่ใต้แถบสถานะ ต้องเลื่อนจอก่อนวาด | `ShapeEditor.tsx` "พอดีจอ" = `setZoom(1)` · `.shape__viewport` max-height 68vh | วาดส่วนล่างของรูปไม่สะดวก (พบระหว่าง B-02: คลิกตกที่แถบสถานะ) | — | ให้ "พอดีจอ" พอดีทั้งกว้างและสูง | รูปทั้งรูปอยู่ในจอหลังกดปุ่ม | TODO |
 | B-13 | P2 | Annotation UX | ช่วงที่รูปใหม่กำลังโหลดกรอบ (หลังเปลี่ยนรูป) การวาดถูกละเว้นเงียบ ๆ | `commit` / `onDown` คืนค่าเมื่อ `!ready` (ออกแบบไว้ใน BUG-02 เพื่อไม่ให้บันทึกลงรูปผิด) | ผู้ใช้ที่วาดเร็วมากอาจไม่เห็นว่าเส้นแรกไม่ถูกรับ ไม่มีข้อมูลที่บันทึกแล้วหาย | — | แสดงสถานะ "กำลังโหลด" / cursor รอ | มีสัญญาณบนจอขณะยังวาดไม่ได้ | TODO |
+| B-14 | P2 | Training / Setup | ถ้าไฟล์น้ำหนักตั้งต้นหายหลังติดตั้ง AI Engine แล้ว ไม่มีปุ่มในแอปให้ดาวน์โหลดใหม่ (หน้าหลักแสดงแค่ "ติดตั้งแล้ว") | `AiEngineSetup.tsx` ดาวน์โหลด weights เฉพาะตอนติดตั้งครั้งแรก | ผู้ใช้ Det / Seg (ทุกโมเดลใช้ backbone เดียวกัน) Train ไม่ได้และแก้เองไม่ได้ (พบระหว่าง B-05) | — | เพิ่มปุ่ม "ตรวจ / ดาวน์โหลดน้ำหนักใหม่" | ลบไฟล์แล้วกู้คืนได้จากในแอป | TODO |
 | B-10 | P2 | Evaluation | ไม่มี Dice, Detection ไม่มี confusion matrix | ยังไม่ทำ | รายงานไม่ครบตามที่ขอ | — | เพิ่มใน `metrics.py` | — | TODO |
 | BUG-02 | — | Annotation | Auto Save / Close Guard | — | — | — | Automated PASSED · Human QA เลื่อนโดยเจ้าของ · P1 Crash-Safe Recovery ยังไม่ทำ | เจ้าของยอมรับงาน | **TESTING / MONITORED** |
 
 ## Quick wins
 
-- B-05 (ข้อความ 2202)
+- ~~B-05 (ข้อความ 2202)~~ เสร็จ `84ad891`
 
 ## Blockers
 
@@ -35,4 +36,4 @@
 
 ## งาน P0 ถัดไปที่แนะนำ
 
-ไม่มี P0 เหลือ (B-00, B-01, B-02 เสร็จ) · แนะนำ **B-05** (quick win, ข้อความ 2202 ผิดใน Det / Seg) แล้วต่อด้วย B-11 / B-07 (Segmentation)
+ไม่มี P0 เหลือ · Classification / Detection / Segmentation ผ่าน E2E ในแอปจริงครบวงจร (B-02, B-11) · แนะนำ **B-06** (เปิด Project ซ้ำเร็วแล้วล้ม: กระทบผู้ใช้ทุก task) แล้ว B-04 (Dataset tools ของ Det / Seg) · B-03 ต้องอนุมัติ

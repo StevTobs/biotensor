@@ -57,7 +57,9 @@
 
 **Phase 3–4 Isolated QA / E2E**
 - เตรียม export ของ app code ของ f4456f0, build และ spec ใหม่ `ux-indicators.e2e.ts` (A / B / C ใน Electron จริง)
-- **E2E ติด Blocker** ดูข้อ 7
+- รอบแรก (ใช้แบตเตอรี่) ติด Modern Standby จึงเป็น INVALID
+- เมื่อเสียบปลั๊กแล้วรันครบ 4 spec ทุก spec ผ่าน **3 รอบ** (ผลอยู่ในข้อ 5) โดยแต่ละรอบใช้ Profile / Project / License Server แยก
+- ระหว่างรอบ E2E ขอให้เครื่องไม่ Sleep เฉพาะโปรเซสของ runner (`SetThreadExecutionState`) และคืนค่าเมื่อจบ ไม่ได้แก้ power settings
 
 ## 4. Files Changed
 
@@ -81,8 +83,12 @@
 | Hook tests | 55: **54 PASS, 0 FAIL, 1 SKIP** (เครื่องนี้สร้าง symlink ไม่ได้) ทั้งที่ 566d3c2 และ 644b04c | `hook/hook-tests.txt`, `hook/hook-tests-qa01.txt` |
 | Regression ของ QA-01 | test ใหม่ FAIL บน hook ของ 566d3c2 (2 tests) และ PASS บน 644b04c | `hook/hook-tests-qa01-on-566d3c2.txt` |
 | Hook mutation | hook เดิม FAIL 34 tests, mutant 17/17 CAUGHT | `hook/hook-mutation-check.txt` |
-| Electron E2E (UX ×3, Close Guard ×3, Stabilize ×3, HD-02 ×3) | **BLOCKED** (ข้อ 7), 2 run ที่เริ่มแล้วเป็น INVALID | `runs/`, `results/power-events-e2e-blocker.txt` |
-| SQLite verification รอบนี้ | **NOT TESTED** (ขึ้นกับ E2E) ผล SQLite ของ P0 รอบก่อนอยู่ใน FINAL / STABILIZE / CLOSE-GUARD-20261221 | — |
+| E2E UX A/B/C (`ux-indicators`) | **3 รอบ PASS** (r2, r3, r4) เช่น r2 ผ่าน 46/46 checks ส่วน r1 INVALID (standby) | `runs/ux-indicators-r*/evidence/UX-RESULTS.md`, `screens/` |
+| E2E Close Guard | **3 รอบ PASS** (r2, r3, r4) · r1 FAIL 1 check (CG-03: Host ยืนยันการบันทึกแล้ว แอปสั่งปิดภายใน 0.1 วินาที แต่โปรเซส Electron ออกช้าเกิน 20 วินาที) | `runs/close-guard-r*/` |
+| E2E Stabilize (HD-01..11) | **3 รอบ PASS** (r2, r3, r5) · r5 HD-03 = NOT TESTED (Alt+F4 จำลองไม่ถึงหน้าต่าง) · r1 FAIL: เปิด Project ใหม่หลังปิดได้ 1 วินาที แล้ว `project.open` ล้มด้วย `PermissionError` (ข้อ 7) · r4 FAIL: Alt+F4 จำลองไม่ถึงหน้าต่างตอนนั้น แต่แอปปิดเองหลังบันทึกเสร็จ ~9 วินาที (น่าจะเป็นข้อความ Alt+F4 ที่มาถึงช้า ตอนไม่มีงานค้างแล้ว ยังไม่ได้พิสูจน์) ทำให้ HD-04..09 ล้มเพราะแอปปิดไปแล้ว | `runs/stabilize-r*/evidence/round-*/HD-RESULTS.md` |
+| E2E HD-02 (กด X ขณะมีงานค้าง เปิดใหม่ 10 ครั้งต่อรอบ) | **3 รอบ PASS = 30/30 launches** (r1, r2, r5) · r3 INVALID (standby 8 ครั้ง) · r4 FAIL ตอน setup ก่อนเริ่ม HD-02: ไม่มีงานค้าง แต่โปรเซสไม่ออกภายใน 30 วินาที | `runs/hd02-stability-r*/evidence/series-r*/HD02-RESULTS.md` |
+| SQLite verification | PASS ในทุกรอบที่ผ่าน: อ่าน project.db แบบ read-only หลังแอปปิด กล่องที่ Host ยืนยันแล้วอยู่ในไฟล์ ส่วนการแก้ไขที่ทิ้งโดยยืนยันแล้วไม่อยู่ | `runs/*/evidence/**/db/*.json` |
+| Power / standby ของทุกรอบ | บันทึกต่อรอบ (powerOnline, จำนวน Kernel-Power 506/507) | `results/e2e-series-summary.txt` |
 
 ## 6. Independent QA Verdict
 
@@ -107,12 +113,13 @@
 
 ## 7. Remaining Blockers
 
-1. **Electron E2E: BLOCKED (environment)**
-   - เครื่องใช้แบตเตอรี่ (78% กำลังลด) และเข้า Windows Modern Standby เป็นระยะระหว่างรัน (Kernel-Power 506/507)
-   - แอปค้างหลายนาที (polling 4 วินาที หยุด 32 วินาทีและ 7.5 นาที) ทำให้ launch / click timeout
-   - ไม่ได้บังคับให้เครื่องตื่นทั้งคืนขณะใช้แบตเตอรี่ และไม่ได้แก้ power settings
-   - ต้องรันใหม่ตอนเสียบปลั๊กและหน้าจอเปิด ด้วย `qa-env-overnight.ps1` (scratchpad ของ session นี้) หรือดูขั้นตอนใน `OVERNIGHT-20261222/INFO.txt`
-   - spec พร้อมแล้วใน `OVERNIGHT-20261222/e2e/`
+1. **Electron E2E: ผ่านครบ 3 รอบต่อ spec แล้ว** แต่ QA ยังไม่ได้ตรวจหลักฐานชุดนี้ และมีรอบที่ล้มซึ่งต้องติดตาม:
+   - **ใหม่ — เปิด Project ซ้ำเร็วแล้วล้ม (ไม่ได้มาจากงานรอบนี้):** ใน Stabilize r1 แอปปิดแล้วเปิดใหม่ใน 1 วินาที `project.open` ล้มด้วย `PermissionError` ผู้ใช้เห็นแค่ "เกิดข้อผิดพลาด (BT-ENG-9000)"
+     - Host log มีแค่ชนิด error ไม่มี traceback จึงยังไม่รู้ว่าไฟล์ไหน
+     - `PermissionError` ตอนสร้าง `project.lock` ถูกจัดการแล้ว (เปิดแบบอ่านอย่างเดียว) จุดที่ยังเป็นไปได้คือไฟล์ใน Profile (เช่น licence) ที่ Host ตัวก่อนยังจับอยู่
+     - ควรเพิ่ม traceback ใน `rpc_crash` แล้วทดสอบเปิดซ้ำเร็ว ๆ เป็นงานแยก
+   - **โปรเซส Electron ออกช้า:** CG r1 และ HD-02 r4 ฝั่งแอปทำงานถูก (ไม่มีงานค้างหรือบันทึกเสร็จแล้ว และ Close Guard ไม่ได้ log ว่า renderer ไม่ตอบ) แต่โปรเซสไม่ออกภายใน 20–30 วินาที เกิด 2 ครั้งจากประมาณ 50 ครั้งที่ปิดแอป ไม่ทำให้ข้อมูลหาย แต่ถ้าผู้ใช้เปิดใหม่เร็ว อาจเจอข้อก่อนหน้า
+   - Alt+F4 จำลองด้วย PostMessage ส่งไม่ถึงบางรอบ จึงยังต้องให้คนกด Alt+F4 จริง (MQ-UX5)
 2. **Human Manual QA: NOT TESTED** (ต้องใช้คน)
 3. QA รัน Electron E2E และ mutation เองไม่ได้ภายใต้ hook ใหม่ (ตั้งใจไว้) จึงตรวจได้จากหลักฐานของ dev เท่านั้น
 4. การแก้ QA-01 (644b04c) ยังไม่ได้ผ่าน Independent QA ซ้ำ
@@ -141,15 +148,15 @@
 ## 9. Security Gate Status
 
 **BLOCKED** — ยังไม่ผ่าน:
-- Electron E2E รอบ fail-closed hook / UX (BLOCKED)
+- Independent QA ของผล E2E รอบนี้ (ยังไม่ได้ตรวจ) และประเด็นเปิด Project ซ้ำแล้วได้ `PermissionError`
 - Human Manual QA
 - การยอมรับจาก biotensor-qa (ข้อ 6: NEEDS MORE TESTING, QA-01 fix ยังไม่ได้ตรวจซ้ำ)
 - การตัดสินใจของเจ้าของโครงการเรื่อง P1
 
 ## 10. Recommended Next Action
 
-1. เสียบปลั๊ก ปิดการ Sleep ชั่วคราวด้วยตนเอง (ถ้าต้องการ) แล้วรัน E2E ×3 ของ UX / Close Guard / Stabilize / HD-02 บน export `OVERNIGHT-20261222/app` และตรวจ SQLite
-2. ให้ biotensor-qa ตรวจซ้ำ 644b04c (QA-01) และผล E2E รอบใหม่
+1. ให้ biotensor-qa ตรวจซ้ำ 644b04c (QA-01) และหลักฐาน E2E ใน `OVERNIGHT-20261222/runs/` (screenshots, SQLite JSON, log)
+2. เปิดงานแยก: `PermissionError` ตอนเปิด Project ซ้ำเร็ว (เพิ่ม traceback ใน `rpc_crash` แล้วทำให้เกิดซ้ำ) และโปรเซส Electron ที่ออกช้า
 3. ทำ Human Manual QA M1–M15 + MQ-CG / MQ-UX ข้างบน
 4. ตัดสินใจข้อ R4 และข้อ 7 ของ P1 Review ก่อนเริ่ม P1
 5. แยกงาน `useJob` / BUG-01 เป็นงานถัดไป

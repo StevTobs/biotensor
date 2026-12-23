@@ -6,8 +6,10 @@ stdout carries protocol messages only; logs go to stderr as JSON lines. Request 
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
+import traceback
 from collections.abc import Callable
 from typing import IO, Any
 
@@ -86,7 +88,10 @@ class Server:
                 ms=round((time.monotonic() - started) * 1000))
             response = self._error(req_id, err)
         except Exception as exc:  # noqa: BLE001 - a bug must not kill the engine or leak details to the UI
-            log("rpc_crash", method=method, error=type(exc).__name__)
+            # where: file name, line and function of the last frames only (no message: it may hold paths or data)
+            where = [f"{os.path.basename(f.filename)}:{f.lineno}:{f.name}"
+                     for f in traceback.extract_tb(exc.__traceback__)[-8:]]
+            log("rpc_crash", method=method, error=type(exc).__name__, where=where)
             response = self._error(req_id, app_error("BT-ENG-9000", "internal engine error"))
         return None if req_id is None else response
 

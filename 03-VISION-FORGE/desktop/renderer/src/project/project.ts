@@ -163,6 +163,12 @@ const OPEN_ERRORS = (): Record<string, string> => ({
 });
 
 export function openErrorMessage(error: ForgeError): string {
+  // B-06: the Project is not open anywhere, but another program (antivirus, backup, sync) holds its lock file
+  if (error.code === 'BT-ENG-2010' && error.reason === 'file_busy')
+    return t(
+      'ไฟล์ของ Project ถูกโปรแกรมอื่นเปิดค้างอยู่ (เช่น โปรแกรมสแกนไวรัสหรือสำรองข้อมูล) รอสักครู่แล้วลองอีกครั้ง',
+      'A file of this Project is held open by another program (for example antivirus or backup). Wait a moment and try again.',
+    );
   if (error.code === 'BT-ENG-2010')
     return error.same_computer === false
       ? t(

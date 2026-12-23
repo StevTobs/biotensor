@@ -14,7 +14,7 @@
 | B-03 | P1 | Export / Runtime | ผล Export ของ Forge เปิดใน Vision Runtime ไม่ได้ | Forge UI export เฉพาะ native · Runtime loader ไม่มี native (`loader.py:30`) · engine มี `convert` ONNX / OpenVINO แต่ Host ไม่เรียก | เส้นทาง Forge → Runtime ตาม Blueprint ข้อ 6.3 ยังไม่ครบ | — | เพิ่ม `export.run {format:onnx}` ใน Host โดยใช้ `engine convert` / `package` เดิม และปุ่มใน ExportView ภายใต้สิทธิ์ `forge.export.onnx` | Export ONNX จาก UI → Runtime `run` ได้ผลตรงกับ native ภายในค่าที่ engine ตรวจ | TODO (ต้องอนุมัติ: เพิ่มความสามารถใหม่) |
 | B-04 | P1 | Dataset | Analysis / Freeze / Versions / Export Dataset ของ Detection / Segmentation ได้ผลว่าง · UI ไม่ Train จาก Version | `_labels()` อ่านเฉพาะ `kind='label'` · TrainingView ไม่ส่ง `version_id` | Dataset Versioning ใช้ได้แค่ Classification | — | ทำให้ analysis / freeze อ่าน shapes ด้วย หรือซ่อนฟังก์ชันเหล่านี้ใน Det / Seg พร้อมข้อความ | ไม่มีปุ่มที่ให้ผลว่างโดยไม่บอกเหตุผล | TODO |
 | B-05 | P1 | Training UX | Error 2202 แสดงข้อความผิดหรือกว้างเกินไป: บอก "ต้องมี 2 Class" ใน Det / Seg ที่ต้องการแค่ 1, `pretrained_missing` / `split` / `version` / `not_resumable` เป็นข้อความทั่วไป, ข้อความ "Detection กำลังพัฒนา" ล้าสมัย | `work.ts:233-249` | ผู้ใช้ไม่รู้ว่าต้องแก้อะไร | — | ทำข้อความตาม `reason` ของ Host | unit test ครบทุก reason | **DONE `84ad891`** (กฎจำนวน Class ถูกอยู่แล้ว แก้ข้อความ + ส่ง task / min_classes จาก Host · `pretrained_missing` ไม่แสดงเป็น "ไม่ได้ติดตั้ง AI Engine" อีก) |
-| B-06 | P1 | Core | `project.open` ล้มด้วย `PermissionError` เมื่อเปิดซ้ำเร็วหลังปิด (BT-ENG-9000) | ยังไม่ทราบ: `rpc_crash` log ไม่มี traceback | ผู้ใช้เห็น error ทั่วไป ต้องลองใหม่ | — | เพิ่ม traceback ลง host log แล้วทำซ้ำ | หาไฟล์ต้นเหตุเจอ แก้แล้ว E2E เปิดซ้ำ 1 วินาที 10 ครั้งผ่าน | TODO |
+| B-06 | P1 | Core | `project.open` ล้มด้วย `PermissionError` (BT-ENG-9000) เมื่อเปิดซ้ำเร็วหลังปิด / เปิดแอปใหม่ | Windows ไม่ยอมแทนที่ / ลบไฟล์ที่โปรแกรมอื่นเปิดค้างอยู่ (Antivirus / Backup / Sync เปิดไฟล์ที่เพิ่งเขียนชั่วครู่): (1) License client เขียน `license.dat` ใหม่ทุกครั้งที่ตรวจสิทธิ์ (รวมใน `project.open`) และ `os.replace` ล้มทันที → PermissionError หลุดเป็น 9000 · (2) ลบ `project.lock` ตอนปิดไม่ได้ → เปิดซ้ำได้ "เปิดอยู่อีกหน้าต่าง" · (3) lock ค้างของโปรแกรมที่จบไปแล้วลบไม่ได้ → เปิดแบบอ่านอย่างเดียวโดยไม่บอกเหตุ | ผู้ใช้เห็น error ทั่วไป ต้องลองใหม่ | — | รอไฟล์ว่างแบบมีขอบเขต 2 วินาที (เฉพาะ Windows sharing violation) · เกินแล้วแจ้งชัด BT-ENG-1005 / 2010 `file_busy` · `rpc_crash` บอกตำแหน่ง (ไฟล์:บรรทัด) | ทำซ้ำได้ในแอปจริงก่อนแก้ (BT-ENG-9000) · หลังแก้ E2E `project-reopen` 7/7 ผ่าน | DONE (ดู commit B-06) |
 | B-07 | P1 | Runtime (in-app) | ทดสอบโมเดล Segmentation ได้แค่กรอบ ไม่มี mask | `engine/cli.py:227-240` คืนแค่ box | ผลทดสอบ Segmentation ไม่ตรงกับงาน | — | คืน mask (RLE) และวาดใน ModelTests | ทดสอบรูปแล้วเห็น mask | **DONE `4a4cba1`** (mask จาก `pred_masks` ของโมเดล · แสดงทับรูปตรงตำแหน่ง · 10 สีต่อผลลัพธ์) |
 | B-08 | P1 | License | บางฟีเจอร์ตรวจสิทธิ์แค่ใน UI หรือยังไม่ตรวจที่ใดเลย | Host ไม่ตรวจ `advanced_mode`, `compare_models`, `pdf_report`, `live_camera` | Lite อาจใช้ฟีเจอร์ Pro ผ่าน IPC ได้ | — | ตรวจที่ Host ด้วย `has()` | host tests ปฏิเสธเมื่อไม่มีสิทธิ์ | TODO (ต้องทบทวนกับ Security Gate) |
 | B-09 | P2 | Core | งานเบื้องหลังไม่ถูกเก็บถาวร | ตาราง `job` ไม่ถูกใช้ | ประวัติงานหายเมื่อปิดแอป | — | ตัดสินใจว่าจะใช้หรือเอาออก | — | TODO |
@@ -28,6 +28,7 @@
 ## Quick wins
 
 - ~~B-05 (ข้อความ 2202)~~ เสร็จ `84ad891`
+- ~~B-06 (เปิด Project ซ้ำเร็วแล้วล้ม)~~ เสร็จ
 
 ## Blockers
 
@@ -36,4 +37,4 @@
 
 ## งาน P0 ถัดไปที่แนะนำ
 
-ไม่มี P0 เหลือ · Classification / Detection / Segmentation ผ่าน E2E ในแอปจริงครบวงจร (B-02, B-11) · แนะนำ **B-06** (เปิด Project ซ้ำเร็วแล้วล้ม: กระทบผู้ใช้ทุก task) แล้ว B-04 (Dataset tools ของ Det / Seg) · B-03 ต้องอนุมัติ
+ไม่มี P0 เหลือ · Classification / Detection / Segmentation ผ่าน E2E ในแอปจริงครบวงจร (B-02, B-11) · B-06 เสร็จ · แนะนำ **B-04** (Dataset tools ของ Det / Seg ได้ผลว่าง) แล้ว B-14 (กู้น้ำหนักตั้งต้นในแอป) · B-03 ต้องอนุมัติ

@@ -223,6 +223,11 @@ const ERROR_MESSAGES = (): Record<string, string> => ({
     'ข้อมูลสิทธิ์บนเครื่องนี้เสียหาย เปิดใช้งานใหม่อีกครั้ง',
     'License data on this computer is damaged. Activate again.',
   ),
+  // B-06: license.dat stayed open in another program (antivirus, backup or sync) for longer than the host waits
+  'BT-ENG-1005': t(
+    'ไฟล์สิทธิ์ใช้งานบนเครื่องนี้ถูกโปรแกรมอื่นเปิดค้างอยู่ (เช่น โปรแกรมสแกนไวรัสหรือสำรองข้อมูล) รอสักครู่แล้วลองอีกครั้ง',
+    'The License file on this computer is held open by another program (for example antivirus or backup). Wait a moment and try again.',
+  ),
 });
 
 export function errorMessage(error: ForgeError): string {

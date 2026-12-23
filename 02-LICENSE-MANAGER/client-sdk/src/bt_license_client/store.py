@@ -6,11 +6,13 @@ owner (0600). The lease itself is signed, so tampering with it is detected regar
 """
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +21,44 @@ _ENTROPY = b"BIOTENSOR-License-Store-v1"
 
 class StoreError(RuntimeError):
     pass
+
+
+class StoreBusyError(PermissionError):
+    """The licence file stayed in use by another program (or inaccessible) longer than BUSY_RETRY_SECONDS.
+
+    Not StoreError: the file is not known to be damaged, and its previous content is untouched."""
+
+
+# Windows: a program that has the file open without FILE_SHARE_DELETE (antivirus, backup and sync tools, or a
+# second copy of the app reading it) makes replacing it fail with ERROR_ACCESS_DENIED (5), and an exclusive open
+# makes reading it fail with ERROR_SHARING_VIOLATION (32), until that program closes the file: usually within a
+# fraction of a second. Python's open() reports the sharing violation as plain EACCES without a winerror. Retried
+# for a bounded time; other errors, and any error on other systems, are not retried.
+_BUSY_WINERRORS = (5, 32)
+BUSY_RETRY_SECONDS = 2.0
+
+
+def _busy(exc: PermissionError) -> bool:
+    if sys.platform != "win32":
+        return False
+    code = getattr(exc, "winerror", None)
+    return code in _BUSY_WINERRORS or (code is None and exc.errno == errno.EACCES)
+
+
+def _while_busy(action: Any) -> Any:
+    deadline = time.monotonic() + BUSY_RETRY_SECONDS
+    delay = 0.01
+    while True:
+        try:
+            return action()
+        except PermissionError as exc:
+            if not _busy(exc):
+                raise
+            if time.monotonic() >= deadline:
+                raise StoreBusyError(exc.errno, "licence file is in use by another program or cannot be accessed",
+                                     exc.filename) from exc
+            time.sleep(delay)
+            delay = min(delay * 2, 0.2)
 
 
 def _dpapi(data: bytes, protect: bool) -> bytes:  # pragma: no cover - exercised on Windows CI only
@@ -56,7 +96,7 @@ class SecureStore:
     def load(self) -> dict[str, Any]:
         if not self.path.exists():
             return {}
-        raw = self.path.read_bytes()
+        raw = _while_busy(self.path.read_bytes)
         try:
             if self.use_dpapi:
                 raw = _dpapi(raw, protect=False)
@@ -79,7 +119,7 @@ class SecureStore:
                 fh.write(raw)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp, self.path)
+            _while_busy(lambda: os.replace(tmp, self.path))
         except BaseException:
             Path(tmp).unlink(missing_ok=True)
             raise

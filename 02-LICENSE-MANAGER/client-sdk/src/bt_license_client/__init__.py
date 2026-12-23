@@ -10,7 +10,7 @@ from .client import (
     WorkflowLimitError,
     count_ai_nodes,
 )
-from .store import MemoryStore, SecureStore, StoreError
+from .store import MemoryStore, SecureStore, StoreBusyError, StoreError
 
 __version__ = "0.1.0"
 __all__ = [
@@ -23,6 +23,7 @@ __all__ = [
     "NetworkError",
     "SecureStore",
     "State",
+    "StoreBusyError",
     "StoreError",
     "WorkflowLimitError",
     "count_ai_nodes",

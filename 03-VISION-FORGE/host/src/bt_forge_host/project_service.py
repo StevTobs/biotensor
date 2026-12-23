@@ -30,7 +30,7 @@ from typing import Any, NamedTuple
 
 from bt_license_client import LicenseStatus
 
-from .project_lock import LockedByOther, ProjectLock
+from .project_lock import LockBusy, LockedByOther, ProjectLock
 from .project_paths import unsafe_stored_paths
 from .recent_projects import RecentProjects
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
@@ -311,6 +311,9 @@ class ProjectService:
             except LockedByOther as exc:
                 raise app_error(IN_USE, "the project is open in another program",
                                 same_computer=exc.same_computer) from None
+            except LockBusy:
+                raise app_error(IN_USE, "a file of the project is in use by another program", same_computer=True,
+                                reason="file_busy") from None
             except PermissionError:
                 lock, reason = None, "folder_read_only"
             except OSError as exc:
@@ -475,6 +478,9 @@ class ProjectService:
         except LockedByOther as exc:
             raise app_error(IN_USE, "the project is open in another program",
                             same_computer=exc.same_computer) from None
+        except LockBusy:
+            raise app_error(IN_USE, "a file of the project is in use by another program", same_computer=True,
+                            reason="file_busy") from None
         except OSError as exc:
             raise self._os_error(exc) from None
         try:

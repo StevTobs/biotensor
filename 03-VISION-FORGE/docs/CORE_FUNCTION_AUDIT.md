@@ -30,7 +30,7 @@
 
 | Module | Function | Status | Evidence | หมายเหตุ / ช่องว่าง |
 |---|---|---|---|---|
-| Core | Create / Open / Close / Recent / Settings | WORKING | host tests · E2E สร้างและเปิด Project ซ้ำในแอปจริงทุกรอบ BUG-02 | เปิดซ้ำเร็วหลังปิด เคยล้ม `PermissionError` 1 ครั้ง (B-06) |
+| Core | Create / Open / Close / Recent / Settings | WORKING | host tests · E2E สร้างและเปิด Project ซ้ำในแอปจริงทุกรอบ BUG-02 | B-06 แก้แล้ว: เปิดซ้ำทันทีหลังปิด / เปิดแอปใหม่ / ไฟล์ถูกโปรแกรมอื่นเปิดค้าง ผ่าน E2E `project-reopen` |
 | Core | Project lock / migration / crash cleanup | WORKING (host) | test_project_open / migration / recovery | มีแค่ schema v1 ยังไม่เคยมี migration จริง |
 | Core | Backup / Import Project (zip) | WORKING (host) | test_backup / test_project_import | ไม่มี E2E |
 | Core | Job persistence | NOT IMPLEMENTED | code: ตาราง `job` ไม่ถูกใช้ งานอยู่ใน RAM (`jobs.py`) | ปิดแอประหว่างงาน งานหายจากรายการ (Training ถูก mark failed ตอนเปิด) |
@@ -92,6 +92,21 @@ Detection ครบวงจรผ่าน Electron UI จริง (`desktop/t
   - รอบ 2: สีซ้ำเมื่อผลลัพธ์เกิน 6 (แก้ในโปรแกรม) และโมเดลรอบนั้นให้ผลซ้ำหลายรายการ (Train บน GPU ให้ผลไม่เหมือนเดิมทุกครั้ง) → เทสต์เปลี่ยนไปเทียบจอกับผลของ Engine โดยตรง
   - รอบ 3: หน้าต่างแอปถูกเปลี่ยนไปหน้าหลักระหว่าง Train (ไม่พบโค้ดที่ทำเช่นนั้น คาดว่ามีการคลิกหน้าต่างทดสอบ) · ตอนนี้เทสต์เก็บ Profile ไว้เมื่อล้มเพื่อใช้ตรวจ
 - หลักฐาน: `qa-runs/core-audit-20261222/runs/pipeline-segmentation-r1..r4/`
+
+## อัปเดตหลัง B-06 (2026-12-23)
+
+- **ทำซ้ำในแอปจริงก่อนแก้** (`desktop/tests/e2e/project-reopen.e2e.ts` รอบ 1, โค้ดเดิม):
+  - ปิด / เปิดซ้ำทันที 10 ครั้งต่อ task ทั้ง 3 task, ปิดแอปแล้วเปิดใหม่ทันที 5 ครั้ง, เปิดซ้ำหลังบันทึก Annotation: ผ่าน (ไม่เกิดเองบนเครื่องนี้)
+  - ให้อีกโปรเซสเปิด `license.dat` ค้าง 1 วินาที (เหมือน Antivirus / Backup) ระหว่างเปิด Project: ล้ม "เกิดข้อผิดพลาด (BT-ENG-9000)" และ host log `rpc_crash project.open PermissionError` ตรงกับเหตุการณ์เดิม (`stabilize-r1` 2026-12-22)
+  - ให้อีกโปรเซสเปิด `project.lock` ค้างตอนปิด: เปิดซ้ำไม่ได้
+- **หลักฐานต้นเหตุจากเหตุการณ์เดิม**: โฟลเดอร์ `license` ถูกแก้เวลา 16:48:10.2958 ตรงกับเวลา crash (temp file ถูกสร้างแล้วลบ) แต่ `license.dat` ไม่เปลี่ยน และยังไม่มี `project.lock` → ล้มที่ `os.replace` ของ License store ก่อนถึงขั้นล็อก · ทดสอบกลไกด้วยสคริปต์: ผู้อ่านที่ไม่ให้ FILE_SHARE_DELETE ทำให้ replace = WinError 5, unlink = WinError 32
+- **แก้ที่ต้นเหตุ**:
+  - License client (`02-LICENSE-MANAGER/client-sdk` `store.py`): อ่าน / แทนที่ `license.dat` รอไฟล์ว่างได้นานสุด 2 วินาที เฉพาะ Windows sharing violation (5 / 32 / EACCES ของ open) · เกินแล้วยก `StoreBusyError` ไฟล์เดิมไม่ถูกแตะ · การตรวจสิทธิ์ไม่เปลี่ยน
+  - Host: `StoreBusyError` → BT-ENG-1005 (ข้อความ "ถูกโปรแกรมอื่นเปิดค้าง รอสักครู่แล้วลองอีกครั้ง") · `project.lock` ลบแบบรอได้ 2 วินาที, lock เดิมของโปรแกรมเองที่ลบไม่ได้ถูกรับคืนเมื่อเปิดซ้ำ, ลบไม่ได้เกินเวลา → 2010 `file_busy` แทนการเปิดแบบอ่านอย่างเดียวเงียบ ๆ · `rpc_crash` บันทึก `where` (ไฟล์:บรรทัด:ฟังก์ชัน ไม่มีข้อความ / path)
+- **หลังแก้**: E2E รอบ 3 ผ่าน 7/7 (2.4 นาที): 3 task × 10 ครั้ง, เปิดแอปใหม่ 5 ครั้ง, หลังบันทึก Annotation (กรอบครบทุกรูป), หลัง Train / Export, ปิดระหว่าง Train (Engine หยุดและเก็บโมเดลดีสุด `stopped_by_user`, ไม่มีโปรเซส Train ค้าง, สถานะไม่เปลี่ยนหลังเปิดใหม่), `license.dat` ค้าง 1 วินาที (เปิดได้), ค้าง 8 วินาที (ข้อความชัด แล้วเปิดได้เมื่อว่าง), `project.lock` ค้างตอนปิด (เปิดได้) · ทุก Project `integrity_check` ok · ไม่มี `rpc_crash` · Profile จริงไม่มีไฟล์ถูกเขียน
+- รอบ 2 ล้ม 1 เทสต์จากความคาดหวังผิดของเทสต์: ปิดระหว่าง Train ได้สถานะ `completed` ซึ่งเป็นการออกแบบของ Engine (STOP หลัง epoch แรกเก็บโมเดลดีสุด) ไม่ใช่ defect · รอบ 1 เทสต์ Train ล้มเพราะ early stop จบก่อนปิด (เพิ่ม `patience`)
+- ข้อสังเกต: รอบ 1 เทสต์ `project.lock` พบหน้าต่างอยู่ที่หน้า Evaluation โดยไม่มีโค้ดใดพาไป (คล้ายรอบ 3 ของ B-11) รอบ 2–3 ไม่เกิด ยังไม่ทราบสาเหตุ
+- หลักฐาน: `qa-runs/core-audit-20261222/runs/project-reopen-r1..r3/`, `runs/b06-repro/`
 
 ## ข้อสังเกตอื่น
 

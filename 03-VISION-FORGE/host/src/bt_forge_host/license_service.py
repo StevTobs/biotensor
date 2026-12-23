@@ -20,13 +20,14 @@ from bt_license_client import (
     LicenseStatus,
     NetworkError,
     State,
+    StoreBusyError,
     StoreError,
     WorkflowLimitError,
     count_ai_nodes,
 )
 
 from .config import HostConfig
-from .rpc import INVALID_PARAMS, RpcError, app_error
+from .rpc import INVALID_PARAMS, RpcError, app_error, log
 
 PRODUCT = "vision-forge"
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}$")
@@ -38,6 +39,7 @@ NETWORK_UNAVAILABLE = "BT-ENG-1001"
 NOT_CONFIGURED = "BT-ENG-1002"
 WORKFLOW_LIMIT = "BT-ENG-1003"
 STORE_DAMAGED = "BT-ENG-1004"
+STORE_BUSY = "BT-ENG-1005"  # B-06: license.dat held open by another program past the SDK's bounded wait
 
 # Fields of /v1/me/licenses passed to the UI (display + choosing which licence to activate).
 LICENSE_FIELDS = ("license_id", "product", "edition", "term", "status", "seats", "seats_used", "starts_at",
@@ -88,6 +90,9 @@ class LicenseService:
             raise app_error(exc.code, exc.message, status=exc.status) from None
         except StoreError:
             raise app_error(STORE_DAMAGED, "licence data on this computer is damaged") from None
+        except StoreBusyError:
+            log("licence_store_busy")
+            raise app_error(STORE_BUSY, "licence data on this computer is in use by another program") from None
 
     def dto(self, st: LicenseStatus) -> dict[str, Any]:
         features: dict[str, bool] = {}

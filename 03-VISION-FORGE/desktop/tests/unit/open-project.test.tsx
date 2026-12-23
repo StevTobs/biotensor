@@ -79,6 +79,24 @@ describe('open project messages', () => {
     expect(openErrorMessage({ code: 'BT-ENG-2010', message: '', same_computer: true })).toContain('อีกหน้าต่าง');
     expect(openErrorMessage({ code: 'BT-ENG-2010', message: '', same_computer: false })).toContain('เครื่องอื่น');
     expect(readOnlyMessage('licence')).toContain('หมดอายุ');
+  });
+
+  it('B-06: a file held open by another program says so and asks to try again', () => {
+    const lockBusy = openErrorMessage({
+      code: 'BT-ENG-2010',
+      message: '',
+      same_computer: true,
+      reason: 'file_busy',
+    });
+    expect(lockBusy).toContain('โปรแกรมอื่น');
+    expect(lockBusy).toContain('ลองอีกครั้ง');
+    expect(lockBusy).not.toContain('อีกหน้าต่าง');
+    const licenceBusy = openErrorMessage({ code: 'BT-ENG-1005', message: '' });
+    expect(licenceBusy).toContain('โปรแกรมอื่น');
+    expect(licenceBusy).not.toContain('เกิดข้อผิดพลาด');
+  });
+
+  it('read-only reasons', () => {
     expect(readOnlyMessage('newer_schema')).toContain('รุ่นที่ใหม่กว่า');
     expect(readOnlyMessage('folder_read_only')).toContain('เขียนไม่ได้');
   });

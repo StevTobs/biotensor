@@ -393,7 +393,7 @@ Steps:
 1. Choose a Class (Class button or keys 1–9). If a shape is selected, pressing 1–9 changes that shape's Class.
 2. Choose a tool and draw on the image.
 3. Select a shape and press Delete to remove it.
-4. Zoom with + / − or **Fit**.
+4. Zoom with + / − or **Fit** (shows the whole picture below the toolbar and above the status bar, and keeps doing so when the window is resized or the picture changes, until you zoom by hand).
 5. **Copy from previous image** helps when consecutive images are similar (for example video frames). Ctrl+C / Ctrl+V copies the selected shape (all shapes on the image if none is selected).
 6. The **Show** filter: All images / Without shapes / With shapes / To review (model / imported).
 

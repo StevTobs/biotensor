@@ -276,3 +276,13 @@ export function edited(shape: Shape): Shape {
     ? { ...shape, review: 'accepted' }
     : shape;
 }
+
+/**
+ * B-12 "Fit": the zoom (share of the viewport width the picture takes) that shows the whole picture inside
+ * `availW` x `availH` screen pixels, keeping its aspect ratio. Never wider than the viewport (1), never under 10%.
+ */
+export function fitZoom(availW: number, availH: number, imageW: number, imageH: number): number {
+  if (!(availW > 0 && availH > 0 && imageW > 0 && imageH > 0)) return 1;
+  const z = Math.min(1, (availH * imageW) / (availW * imageH));
+  return Math.max(0.1, Math.floor(z * 1000) / 1000);
+}

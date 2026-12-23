@@ -35,6 +35,7 @@ import {
   copiedShapes,
   copyShapes,
   dragBox,
+  fitZoom,
   edited,
   gripAt,
   hitTest,
@@ -354,6 +355,9 @@ export function ShapeEditor({
     };
   }, [drawingNow]);
   const [zoom, setZoom] = useState(1);
+  /** B-12: "Fit" keeps the whole picture on screen until the user zooms by hand (follows resizes / pictures). */
+  const [fit, setFit] = useState(false);
+  const viewport = useRef<HTMLDivElement | null>(null);
   const [brush, setBrush] = useState(12);
   /** 'saved' only after the engine host confirmed every edit; 'failed' keeps the edits and shows why. */
   const [status, setStatus] = useState<'saved' | 'dirty' | 'saving' | 'failed'>('saved');
@@ -542,6 +546,45 @@ export function ShapeEditor({
     ctx.putImageData(img, 0, 0);
   }, [shapes, size, classes, selected, maskOf]);
   useEffect(draw, [draw]);
+
+  // B-12: the zoom that shows the whole picture between the editor's toolbar and the bottom of the page area
+  // (above the status bar). `scroll` first brings the toolbar to the top of the page area.
+  const applyFit = useCallback(
+    (scroll: boolean) => {
+      const vp = viewport.current;
+      if (!vp || !size) return;
+      const main = vp.closest<HTMLElement>('.shell__main');
+      if (scroll) vp.closest<HTMLElement>('.shape')?.scrollIntoView({ block: 'start' });
+      const areaTop = main ? main.getBoundingClientRect().top : 0;
+      const areaBottom = main ? areaTop + main.clientHeight : window.innerHeight;
+      const cs = getComputedStyle(vp);
+      const px = (v: string) => Number.parseFloat(v) || 0;
+      const maxH = Number.parseFloat(cs.maxHeight);
+      const top = Math.max(vp.getBoundingClientRect().top, areaTop);
+      const room = Math.min(Number.isFinite(maxH) ? maxH : Infinity, areaBottom - top);
+      const availH = room - px(cs.paddingTop) - px(cs.paddingBottom) - 2;
+      const availW = vp.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
+      setZoom(fitZoom(availW, availH, size.w, size.h));
+    },
+    [size],
+  );
+  useEffect(() => {
+    if (!fit) return;
+    applyFit(false); // another picture (other shape) while "Fit" is on
+    const main = viewport.current?.closest('.shell__main');
+    if (!main || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      applyFit(false);
+    });
+    ro.observe(main);
+    return () => {
+      ro.disconnect();
+    };
+  }, [fit, applyFit]);
+  const zoomBy = (pick: (z: number) => number) => {
+    setFit(false);
+    setZoom(pick);
+  };
 
   // Handle size follows the zoom: measure how many image pixels one screen pixel is.
   useEffect(() => {
@@ -965,8 +1008,8 @@ export function ShapeEditor({
     else if (k === 'm' && tools.includes('smart')) setTool('smart');
     else if (k === 'r' && tools.includes('brush')) setTool('brush');
     else if (k === 'e' && tools.includes('eraser')) setTool('eraser');
-    else if (e.key === '+' || e.key === '=') setZoom((z) => ZOOMS.find((v) => v > z) ?? z);
-    else if (e.key === '-') setZoom((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z);
+    else if (e.key === '+' || e.key === '=') zoomBy((z) => ZOOMS.find((v) => v > z) ?? z);
+    else if (e.key === '-') zoomBy((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z);
     else if (e.key.startsWith('Arrow') && nudge(e.key, e.shiftKey ? 10 : 1)) e.preventDefault();
     else if (e.key === 'ArrowRight') setIndex(at + 1);
     else if (e.key === 'ArrowLeft') setIndex(Math.max(at - 1, 0));
@@ -1132,7 +1175,7 @@ export function ShapeEditor({
               type="button"
               className="bt-btn bt-btn--sm bt-btn--ghost"
               onClick={() => {
-                setZoom((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z);
+                zoomBy((z) => [...ZOOMS].reverse().find((v) => v < z) ?? z);
               }}
             >
               −
@@ -1142,7 +1185,7 @@ export function ShapeEditor({
               type="button"
               className="bt-btn bt-btn--sm bt-btn--ghost"
               onClick={() => {
-                setZoom((z) => ZOOMS.find((v) => v > z) ?? z);
+                zoomBy((z) => ZOOMS.find((v) => v > z) ?? z);
               }}
             >
               +
@@ -1150,8 +1193,12 @@ export function ShapeEditor({
             <button
               type="button"
               className="bt-btn bt-btn--sm bt-btn--ghost"
+              aria-pressed={fit}
+              data-testid="zoom-fit"
+              title={tr('แสดงทั้งรูปในจอ', 'Show the whole picture on screen')}
               onClick={() => {
-                setZoom(1);
+                setFit(true);
+                applyFit(true);
               }}
             >
               {tr('พอดีจอ', 'Fit')}
@@ -1185,7 +1232,7 @@ export function ShapeEditor({
           </div>
 
           <div className="shape__body">
-            <div className="shape__viewport" data-testid="shape-viewport">
+            <div className="shape__viewport" data-testid="shape-viewport" ref={viewport}>
               <div className="shape__canvas" style={{ width: `${String(zoom * 100)}%` }}>
                 <img
                   src={imageUrl(project.id, item.id, 'full')}

@@ -21,6 +21,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -48,6 +49,7 @@ DOWNLOAD_BYTES = {"cuda": int(2.7 * 1024**3), "cpu": 350 * 1024**2}  # about wha
 WATCH_SECONDS = 2.0
 CHUNK = 1024 * 1024
 WEIGHT_MAX_BYTES = 512 * 1024**2
+WEIGHT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,120}\.pth")
 PACK_MANIFEST = "offline-pack.json"
 PACK_FORMAT = "bt-ai-offline-pack"
 PACK_MAX_FILES = 2000
@@ -181,7 +183,8 @@ class AiSetupService:
                  runner: Runner = _run, fetcher: Fetcher = _fetch,
                  base_python: Path | None = None,
                  disk_free: Callable[[Path], int] = lambda p: shutil.disk_usage(p).free,
-                 has_gpu: Callable[[], bool] = nvidia_present) -> None:
+                 has_gpu: Callable[[], bool] = nvidia_present,
+                 on_weights: Callable[[], None] = lambda: None) -> None:
         self.jobs = jobs
         self.home = home
         self.uv = uv
@@ -194,6 +197,7 @@ class AiSetupService:
         self.base_python = base_python or Path(sys.executable)
         self.disk_free = disk_free
         self.has_gpu = has_gpu
+        self.on_weights = on_weights
         self._lock = threading.Lock()
         self._base_ok = self._follow_base_python()
 
@@ -331,16 +335,32 @@ class AiSetupService:
         if job.cancel.is_set():
             raise _Cancelled
 
-    def _weights(self, job: Job, pack: OfflinePack | None = None) -> None:
+    def _entries(self) -> dict[str, dict[str, Any]]:
         assert self.manifest
         try:
             entries = json.loads(self.manifest.read_text(encoding="utf-8"))["weights"]
+            ok = isinstance(entries, dict) and all(
+                isinstance(e, dict) and isinstance(e.get("bytes"), int) and 0 < e["bytes"] <= WEIGHT_MAX_BYTES
+                and isinstance(e.get("file"), str) and WEIGHT_NAME.fullmatch(e["file"]) is not None
+                and isinstance(e.get("sha256"), str) and len(e["sha256"]) == 64
+                and isinstance(e.get("url"), str) for e in entries.values())
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise JobFailed(AI_SETUP_FAILED, "weights manifest unreadable", reason="weights") from exc
+        if not ok:  # a file name is only ever a plain name inside the weights folder
+            raise JobFailed(AI_SETUP_FAILED, "weights manifest unreadable", reason="weights")
+        return entries
+
+    def _weights(self, job: Job, pack: OfflinePack | None = None, start: float = 0.82,
+                 span: float = 0.16) -> list[str]:
+        """Puts every pinned weights file in place; one that is there and checks out is kept. A file is only
+        switched in once its SHA-256 matches the installer's pin, so a cut or altered download never replaces
+        anything. Returns the keys it had to fetch."""
+        entries = self._entries()
         self.weights_dir.mkdir(parents=True, exist_ok=True)
         total = sum(int(e["bytes"]) for e in entries.values()) or 1
         done_before = 0
-        for entry in entries.values():
+        fetched: list[str] = []
+        for key, entry in entries.items():
             dest = self.weights_dir / Path(str(entry["file"])).name
             if dest.is_file() and _sha256(dest) == entry["sha256"]:
                 done_before += int(entry["bytes"])
@@ -348,7 +368,7 @@ class AiSetupService:
             part = dest.with_name(dest.name + ".part")
 
             def progress(n: int, base: int = done_before) -> None:
-                job.progress = 0.82 + 0.16 * min(1.0, (base + n) / total)
+                job.progress = start + span * min(1.0, (base + n) / total)
                 if job.cancel.is_set():
                     raise _Cancelled
 
@@ -363,9 +383,85 @@ class AiSetupService:
             finally:
                 part.unlink(missing_ok=True)
             done_before += int(entry["bytes"])
+            fetched.append(key)
+        return fetched
+
+    # ------------------------------------------------------------------ pretrained weights (B-14)
+
+    def _state(self, dest: Path, entry: dict[str, Any], verify: bool) -> str:
+        try:
+            st = dest.stat()
+        except OSError:
+            return "missing"
+        if st.st_size != int(entry["bytes"]):
+            return "wrong_size"
+        if not verify:
+            return "ok"
+        return "ok" if _sha256(dest) == entry["sha256"] else "corrupt"
+
+    def weights(self, params: dict[str, Any]) -> dict[str, Any]:
+        """The pinned pretrained weights on this computer. `verify` also checks each file's SHA-256 (well under a
+        second for the pinned files). Nothing is downloaded here."""
+        verify = params.get("verify", False)
+        if not isinstance(verify, bool) or set(params) - {"verify"}:
+            raise RpcError(INVALID_PARAMS, "verify must be true or false")
+        if not (self.manifest and self.manifest.is_file()):
+            return {"can_repair": False, "reason": "no_manifest", "repairing": False, "files": []}
+        try:
+            entries = self._entries()
+        except JobFailed:
+            return {"can_repair": False, "reason": "manifest_unreadable", "repairing": False, "files": []}
+        files = []
+        for key, entry in entries.items():
+            dest = self.weights_dir / Path(str(entry["file"])).name
+            files.append({"key": key, "file": dest.name, "bytes": int(entry["bytes"]),
+                          "host": str(entry["url"]).split("/")[2] if "//" in str(entry["url"]) else "",
+                          "state": self._state(dest, entry, verify)})
+        return {"can_repair": True, "repairing": bool(self.jobs.running("weights")), "verified": verify,
+                "files": files}
+
+    def repair_weights(self, params: dict[str, Any]) -> dict[str, Any]:
+        """B-14: puts back missing or damaged pretrained weights, only when the user asks for it. The files, the
+        host and the SHA-256 are the installer's pins (the same as the AI engine install); an offline pack can be
+        used instead of the internet."""
+        pack_arg = params.get("offline_pack")
+        if set(params) - {"offline_pack"} or (pack_arg is not None and (
+                not isinstance(pack_arg, str) or not pack_arg or len(pack_arg) > 1024)):
+            raise RpcError(INVALID_PARAMS, "offline_pack must be a folder path")
+        if not (self.manifest and self.manifest.is_file()):
+            raise app_error(AI_SETUP_UNAVAILABLE, "this build has no pinned weights list", reason="no_manifest")
+        pack = read_offline_pack(Path(pack_arg)) if pack_arg else None
+        with self._lock:
+            if self.jobs.running("weights") or self.jobs.running("ai_install") or self.jobs.running("train"):
+                raise app_error(AI_SETUP_BUSY, "wait for the running job")
+            try:
+                entries = self._entries()
+            except JobFailed as exc:
+                raise app_error(AI_SETUP_FAILED, "weights manifest unreadable", reason="weights") from exc
+            need = sum(int(e["bytes"]) for e in entries.values()
+                       if self._state(self.weights_dir / Path(str(e["file"])).name, e, True) != "ok")
+            self.weights_dir.mkdir(parents=True, exist_ok=True)
+            if need and self.disk_free(self.weights_dir) < need * 2:  # the .part file and some margin
+                raise app_error(AI_SETUP_NO_SPACE, "not enough free space", need_bytes=need * 2)
+            job = self.jobs.start("weights", "", lambda j: self._repair(j, pack))
+        return {"job_id": job.id, "bytes": need, "offline": pack is not None}
+
+    def _repair(self, job: Job, pack: OfflinePack | None) -> dict[str, Any] | None:
+        try:
+            fetched = self._weights(job, pack, start=0.0, span=1.0)
+        except _Cancelled:
+            log("weights_repair_cancelled")
+            return None
+        except OSError as exc:
+            log("weights_repair_failed", error=type(exc).__name__)
+            raise JobFailed(AI_SETUP_FAILED, "could not write the weights", reason="space") from exc
+        log("weights_repaired", files=len(fetched), offline=pack is not None)
+        self.on_weights()
+        return {"fetched": fetched, "offline": pack is not None}
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
-        return {"ai.status": self.status, "ai.install": self.install}
+        return {"ai.status": self.status, "ai.install": self.install, "ai.weights": self.weights,
+                "ai.repairWeights": self.repair_weights}
 
 
 def _sha256(path: Path) -> str:

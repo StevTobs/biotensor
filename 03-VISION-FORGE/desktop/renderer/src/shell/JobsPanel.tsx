@@ -25,6 +25,9 @@ export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
   get autolabel() {
     return t('Auto Label', 'Auto Label');
   },
+  get weights() {
+    return t('ดาวน์โหลดน้ำหนักตั้งต้น', 'Pretrained weights download');
+  },
   get import() {
     return t('นำเข้ารูปภาพ', 'Image import');
   },

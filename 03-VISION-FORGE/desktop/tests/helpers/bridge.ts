@@ -8,6 +8,7 @@ import type {
   BenchmarkResult,
   DatasetAnalysis,
   DatasetVersion,
+  WeightsStatus,
   QualityReport,
   RunDetail,
   ExportInfo,
@@ -262,6 +263,8 @@ export interface FakeWork {
   hardware?: HardwareInfo;
   quality?: QualityReport;
   versions?: DatasetVersion[];
+  /** B-14 pretrained weights status (sample data). */
+  weights?: WeightsStatus;
   /** B-04 analysis to return instead of the one counted from the images' class labels. */
   analysis?: DatasetAnalysis;
   /** BT-04.04 shapes per image id (sample data). */
@@ -563,6 +566,10 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return state.ai ?? { can_install: false, installed: false, installing: false, gpu: false };
       case 'ai.install':
         return { job_id: 'ai-job', variant: state.ai?.gpu ? 'cuda' : 'cpu' };
+      case 'ai.weights':
+        return state.weights ?? { can_repair: true, repairing: false, files: [] };
+      case 'ai.repairWeights':
+        return { job_id: 'weights-job', bytes: 22_132_113, offline: false };
       case 'job.list':
         return {
           jobs: [...state.jobs.values()].map((j) => {

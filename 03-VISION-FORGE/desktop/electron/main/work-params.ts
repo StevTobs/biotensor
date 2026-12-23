@@ -170,6 +170,11 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     r['active'] === undefined ? {} : typeof r['active'] === 'boolean' ? { active: r['active'] } : null,
   ),
   'ai.status': none,
+  // B-14: what is downloaded and from where is pinned in the installer (weights.json), never sent from here
+  'ai.weights': only(['verify'], (r) =>
+    r['verify'] === undefined ? {} : typeof r['verify'] === 'boolean' ? { verify: r['verify'] } : null,
+  ),
+  'ai.repairWeights': none,
   'annotation.shapes': only(['image_id'], (r) => (isId(r['image_id']) ? { image_id: r['image_id'] } : null)),
   'annotation.saveShapes': only(['image_id', 'shapes'], (r) => {
     const shapes = r['shapes'];

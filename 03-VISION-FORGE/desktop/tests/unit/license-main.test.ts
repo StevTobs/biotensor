@@ -115,6 +115,27 @@ describe('engine launch plan', () => {
     });
   });
 
+  it('development: passes the AI engine and its pinned weights list when they are there (B-14)', () => {
+    const engine = path.resolve('/w/03-VISION-FORGE/engine');
+    const aiPython = path.join(engine, '.venv', 'Scripts', 'python.exe');
+    const manifest = path.join(engine, 'biotensor_engine', 'models', 'weights.json');
+    const plan = resolveEngineLaunch(
+      input({}, [venvPython, localCfg, aiPython, manifest]),
+      'D:/data',
+      '0.1.0',
+    );
+    expect(plan?.args.slice(-6)).toEqual([
+      '--ai-python',
+      aiPython,
+      '--ai-dir',
+      engine,
+      '--weights-manifest',
+      manifest,
+    ]);
+    const noList = resolveEngineLaunch(input({}, [venvPython, localCfg, aiPython]), 'D:/data', '0.1.0');
+    expect(noList?.args).not.toContain('--weights-manifest');
+  });
+
   it('development: falls back to uv run and the production config', () => {
     const plan = resolveEngineLaunch(input(), 'D:/data', '0.1.0');
     expect(plan?.command).toBe('uv');

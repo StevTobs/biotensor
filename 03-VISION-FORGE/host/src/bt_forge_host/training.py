@@ -178,6 +178,12 @@ class TrainingService:
             self.ai_python, self.ai_dir, self._probe = ai_python, ai_dir, None
         threading.Thread(target=self.options, args=({},), name="ai-probe", daemon=True).start()
 
+    def refresh_probe(self) -> None:
+        """Pretrained weights changed (B-14): find which models have them again."""
+        with self._probe_lock:
+            self._probe = None
+        threading.Thread(target=self.options, args=({},), name="ai-probe", daemon=True).start()
+
     # ------------------------------------------------------------------ engine processes
 
     def _available(self) -> bool:

@@ -67,7 +67,7 @@ The app uses the internet only for:
 
 - Signing in and License checks with the BIOTENSOR License Server (no Dataset, images or paths are sent)
 - Update checks (only requests for `forge-update.json` and the installer from GitHub Releases; no Project data)
-- Downloading PyTorch and pretrained weights from download.pytorch.org when you install the AI Engine
+- Downloading PyTorch and pretrained weights from download.pytorch.org when you install the AI Engine, or when you press **Download the pretrained weights again** on the Training page
 
 ---
 
@@ -461,6 +461,7 @@ It works best when the object's colour or brightness differs from the background
 - At least 2 Classes are labelled, and every Class has at least 3 labelled images.
 - Any image import has finished.
 - Your License includes the Project's task type.
+- If a pretrained weights file is missing or damaged, the Training page shows a card with the file name, size and download source. Press **Download the pretrained weights again** to fetch only the files that need it (the app never downloads on its own). A file is used only after it passes the SHA-256 check; files that are fine are not rewritten. You can **Cancel** during the download, and a dropped connection leaves no partial file.
 
 ### 8.2 Training settings (Beginner)
 

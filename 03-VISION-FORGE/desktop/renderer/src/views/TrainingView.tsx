@@ -21,6 +21,7 @@ import { readOnlyMessage } from '../project/project';
 import { hrefFor } from '../routes';
 import { t, useT } from '../i18n';
 import { call, formatDuration, percent, useJob, useLoad, workErrorMessage } from '../work/work';
+import { WeightsRecovery } from './WeightsRecovery';
 
 const lengths = () =>
   [
@@ -193,7 +194,7 @@ export function TrainingView({
   license: LicenseContextValue | null;
 }) {
   const advancedAllowed = can(license?.status ?? null, 'forge.training.advanced_mode');
-  const { value: options, error: optionsError } = useLoad(trainOptions);
+  const { value: options, error: optionsError, reload: reloadOptions } = useLoad(trainOptions);
   const { value: runsNow, reload: reloadRuns } = useLoad(trainRuns);
   const loadQueue = useCallback(() => call('train.queue', {}), []);
   const { value: queueNow, reload: reloadQueue } = useLoad(loadQueue);
@@ -206,6 +207,7 @@ export function TrainingView({
   const [startedJob, setStartedJob] = useState<string | null>(null);
   const [error, setError] = useState<ForgeError | null>(null);
   const [starting, setStarting] = useState(false);
+  const [weightsRepaired, setWeightsRepaired] = useState(false);
   const tr = useT();
   const shapes = project.task !== 'classification';
   const architectures = (options?.architectures ?? []).filter((a) => a.task === project.task);
@@ -231,6 +233,7 @@ export function TrainingView({
 
   const start = async (queue = false) => {
     setStarting(true);
+    setWeightsRepaired(false);
     setError(null);
     setNote(null);
     const params: Partial<TrainConfig> & { queue?: boolean; version_id?: number } = {};
@@ -271,6 +274,15 @@ export function TrainingView({
     reloadQueue();
   };
 
+  // B-14: a model of this task without its pretrained weights, or the engine refused a missing / damaged file
+  const weightsCodes = [error?.code, job?.status === 'failed' ? job.error?.code : undefined];
+  const weightsDamaged = weightsCodes.includes('BT-ENG-3005');
+  const weightsTrouble =
+    weightsDamaged ||
+    weightsCodes.includes('BT-ENG-3004') ||
+    (error?.code === 'BT-ENG-2201' && error.reason === 'pretrained_missing') ||
+    (options?.available === true && architectures.some((a) => options.pretrained?.[a.name] === false));
+
   const resumable = (runsNow?.runs ?? []).filter((r) => r.resumable);
   const queued = queueNow?.queue ?? [];
 
@@ -289,6 +301,16 @@ export function TrainingView({
         <div className="bt-alert bt-alert--danger" role="alert" data-testid="training-error">
           {workErrorMessage((error ?? optionsError) as ForgeError)}
         </div>
+      )}
+      {(weightsTrouble || weightsRepaired) && (
+        <WeightsRecovery
+          verify={weightsDamaged}
+          onRepaired={() => {
+            setError(null);
+            setWeightsRepaired(true); // keeps the confirmation on screen after the warning clears
+            reloadOptions();
+          }}
+        />
       )}
 
       <section className="bt-card training__setup" aria-labelledby="train-setup">

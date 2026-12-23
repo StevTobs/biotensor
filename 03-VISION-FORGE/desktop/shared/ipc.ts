@@ -438,6 +438,7 @@ export interface JobInfo<R = unknown> {
     | 'backup'
     | 'project_import'
     | 'ai_install'
+    | 'weights'
     | 'benchmark'
     | 'quality'
     | 'dataset_export'
@@ -463,6 +464,26 @@ export interface AiStatus {
   installing: boolean;
   /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
   gpu: boolean;
+}
+
+/** B-14 one pinned pretrained weights file on this computer. */
+export interface WeightsFile {
+  key: string;
+  file: string;
+  bytes: number;
+  /** where a repair downloads it from (the installer's pin) */
+  host: string;
+  /** `corrupt` is only known when the status was asked with `verify` */
+  state: 'ok' | 'missing' | 'wrong_size' | 'corrupt';
+}
+
+export interface WeightsStatus {
+  can_repair: boolean;
+  /** why it cannot: a developer build has no pinned list */
+  reason?: 'no_manifest' | 'manifest_unreadable';
+  repairing: boolean;
+  verified?: boolean;
+  files: WeightsFile[];
 }
 
 /** BT-04.04: mask as row-major run lengths (first run is background); size is [height, width]. */
@@ -1019,6 +1040,11 @@ export interface WorkMethods {
   'job.cancel': { params: { id: string }; result: { cancelled: boolean } };
   'job.list': { params: { active?: boolean }; result: { jobs: JobSummary[] } };
   'ai.status': { params: Record<string, never>; result: AiStatus };
+  'ai.weights': { params: { verify?: boolean }; result: WeightsStatus };
+  'ai.repairWeights': {
+    params: Record<string, never>;
+    result: { job_id: string; bytes: number; offline: boolean };
+  };
   'annotation.shapes': {
     params: { image_id: number };
     result: { image: { id: number; width: number; height: number }; shapes: Shape[] };

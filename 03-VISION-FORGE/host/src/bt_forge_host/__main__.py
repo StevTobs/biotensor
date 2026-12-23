@@ -68,7 +68,7 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     workflow = WorkflowService(projects, jobs, training, service.check_workflow)
     training.tools = tools
     ai_setup = AiSetupService(jobs, ai_home, uv, engine_wheels, weights_manifest, data_dir / "weights",
-                              on_ready=training.use_engine)
+                              on_ready=training.use_engine, on_weights=training.refresh_probe)
     backups = BackupService(projects, jobs, app_version)
     hardware = HardwareService(jobs, training, data_dir)
     # Loading PyTorch takes seconds: find the device and models in the background at start-up.

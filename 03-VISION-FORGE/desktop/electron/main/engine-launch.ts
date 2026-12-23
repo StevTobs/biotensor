@@ -88,7 +88,18 @@ export function resolveEngineLaunch(
     (input.platform === 'win32'
       ? path.join(aiDir, '.venv', 'Scripts', 'python.exe')
       : path.join(aiDir, '.venv', 'bin', 'python'));
-  const aiArgs = input.exists(aiPython) ? ['--ai-python', aiPython, '--ai-dir', aiDir] : [];
+  // B-14: the engine's pinned weights list (the same one the installer ships), so a missing or damaged pretrained
+  // file can be put back from the Training page here too. Nothing is downloaded until the user asks.
+  const manifest = path.join(aiDir, 'biotensor_engine', 'models', 'weights.json');
+  const aiArgs = input.exists(aiPython)
+    ? [
+        '--ai-python',
+        aiPython,
+        '--ai-dir',
+        aiDir,
+        ...(input.exists(manifest) ? ['--weights-manifest', manifest] : []),
+      ]
+    : [];
   if (input.exists(python)) {
     return {
       command: python,

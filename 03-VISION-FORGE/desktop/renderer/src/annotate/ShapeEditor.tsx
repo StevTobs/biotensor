@@ -463,11 +463,18 @@ export function ShapeEditor({
   // Right after changing picture the previous picture's shapes are still in state: editing then would save them
   // onto the new picture. Edits wait until the new picture's shapes are loaded.
   const ready = imageId !== null && loadedId === imageId;
+  // B-13: the picture whose shapes could not be loaded (the "loading" notice says so instead of waiting forever).
+  const [loadFailed, setLoadFailed] = useState<number | null>(null);
+  const loading = imageId !== null && !ready;
   useEffect(() => {
     const state = { live: true };
     const alive = (): boolean => state.live;
     pictureSeq.current += 1;
     editSeq.current += 1;
+    // B-13: a drag / move / brush stroke still going belongs to the previous picture: finishing it on this one
+    // would put the previous picture's shape here (or overwrite one of this picture's shapes). It is dropped.
+    drag.current = null;
+    edit.current = null;
     void (async () => {
       await flush();
       if (!alive()) return;
@@ -483,10 +490,12 @@ export function ShapeEditor({
         setLoadedId(null);
         return;
       }
+      setLoadFailed(null);
       const res = await call('annotation.shapes', { image_id: imageId });
       if (!alive()) return;
       if (!res.ok) {
         setError(res.error);
+        setLoadFailed(imageId);
         return;
       }
       masks.current = new Map();
@@ -1232,14 +1241,20 @@ export function ShapeEditor({
           </div>
 
           <div className="shape__body">
-            <div className="shape__viewport" data-testid="shape-viewport" ref={viewport}>
+            <div className="shape__viewport" data-testid="shape-viewport" ref={viewport} aria-busy={loading}>
               <div className="shape__canvas" style={{ width: `${String(zoom * 100)}%` }}>
                 <img
                   src={imageUrl(project.id, item.id, 'full')}
                   alt={tr(`รูปที่ ${String(at + 1)}`, `Image ${String(at + 1)}`)}
                   draggable={false}
                 />
-                <canvas ref={canvas} width={size.w} height={size.h} className="shape__mask" />
+                <canvas
+                  ref={canvas}
+                  width={size.w}
+                  height={size.h}
+                  className="shape__mask"
+                  style={loading ? { visibility: 'hidden' } : undefined}
+                />
                 <svg
                   ref={surface}
                   className={`shape__svg shape__svg--${tool}`}
@@ -1253,7 +1268,7 @@ export function ShapeEditor({
                     if (tool === 'polygon') closePolygon();
                   }}
                 >
-                  {shapes.map((s, i) => {
+                  {(ready ? shapes : []).map((s, i) => {
                     const color = colorOf(s.class_id);
                     const dash =
                       s.origin !== 'manual' && s.origin !== undefined && s.review === 'none'
@@ -1417,6 +1432,34 @@ export function ShapeEditor({
                     />
                   )}
                 </svg>
+                {loading && (
+                  // B-13: until this picture's shapes are here nothing can be drawn; say so and show a wait cursor
+                  // instead of ignoring the first stroke without a word.
+                  <div
+                    role="status"
+                    data-testid="shape-loading"
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      textAlign: 'center',
+                      padding: '1rem',
+                      cursor: loadFailed === imageId ? 'not-allowed' : 'wait',
+                      background: 'rgba(5, 10, 20, 0.55)',
+                      color: '#fff',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {loadFailed === imageId
+                      ? tr(
+                          'โหลดกรอบของรูปนี้ไม่ได้ จึงยังวาดไม่ได้ ลองเปลี่ยนรูปแล้วกลับมาใหม่',
+                          "This picture's shapes could not be loaded, so it cannot be edited yet. Go to another picture and back to try again.",
+                        )
+                      : tr('กำลังโหลดรูป… รอสักครู่ก่อนวาด', 'Loading the picture… wait a moment before drawing')}
+                  </div>
+                )}
               </div>
             </div>
 

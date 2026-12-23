@@ -991,7 +991,13 @@ export interface VideoTestResult {
     /** tested frame n of this test: bt-image://preview/<job id>/<n> (BT-04.06.11) */
     index?: number;
     label?: { class: string | null; score: number };
-    objects?: { class: string | null; score: number; box: [number, number, number, number] }[];
+    objects?: {
+      class: string | null;
+      score: number;
+      box: [number, number, number, number];
+      /** Instance Segmentation: the model's own mask in frame pixels (the first 10 objects of a frame) */
+      mask?: Rle;
+    }[];
     error?: string;
   }[];
 }

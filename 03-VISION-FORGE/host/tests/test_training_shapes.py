@@ -289,3 +289,43 @@ def test_only_the_newest_video_test_frames_are_kept(tmp_path):
     assert len(left) == PREVIEW_KEEP and "job-0" in left
     assert left == sorted(["job-0", *[f"job-{i}" for i in range(PREVIEW_KEEP + 3)][-(PREVIEW_KEEP - 1):]])
     TrainingService._prune_previews(tmp_path / "missing", "x")  # no preview folder yet: nothing to do
+
+
+def test_video_test_keeps_the_models_own_masks(tmp_path, monkeypatch):
+    """Segmentation video test: each frame's objects keep the mask the engine gave (the first FRAME_MASKS), boxes
+    stay for every object; an engine answer without a mask is not given one."""
+    import cv2
+    import numpy as np
+
+    from bt_forge_host.training import FRAME_MASKS
+
+    tr, _ds, projects, jobs, _folder, _shapes, _cid = shape_project(tmp_path, "instance-segmentation", n=2,
+                                                                     engine=False)
+    video = tmp_path / "sample.avi"  # synthetic sample video
+    out = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"MJPG"), 10, (96, 72))
+    for _ in range(4):
+        out.write(np.full((72, 96, 3), 40, np.uint8))
+    out.release()
+    artifact = tmp_path / "model"
+    artifact.mkdir()
+    monkeypatch.setattr(tr, "export_path", lambda _p: {"path": str(artifact)})
+    rle = {"size": [72, 96], "counts": [100, 20, 6792]}
+
+    def fake_label(_job, _tmp, _artifact, items, _threshold):
+        objs = [{"class": "ชิ้นงาน", "score": 0.9, "box": [i, 2, 10, 10], "mask": rle} for i in range(FRAME_MASKS + 2)]
+        objs.append({"class": "ชิ้นงาน", "score": 0.5, "box": [1, 1, 5, 5], "mask": "not-a-mask"})
+        return [{"id": it["id"], "objects": objs} for it in items[:-1]] + [
+            {"id": items[-1]["id"], "objects": [{"class": "ชิ้นงาน", "score": 0.7, "box": [3, 3, 9, 9]}]}]
+
+    monkeypatch.setattr(tr, "label_images", fake_label)
+    res = wait(jobs, tr.predict_video({"name": "m", "video": str(video), "frames": 4})["job_id"], timeout=120)
+    assert res["status"] == "completed", res
+    frames = res["result"]["frames"]
+    assert len(frames) == 4
+    for f in frames[:-1]:
+        objs = f["objects"]
+        assert len(objs) == FRAME_MASKS + 3
+        assert all(o["mask"] == rle for o in objs[:FRAME_MASKS])
+        assert all("mask" not in o for o in objs[FRAME_MASKS:])
+    assert frames[-1]["objects"] == [{"class": "ชิ้นงาน", "score": 0.7, "box": [3, 3, 9, 9]}]
+    projects.close({})

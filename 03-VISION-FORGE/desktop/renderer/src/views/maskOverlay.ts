@@ -26,6 +26,12 @@ export function maskColor(i: number): Rgb {
   return MASK_COLORS[i % MASK_COLORS.length] ?? [34, 211, 238];
 }
 
+/** The i-th object's colour for CSS / SVG / canvas. */
+export function maskCss(i: number): string {
+  const [r, g, b] = maskColor(i);
+  return `rgb(${String(r)} ${String(g)} ${String(b)})`;
+}
+
 /** RGBA pixels (width x height), the i-th object's mask in colour i at `alpha`. Objects without a mask and masks
  *  of another size are skipped. */
 export function maskPixels(

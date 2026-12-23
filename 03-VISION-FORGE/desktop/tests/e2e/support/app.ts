@@ -20,6 +20,8 @@ export async function launch(
   userData: string,
   configPath: string,
   extraEnv: Record<string, string> = {},
+  /** Extra Chromium switches, e.g. a fake camera fed from a synthetic video file. */
+  extraArgs: string[] = [],
 ): Promise<ElectronApplication> {
   const env = {
     ...process.env,
@@ -32,7 +34,7 @@ export async function launch(
   delete env['VITE_DEV_SERVER_URL'];
   delete env['ELECTRON_RUN_AS_NODE'];
   delete env['BT_FORGE_ENGINE_PYTHON'];
-  return electron.launch({ args: [APP_DIR], env, cwd: APP_DIR });
+  return electron.launch({ args: [APP_DIR, ...extraArgs], env, cwd: APP_DIR });
 }
 
 /** Waits for the main window with the splash closed and the licence check finished. */

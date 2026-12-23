@@ -21,7 +21,7 @@ import { hrefFor } from '../routes';
 import { call, percent, useJob, useLoad, workErrorMessage } from '../work/work';
 import { useRuns } from './EvaluationView';
 import { CameraTest, SpeedTest, VideoTest } from './ModelTests';
-import { maskColor, maskImageUrl } from './maskOverlay';
+import { maskCss, maskImageUrl } from './maskOverlay';
 
 interface ExportResult {
   name: string;
@@ -244,10 +244,7 @@ export function ExportView({
 }
 
 /** Box and label colour of the i-th object, matching its mask (B-07). */
-function colorOf(i: number): string {
-  const [r, g, b] = maskColor(i);
-  return `rgb(${String(r)} ${String(g)} ${String(b)})`;
-}
+const colorOf = maskCss;
 
 /** The tested picture with the result on it: the top Class (classification), the boxes (detection) or the
  *  masks and boxes (instance segmentation). */

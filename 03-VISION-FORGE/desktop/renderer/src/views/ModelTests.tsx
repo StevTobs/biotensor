@@ -2,7 +2,7 @@
  * BT-04.06.11 Test Video, BT-04.06.12 Test Live Camera and BT-04.06.13 Inference Speed of an exported model.
  * Everything runs on this computer: frames go from the page to the main process and the local engine only.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Detection,
   ExportInfo,
@@ -14,6 +14,7 @@ import type {
 import { formatDateTime } from '../license/messages';
 import { useT } from '../i18n';
 import { call, percent, useJob, workErrorMessage } from '../work/work';
+import { MASK_COLORS, maskCss, maskImageUrl, maskPixels } from './maskOverlay';
 
 export function SpeedTest({ info, onDone }: { info: ExportInfo; onDone: () => void }) {
   const tr = useT();
@@ -188,6 +189,71 @@ export function VideoTest({ name }: { name: string }) {
 const PREVIEW_SECONDS = 20;
 
 type VideoFrameResult = VideoTestResult['frames'][number];
+type FrameObject = NonNullable<VideoFrameResult['objects']>[number];
+
+const ACCENT = 'var(--bt-color-accent, #22d3ee)';
+
+/**
+ * One tested frame's result over it, in the frame's pixels: boxes with Class and score, and for Instance
+ * Segmentation the model's own masks (the first 10 objects, each box in its mask's colour). Masks of another
+ * size than the frame are not drawn.
+ */
+function FrameMarks({ objects, w, h }: { objects: FrameObject[]; w: number; h: number }) {
+  const shown = useMemo(() => objects.slice(0, 20), [objects]);
+  const masks = useMemo(
+    () =>
+      shown
+        .slice(0, MASK_COLORS.length)
+        .map((o) => (o.mask?.size[0] === h && o.mask.size[1] === w ? o.mask : undefined)),
+    [shown, w, h],
+  );
+  const maskUrl = useMemo(() => maskImageUrl(masks, w, h), [masks, w, h]);
+  const stroke = Math.max(2, Math.round(Math.max(w, h) / 300));
+  const font = Math.max(12, Math.round(Math.max(w, h) / 30));
+  return (
+    <svg viewBox={`0 0 ${String(w)} ${String(h)}`} aria-hidden="true">
+      {maskUrl && (
+        <image
+          href={maskUrl}
+          x={0}
+          y={0}
+          width={w}
+          height={h}
+          preserveAspectRatio="none"
+          data-testid="export-video-masks"
+          data-masks={masks.filter(Boolean).length}
+        />
+      )}
+      {shown.map((o, i) => {
+        const color = maskUrl && masks[i] ? maskCss(i) : ACCENT;
+        return (
+          <g key={i} data-mark={o.class ?? '?'}>
+            <rect
+              x={o.box[0]}
+              y={o.box[1]}
+              width={o.box[2]}
+              height={o.box[3]}
+              fill="none"
+              stroke={color}
+              strokeWidth={stroke}
+            />
+            <text
+              x={o.box[0] + stroke}
+              y={Math.max(font, o.box[1] - stroke)}
+              fontSize={font}
+              fill={color}
+              paintOrder="stroke"
+              stroke="#000"
+              strokeWidth={stroke}
+            >
+              {o.class ?? '?'} {percent(o.score, 0)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 /** The result in force at time t: the last tested frame at or before t (the first one before that). */
 export function frameAt(frames: VideoFrameResult[], t: number): VideoFrameResult | null {
@@ -231,8 +297,6 @@ function VideoPlayback({ src, result, jobId }: { src: string; result: VideoTestR
   // AVI / MKV / WMV ... cannot play in the app: play the tested frames with their result instead
   if (failed) return <FramePlayer jobId={jobId} result={result} />;
   const cur = frameAt(result.frames, t);
-  const stroke = size ? Math.max(2, Math.round(Math.max(size.w, size.h) / 300)) : 2;
-  const font = size ? Math.max(12, Math.round(Math.max(size.w, size.h) / 30)) : 12;
   return (
     <figure className="export__clip" data-testid="export-video-player">
       <div className="export__clip-frame">
@@ -253,34 +317,7 @@ function VideoPlayback({ src, result, jobId }: { src: string; result: VideoTestR
             if (end !== null && e.currentTarget.currentTime >= end - 0.05) e.currentTarget.currentTime = 0;
           }}
         />
-        {size && cur?.objects && (
-          <svg viewBox={`0 0 ${String(size.w)} ${String(size.h)}`} aria-hidden="true">
-            {cur.objects.slice(0, 20).map((o, i) => (
-              <g key={i}>
-                <rect
-                  x={o.box[0]}
-                  y={o.box[1]}
-                  width={o.box[2]}
-                  height={o.box[3]}
-                  fill="none"
-                  stroke="var(--bt-color-accent, #22d3ee)"
-                  strokeWidth={stroke}
-                />
-                <text
-                  x={o.box[0] + stroke}
-                  y={Math.max(font, o.box[1] - stroke)}
-                  fontSize={font}
-                  fill="var(--bt-color-accent, #22d3ee)"
-                  paintOrder="stroke"
-                  stroke="#000"
-                  strokeWidth={stroke}
-                >
-                  {o.class ?? '?'} {percent(o.score, 0)}
-                </text>
-              </g>
-            ))}
-          </svg>
-        )}
+        {size && cur?.objects && <FrameMarks objects={cur.objects} w={size.w} h={size.h} />}
         {cur && (cur.label || cur.error) && (
           <span className="export__preview-label" data-testid="export-video-label">
             {cur.error ? (
@@ -345,8 +382,6 @@ export function FramePlayer({ jobId, result }: { jobId: string; result: VideoTes
     );
   const src = `bt-image://preview/${jobId}/${String(f.index)}`;
   const size = shown?.src === src ? shown : null;
-  const stroke = size ? Math.max(2, Math.round(Math.max(size.w, size.h) / 300)) : 2;
-  const font = size ? Math.max(12, Math.round(Math.max(size.w, size.h) / 30)) : 12;
   const stop = () => {
     setPlaying(false);
   };
@@ -370,34 +405,7 @@ export function FramePlayer({ jobId, result }: { jobId: string; result: VideoTes
             }}
           />
         )}
-        {size && f.objects && (
-          <svg viewBox={`0 0 ${String(size.w)} ${String(size.h)}`} aria-hidden="true">
-            {f.objects.slice(0, 20).map((o, i) => (
-              <g key={i} data-mark={o.class ?? '?'}>
-                <rect
-                  x={o.box[0]}
-                  y={o.box[1]}
-                  width={o.box[2]}
-                  height={o.box[3]}
-                  fill="none"
-                  stroke="var(--bt-color-accent, #22d3ee)"
-                  strokeWidth={stroke}
-                />
-                <text
-                  x={o.box[0] + stroke}
-                  y={Math.max(font, o.box[1] - stroke)}
-                  fontSize={font}
-                  fill="var(--bt-color-accent, #22d3ee)"
-                  paintOrder="stroke"
-                  stroke="#000"
-                  strokeWidth={stroke}
-                >
-                  {o.class ?? '?'} {percent(o.score, 0)}
-                </text>
-              </g>
-            ))}
-          </svg>
-        )}
+        {size && f.objects && <FrameMarks objects={f.objects} w={size.w} h={size.h} />}
         {size && (f.label || f.error) && (
           <span className="export__preview-label" data-testid="export-video-label">
             {f.error ? (
@@ -545,21 +553,37 @@ export function CameraTest({ exports, allowed }: { exports: ExportInfo[]; allowe
     else setError(workErrorMessage(res.error));
   };
 
-  // draw boxes over the captured frame when a result arrives
+  // draw the result over the captured frame when it arrives: Instance Segmentation masks first (the model's own,
+  // in the frame's pixels, first 10 objects), then the boxes, each in its mask's colour
   useEffect(() => {
     const c = shot.current;
     const dets = job?.status === 'completed' ? job.result?.detections : undefined;
     if (!c || !dets) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
+    const masks = dets
+      .slice(0, MASK_COLORS.length)
+      .map((d) => (d.mask?.size[0] === c.height && d.mask.size[1] === c.width ? d.mask : undefined));
+    const drawn = masks.filter(Boolean).length;
+    if (drawn > 0) {
+      const layer = document.createElement('canvas');
+      layer.width = c.width;
+      layer.height = c.height;
+      layer
+        .getContext('2d')
+        ?.putImageData(new ImageData(maskPixels(masks, c.width, c.height), c.width, c.height), 0, 0);
+      ctx.drawImage(layer, 0, 0);
+    }
+    c.dataset['masks'] = String(drawn);
     ctx.lineWidth = Math.max(2, c.width / 320);
     ctx.font = `${String(Math.max(12, c.width / 50))}px sans-serif`;
-    for (const d of dets) {
-      ctx.strokeStyle = '#39E6B0';
+    dets.forEach((d, i) => {
+      const color = masks[i] ? maskCss(i) : '#39E6B0';
+      ctx.strokeStyle = color;
       ctx.strokeRect(d.box[0], d.box[1], d.box[2], d.box[3]);
-      ctx.fillStyle = '#39E6B0';
+      ctx.fillStyle = color;
       ctx.fillText(`${d.name} ${percent(d.score, 0)}`, d.box[0] + 2, Math.max(12, d.box[1] - 4));
-    }
+    });
   }, [job]);
 
   // optional repeat: one frame every 3 s after the previous result

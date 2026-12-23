@@ -43,6 +43,9 @@ VIDEO_UNREADABLE = "BT-ENG-2115"
 VIDEO_SUFFIXES = (".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm")
 MAX_VIDEO_FRAMES = 300
 MAX_VIDEO_SECONDS = 600
+# Instance Segmentation video test: the model's own masks are kept for the first objects of a frame, as many as the
+# app shows in colour (renderer maskOverlay MASK_COLORS); boxes stay for up to 50.
+FRAME_MASKS = 10
 # Tested frames of the latest video tests, played with their boxes when the app cannot play the video itself
 # (AVI, MKV, WMV ...; BT-04.06.11). Kept in <project>/cache/preview/<job id>/ (not in backups), newest few only.
 PREVIEW_KEEP = 4
@@ -953,8 +956,12 @@ class TrainingService:
                     r = by_id.get(it["id"], {})
                     entry: dict[str, Any] = {"frame": it["frame"], "time_s": it["time_s"], "index": it["id"]}
                     if "objects" in r:
-                        objs = [{"class": o.get("class"), "score": o.get("score"), "box": o.get("box")}
-                                for o in r["objects"][:50]]
+                        objs = []
+                        for k, o in enumerate(r["objects"][:50]):
+                            obj = {"class": o.get("class"), "score": o.get("score"), "box": o.get("box")}
+                            if k < FRAME_MASKS and isinstance(o.get("mask"), dict):
+                                obj["mask"] = o["mask"]  # the engine's own mask in frame pixels, never a box
+                            objs.append(obj)
                         entry["objects"] = objs
                         for o in objs:
                             counts[str(o["class"])] = counts.get(str(o["class"]), 0) + 1

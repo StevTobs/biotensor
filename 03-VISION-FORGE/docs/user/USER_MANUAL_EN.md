@@ -552,7 +552,8 @@ Tests are on the **Export** page under **Exported files**. They use an exported 
 
 1. Set **Frames**.
 2. Click **Test with a video** and choose a file.
-3. Results are listed per frame: Time (s) and Result (or "Unreadable frame" / "No objects").
+3. The result is drawn on the video while it plays (the latest tested frame at that moment). A video the app cannot play itself (e.g. AVI, MKV) is shown as its tested frames one by one with their result, with Play / Pause / Previous / Next frame.
+4. Detection shows boxes · Segmentation shows each object's mask as the model predicted it (the first 10 objects of a frame, one colour each, the box in the same colour) on the frame, in place.
 
 ### 10.3 Live camera test
 
@@ -560,7 +561,7 @@ Requires a License that includes **Live camera test**.
 
 1. **Live camera test** card → choose the **Model**.
 2. Click **Start camera** (Windows must allow apps to use the camera: Settings > Privacy > Camera).
-3. Click **Capture and test**, or turn on **Repeat every 3 s**.
+3. Click **Capture and test**, or turn on **Repeat every 3 s**. The result is drawn on the captured frame (a Segmentation model also shows each object's mask).
 4. Click **Stop camera** when finished.
 
 Camera frames are processed on this computer only and are not saved in the Project. If the camera is disconnected or taken by another program, the app asks you to check it and press **Start camera** again; earlier results are kept.

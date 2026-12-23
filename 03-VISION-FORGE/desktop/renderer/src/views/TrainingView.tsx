@@ -183,6 +183,7 @@ export function lastEpochText(last: EpochMetrics): string {
 
 const trainOptions = () => call('train.options', {});
 const trainRuns = () => call('train.runs', {});
+const datasetVersions = () => call('dataset.versions', {});
 
 export function TrainingView({
   project,
@@ -196,6 +197,9 @@ export function TrainingView({
   const { value: runsNow, reload: reloadRuns } = useLoad(trainRuns);
   const loadQueue = useCallback(() => call('train.queue', {}), []);
   const { value: queueNow, reload: reloadQueue } = useLoad(loadQueue);
+  const { value: versionList } = useLoad(datasetVersions);
+  const versions = versionList?.versions ?? [];
+  const [versionId, setVersionId] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Partial<TrainConfig>>({});
   const [advanced, setAdvanced] = useState(false);
@@ -229,7 +233,7 @@ export function TrainingView({
     setStarting(true);
     setError(null);
     setNote(null);
-    const params: Partial<TrainConfig> & { queue?: boolean } = {};
+    const params: Partial<TrainConfig> & { queue?: boolean; version_id?: number } = {};
     if (config.architecture) params.architecture = config.architecture;
     if (config.epochs) params.epochs = config.epochs;
     if (advanced && advancedAllowed) {
@@ -238,6 +242,7 @@ export function TrainingView({
       if (optimizer) params.optimizer = optimizer;
       if (augment) params.augment = augment;
     }
+    if (versionId !== null && versions.some((v) => v.id === versionId)) params.version_id = versionId;
     if (queue) params.queue = true;
     const res = await call('train.start', params);
     setStarting(false);
@@ -373,6 +378,32 @@ export function TrainingView({
                 ))}
               </div>
             </div>
+            {versions.length > 0 && (
+              <label className="bt-field">
+                <span className="bt-label">{tr('ข้อมูลที่ใช้ Train', 'Data to train on')}</span>
+                <select
+                  className="bt-select"
+                  value={versionId ?? ''}
+                  onChange={(e) => {
+                    setVersionId(e.target.value === '' ? null : Number(e.target.value));
+                  }}
+                  data-testid="training-version"
+                >
+                  <option value="">{tr('Annotation ปัจจุบัน', 'Current annotations')}</option>
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {tr('เวอร์ชัน', 'Version')} {v.name} ({v.images} {tr('รูป', 'images')})
+                    </option>
+                  ))}
+                </select>
+                <span className="bt-caption">
+                  {tr(
+                    'เวอร์ชันใช้รูป Annotation และการแบ่งชุดตามที่บันทึกไว้ ผลจึงเทียบกันได้แม้แก้ Annotation ภายหลัง',
+                    'A version uses its saved images, annotations and split, so results stay comparable after later edits',
+                  )}
+                </span>
+              </label>
+            )}
             {advancedAllowed ? (
               <details
                 className="training__advanced"

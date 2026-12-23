@@ -504,18 +504,47 @@ export type QualityIssue = 'blurry' | 'dark' | 'bright' | 'low_contrast' | 'smal
 
 /** BT-04.03.14 / 16: balance and leakage. */
 export interface DatasetAnalysis {
-  per_class: { class_id: number; name: string; count: number }[];
+  /** Classification: images per class. Detection / Segmentation (B-04): objects per class, `images` = pictures. */
+  per_class: { class_id: number; name: string; count: number; images?: number }[];
   labeled: number;
   imbalance_ratio: number | null;
   warnings: {
-    code: 'imbalanced' | 'minority' | 'empty';
+    code: 'imbalanced' | 'minority' | 'empty' | 'unannotated' | 'invalid' | 'pending';
     class_id?: number;
     ratio?: number;
     share?: number;
+    count?: number;
+    counts?: Partial<Record<ShapeProblem, number>>;
   }[];
   groups: number;
   leakage: { by_image: number; by_session: number };
   quality_checked: boolean;
+  task?: OpenProjectInfo['task'];
+  images?: number;
+  annotated?: number;
+  unannotated?: number;
+  /** Train / Val / Test a version saved now would get (split by image). */
+  split?: Partial<Record<'train' | 'val' | 'test', number>>;
+  shapes?: ShapeStats;
+}
+
+/** B-04 problems in drawn shapes that hurt training. */
+export type ShapeProblem = 'tiny' | 'outside' | 'degenerate' | 'missing_mask' | 'duplicate';
+
+export interface Spread {
+  min: number;
+  median: number;
+  max: number;
+}
+
+/** B-04 what was drawn in a Detection / Segmentation Project (usable shapes only). */
+export interface ShapeStats {
+  objects: Record<'box' | 'polygon' | 'mask', number>;
+  boxes: { count: number; width: Spread | null; height: Spread | null; area_share: Spread | null };
+  polygon_points: Spread | null;
+  invalid: Record<ShapeProblem, number>;
+  pending_suggestions: number;
+  rejected: number;
 }
 
 /** BT-04.03.18 frozen dataset version. */

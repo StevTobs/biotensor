@@ -288,7 +288,11 @@ class TrainingService:
             rows, objects = self._shape_rows(conn)
             if snap is not None:
                 fixed_split = {it["image_id"]: it["split"] for it in snap["items"]}
-                rows = [r for r in rows if r[0] in fixed_split]
+                if any("objects" in it for it in snap["items"]):
+                    # B-04: the shapes as they were when the version was saved, not as they are now
+                    rows, objects = self._version_shapes(conn, snap, names)
+                else:  # a version saved before B-04 kept only the split
+                    rows = [r for r in rows if r[0] in fixed_split]
         elif snap is not None:
             by_name = {n.casefold(): i for i, n in names.items()}
             info = {r[0]: r[1:] for r in conn.execute("SELECT id, path, sha256 FROM image WHERE status = 'ok'")}
@@ -422,6 +426,28 @@ class TrainingService:
                                                      "mask_path": mask_path})
         info = conn.execute("SELECT id, path, sha256 FROM image WHERE status = 'ok' ORDER BY id").fetchall()
         rows = [(r[0], r[1], r[2], primary_class(objects[r[0]])) for r in info if r[0] in objects]
+        return rows, objects
+
+    @staticmethod
+    def _version_shapes(conn: sqlite3.Connection, snap: dict[str, Any],
+                        names: dict[int, str]) -> tuple[list[tuple[Any, ...]], dict[int, list[dict[str, Any]]]]:
+        """Images and shapes of a frozen version (dataset_tools.build_version) in _shape_rows' form. Classes are
+        matched by name; an object whose class was deleted since is left out, as Classification does."""
+        by_name = {n.casefold(): i for i, n in names.items()}
+        info = {r[0]: r[1:] for r in conn.execute("SELECT id, path, sha256 FROM image WHERE status = 'ok'")}
+        objects: dict[int, list[dict[str, Any]]] = {}
+        for it in snap["items"]:
+            if it["image_id"] not in info:
+                continue
+            for o in it.get("objects", []):
+                cid = by_name.get(str(o["class"]).casefold())
+                if cid is None:
+                    continue
+                geo = o.get("points") if o["kind"] == "polygon" else o.get("box")
+                objects.setdefault(it["image_id"], []).append({
+                    "class_id": cid, "kind": o["kind"], "geometry": json.dumps(geo) if geo is not None else None,
+                    "mask_path": o.get("mask")})
+        rows = [(i, *info[i], primary_class(objs)) for i, objs in sorted(objects.items())]
         return rows, objects
 
     @staticmethod

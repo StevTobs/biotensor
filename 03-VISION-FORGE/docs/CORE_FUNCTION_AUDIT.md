@@ -37,7 +37,7 @@
 | Dataset | Import รูป / โฟลเดอร์ / วิดีโอ, ซ้ำ, ไฟล์เสีย | WORKING | host tests · E2E import ในแอปจริง | |
 | Dataset | Class CRUD, Stats, Split 70/15/15 | WORKING | host tests | |
 | Dataset | Import Annotation (YOLO / COCO / VOC / ImageFolder) | WORKING (host) | test_dataset_tools | |
-| Dataset | Analysis / Versions (freeze) / Export Dataset | PARTIAL | code `dataset_tools.py:400` อ่านเฉพาะ `kind='label'` | Detection / Segmentation ได้ผลว่าง · Export เป็น ImageFolder อย่างเดียว · UI ไม่ส่ง `version_id` ไป Train (B-04) |
+| Dataset | Analysis / Versions (freeze) / Export Dataset | WORKING | host tests · E2E `dataset-manage` ในแอปจริง 3 task (B-04) | Det / Seg Export เป็น COCO · ยังไม่มีการลบเวอร์ชัน |
 | Dataset | ตรวจไฟล์รูปที่หายจากดิสก์ | PARTIAL | code | เจอเฉพาะตอนเปิดรูปหรือรัน Quality |
 | Annotation | Classification label | WORKING (host + unit) | host tests · desktop unit | E2E (`pipeline.e2e.ts`) ต้องใช้ weights |
 | Annotation | Detection box: สร้าง / แก้ / ลบ / undo / redo / copy | WORKING | E2E annotation-shapes (SQLite ตรงกับจอ) | |
@@ -107,6 +107,18 @@ Detection ครบวงจรผ่าน Electron UI จริง (`desktop/t
 - รอบ 2 ล้ม 1 เทสต์จากความคาดหวังผิดของเทสต์: ปิดระหว่าง Train ได้สถานะ `completed` ซึ่งเป็นการออกแบบของ Engine (STOP หลัง epoch แรกเก็บโมเดลดีสุด) ไม่ใช่ defect · รอบ 1 เทสต์ Train ล้มเพราะ early stop จบก่อนปิด (เพิ่ม `patience`)
 - ข้อสังเกต: รอบ 1 เทสต์ `project.lock` พบหน้าต่างอยู่ที่หน้า Evaluation โดยไม่มีโค้ดใดพาไป (คล้ายรอบ 3 ของ B-11) รอบ 2–3 ไม่เกิด ยังไม่ทราบสาเหตุ
 - หลักฐาน: `qa-runs/core-audit-20261222/runs/project-reopen-r1..r3/`, `runs/b06-repro/`
+
+## อัปเดตหลัง B-04 (2026-12-24)
+
+- **ปัญหาเดิม**: Analysis / Freeze / Export อ่านเฉพาะป้าย Classification · Det / Seg ได้ผลว่าง และ Freeze ล้มด้วยข้อความ "ไม่พบไฟล์รูปภาพ" (2107) ที่ผิด · Train จากเวอร์ชันของ Det / Seg ใช้การแบ่งชุดของเวอร์ชันแต่ใช้ shapes ปัจจุบัน (เวอร์ชันไม่คงที่) · Mask ที่ไม่ถูกอ้างอิงถูกลบ เวอร์ชันจึงอ้างไฟล์ที่หายได้ · UI ไม่มีทางเลือก Train จากเวอร์ชัน
+- **แก้** (`host/dataset_tools.py`, `training.py`, `DatasetTools.tsx`, `TrainingView.tsx`):
+  - Analysis ของ Det / Seg นับวัตถุต่อ Class (และจำนวนรูป), รูปที่ยังไม่วาด, ขนาดกรอบ, จุดต่อ Polygon, Annotation ผิด (เล็กเกิน เลยขอบ Polygon ไม่มีพื้นที่ Mask หาย ซ้อนกัน), ข้อเสนอโมเดลที่ยังไม่ตรวจ / ถูกปฏิเสธ (ไม่นับ) และ Train / Val / Test ที่จะได้ · ปุ่ม "คำนวณใหม่"
+  - Version ของ Det / Seg เก็บ shapes ทุกชิ้น (ชื่อ Class + geometry) และคัดลอก Mask ไป `versions/<id>-masks/` พร้อม SHA-256 · เขียน snapshot แบบ atomic · ล้มกลางทาง = ไม่เหลือแถว / ไฟล์ครึ่ง ๆ · ไม่มีอะไรวาด = 2202 `nothing_annotated` ข้อความตาม task
+  - Export ของ Det / Seg เป็น COCO (รูปแบบที่ระบบนำเข้าได้อยู่แล้ว): `images/<ชุด>/`, `annotations/instances_<ชุด>.json`, Class id ตามลำดับ Project, Polygon, Mask เป็น RLE แบบ column-major, `dataset.json` บอกสิ่งที่ไม่รวม · Classification คง ImageFolder
+  - Train จากเวอร์ชันใช้ shapes ของเวอร์ชัน (เวอร์ชันก่อน B-04 ที่ไม่มี shapes ใช้ shapes ปัจจุบันเหมือนเดิม) · หน้า Training มีตัวเลือก "ข้อมูลที่ใช้ Train"
+- **ทดสอบ**: host 10 เทสต์ใหม่ (`test_dataset_tools_shapes.py`) + ชุดเต็ม 514 ผ่าน · renderer 5 เทสต์ใหม่ ชุดเต็มผ่าน · E2E `dataset-manage` ในแอปจริง (วาดด้วยเมาส์ รวมพู่กัน Mask, คำนวณใหม่, บันทึกเวอร์ชัน, Export ตรวจไฟล์บนดิสก์เทียบกับที่วาด, Det เริ่ม Train จากเวอร์ชันผ่าน UI แล้วตรวจ manifest) รอบ 3–4 ผ่าน 3/3 · รอบ 1–2 ล้มจากเทสต์เอง (การเลือกหลายรูปด้วยคีย์บอร์ด, manifest ไม่มี `image_id`)
+- ข้อจำกัด: ยังไม่มีการลบเวอร์ชัน (ไฟล์ Mask ของเวอร์ชันจึงอยู่ถาวร) · หน้า Dataset ไม่คำนวณใหม่เองหลังติดป้าย (ต้องกดปุ่ม; หน้า `DatasetView.tsx` มีงานค้างของ Agent อื่น)
+- หลักฐาน: `qa-runs/core-audit-20261222/runs/dataset-manage-r1..r4/`
 
 ## ข้อสังเกตอื่น
 

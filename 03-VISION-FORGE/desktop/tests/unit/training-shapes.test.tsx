@@ -112,6 +112,32 @@ describe('Training page for detection projects', () => {
     expect(sent['architecture']).toBe('fasterrcnn_mobilenet_v3_large_fpn');
   });
 
+  it('trains on a saved dataset version when one is chosen (B-04)', async () => {
+    const version = {
+      id: 3,
+      name: 'v1',
+      split_by: 'session' as const,
+      seed: 42,
+      created_at: '2026-12-24T01:00:00Z',
+      sha256: 'b'.repeat(64),
+      images: 9,
+      runs: 0,
+      split: { train: 7, val: 1, test: 1 },
+    };
+    const work = setup(workBridge(fakeWork({ options: OPTIONS, versions: [version] })));
+    render(<TrainingView project={openProject({ task: 'detection' })} license={ctx(PRO)} />);
+    const pick = await screen.findByTestId('training-version');
+    expect(pick).toHaveTextContent('v1 (9 รูป)');
+    await userEvent.click(screen.getByTestId('training-start'));
+    await waitFor(() => expect(work.state.calls.some((c) => c.method === 'train.start')).toBe(true));
+    expect(work.state.calls.find((c) => c.method === 'train.start')?.params).not.toHaveProperty('version_id');
+    work.state.calls.length = 0;
+    await userEvent.selectOptions(pick, '3');
+    await userEvent.click(screen.getByTestId('training-start'));
+    await waitFor(() => expect(work.state.calls.some((c) => c.method === 'train.start')).toBe(true));
+    expect(work.state.calls.find((c) => c.method === 'train.start')?.params).toMatchObject({ version_id: 3 });
+  });
+
   it('sends the optimizer and augmentation chosen in Advanced Mode', async () => {
     const work = setup(workBridge(fakeWork({ options: OPTIONS })));
     render(<TrainingView project={openProject({ task: 'detection' })} license={ctx(PRO)} />);

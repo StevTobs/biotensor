@@ -258,6 +258,16 @@ export function workErrorMessage(error: ForgeError): string {
             `Every Class needs at least ${n} labeled images (not enough: ${names})`,
           );
     }
+    if (error.reason === 'nothing_annotated')
+      return shapes
+        ? t(
+            'ยังไม่มีวัตถุที่วาดไว้ จึงบันทึกเวอร์ชันไม่ได้ วาดกรอบหรือ Polygon ก่อน',
+            'Nothing is drawn yet, so there is no version to save. Draw boxes or polygons first',
+          )
+        : t(
+            'ยังไม่มีรูปที่ติดป้าย จึงบันทึกเวอร์ชันไม่ได้ ติดป้ายรูปก่อน',
+            'No image is labeled yet, so there is no version to save. Label images first',
+          );
     if (error.reason === 'import_running')
       return t('รอให้นำเข้ารูปภาพเสร็จก่อน', 'Wait for the image import to finish');
     if (error.reason === 'split')

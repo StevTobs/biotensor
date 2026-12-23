@@ -11,6 +11,8 @@ import type {
   OpenProjectInfo,
   QualityIssue,
   QualityReport,
+  ShapeProblem,
+  Spread,
 } from '../../../shared/ipc';
 import { imageUrl } from '../../../shared/ipc';
 import { formatDateTime } from '../license/messages';
@@ -32,6 +34,17 @@ const FORMATS: { id: AnnotationFormat; label: string; tasks: OpenProjectInfo['ta
   { id: 'coco', label: 'COCO (.json)', tasks: ['detection', 'instance-segmentation'] },
   { id: 'voc', label: 'Pascal VOC (.xml)', tasks: ['detection'] },
 ];
+
+const PROBLEM: Record<ShapeProblem, () => string> = {
+  tiny: () => t('เล็กเกินไป (ด้านใดด้านหนึ่งต่ำกว่า 4 px)', 'Too small (a side under 4 px)'),
+  outside: () => t('เลยขอบรูป', 'Outside the image'),
+  degenerate: () => t('Polygon ไม่มีพื้นที่', 'Polygon with no area'),
+  missing_mask: () => t('ไฟล์ Mask หาย', 'Mask file missing'),
+  duplicate: () => t('ซ้อนกันเกือบทั้งหมด (Class เดียวกัน)', 'Almost fully overlapping (same Class)'),
+};
+
+const spread = (s: Spread | null, unit = '') =>
+  s ? `${String(s.min)}${unit} / ${String(s.median)}${unit} / ${String(s.max)}${unit}` : '–';
 
 const qualityReport = () => call('dataset.qualityReport', {});
 const analysis = () => call('dataset.analysis', {});
@@ -64,7 +77,25 @@ export function DatasetToolsPanel({
     setJobId(null);
     if (j.status === 'failed' && j.error) setError(j.error);
     else if (j.status === 'completed') {
-      if (j.kind === 'dataset_export') setNote(tr('Export Dataset เสร็จแล้ว', 'Dataset exported'));
+      if (j.kind === 'dataset_export') {
+        const r = (j.result ?? {}) as { folder?: string; format?: string; left_out?: Record<string, number> };
+        const skipped = Object.values(r.left_out ?? {}).reduce((a, b) => a + b, 0);
+        setNote(
+          [
+            tr('Export Dataset เสร็จแล้ว', 'Dataset exported'),
+            r.format === 'coco' ? 'COCO' : null,
+            r.folder ?? null,
+            skipped
+              ? tr(
+                  `ไม่ได้รวม ${String(skipped)} รายการ (ยังไม่ตรวจ ถูกปฏิเสธ หรือไฟล์หาย: ดู dataset.json)`,
+                  `${String(skipped)} left out (unchecked, rejected or missing files: see dataset.json)`,
+                )
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        );
+      }
       if (j.kind === 'import') setNote(tr('นำเข้าเสร็จแล้ว', 'Import finished'));
     }
     reloadReport();
@@ -73,6 +104,7 @@ export function DatasetToolsPanel({
     onChanged();
   });
   const busy = jobId !== null || job?.status === 'running';
+  const shapeTask = project.task !== 'classification';
 
   const run = async (p: Promise<ForgeResult<{ job_id: string }> | null> | undefined) => {
     setError(null);
@@ -90,6 +122,7 @@ export function DatasetToolsPanel({
       setVName('');
       setNote(tr(`สร้างเวอร์ชันแล้ว (${String(res.value.id)})`, `Version created (${String(res.value.id)})`));
       reloadVersions();
+      reloadStats();
     } else setError(res.error);
   };
 
@@ -237,14 +270,53 @@ export function DatasetToolsPanel({
       <h3 className="bt-h4">
         {tr('ความสมดุลของ Class และการรั่วไหลของข้อมูล', 'Class balance and data leakage')}
       </h3>
+      <div className="dataset-tools__row">
+        <button
+          type="button"
+          className="bt-btn bt-btn--ghost bt-btn--sm"
+          onClick={reloadStats}
+          data-testid="tools-analysis-refresh"
+        >
+          {tr('คำนวณใหม่', 'Recount')}
+        </button>
+        <span className="bt-caption">
+          {tr(
+            'กดหลังติดป้ายหรือวาดเพิ่ม เพื่อดูตัวเลขล่าสุด',
+            'Press after labeling or drawing more to see the latest numbers',
+          )}
+        </span>
+      </div>
       {stats && (
         <div data-testid="tools-analysis">
+          {stats.images !== undefined && (
+            <p className="bt-caption" data-testid="tools-coverage">
+              {shapeTask
+                ? tr(
+                    `รูป ${String(stats.images)} · วาดวัตถุแล้ว ${String(stats.annotated ?? 0)} · ยังไม่วาด ${String(stats.unannotated ?? 0)}`,
+                    `Images ${String(stats.images)} · with objects ${String(stats.annotated ?? 0)} · none drawn ${String(stats.unannotated ?? 0)}`,
+                  )
+                : tr(
+                    `รูป ${String(stats.images)} · ติดป้ายแล้ว ${String(stats.annotated ?? 0)} · ยังไม่ติดป้าย ${String(stats.unannotated ?? 0)}`,
+                    `Images ${String(stats.images)} · labeled ${String(stats.annotated ?? 0)} · unlabeled ${String(stats.unannotated ?? 0)}`,
+                  )}
+              {stats.split &&
+                ` · Train / Val / Test ${String(stats.split.train ?? 0)} / ${String(stats.split.val ?? 0)} / ${String(stats.split.test ?? 0)}`}
+            </p>
+          )}
+          {shapeTask && (
+            <p className="bt-caption">
+              {tr('จำนวนวัตถุที่วาดต่อ Class (ในกี่รูป)', 'Objects drawn per Class (in how many images)')}
+            </p>
+          )}
           <ul className="dataset-tools__bars">
             {stats.per_class.map((c) => {
               const max = Math.max(1, ...stats.per_class.map((x) => x.count));
               return (
                 <li key={c.class_id}>
-                  <span className="dataset-tools__bar-label">{c.name}</span>
+                  <span className="dataset-tools__bar-label">
+                    {c.name}
+                    {shapeTask && c.images !== undefined && ` (${String(c.images)} ${tr('รูป', 'img')})`}
+                  </span>
                   <span
                     className="dataset-tools__bar"
                     style={{ width: `${String((c.count / max) * 100)}%` }}
@@ -254,6 +326,35 @@ export function DatasetToolsPanel({
               );
             })}
           </ul>
+          {stats.shapes && (
+            <div data-testid="tools-shapes">
+              <p className="bt-caption">
+                {tr('กรอบ', 'Boxes')} {stats.shapes.objects.box} · Polygon {stats.shapes.objects.polygon} ·
+                Mask {stats.shapes.objects.mask}
+                {stats.shapes.boxes.count > 0 &&
+                  ` · ${tr('กว้าง ต่ำสุด/กลาง/สูงสุด', 'width min/median/max')} ${spread(stats.shapes.boxes.width, ' px')} · ${tr('สูง', 'height')} ${spread(stats.shapes.boxes.height, ' px')}`}
+                {stats.shapes.polygon_points &&
+                  ` · ${tr('จุดต่อ Polygon', 'points per polygon')} ${spread(stats.shapes.polygon_points)}`}
+              </p>
+              {Object.values(stats.shapes.invalid).some((n) => n > 0) && (
+                <div className="bt-alert bt-alert--warning" data-testid="tools-invalid">
+                  {tr('Annotation ที่ควรแก้ก่อน Train', 'Annotations to fix before Training')}:{' '}
+                  {(Object.entries(stats.shapes.invalid) as [ShapeProblem, number][])
+                    .filter(([, n]) => n > 0)
+                    .map(([k, n]) => `${PROBLEM[k]()} ${String(n)}`)
+                    .join(' · ')}
+                </div>
+              )}
+              {stats.shapes.pending_suggestions > 0 && (
+                <p className="bt-caption" data-testid="tools-pending">
+                  {tr(
+                    `ข้อเสนอจากโมเดลที่ยังไม่ได้ตรวจ ${String(stats.shapes.pending_suggestions)} รายการ ไม่ถูกนับและไม่ใช้ Train จนกว่าจะยอมรับ`,
+                    `${String(stats.shapes.pending_suggestions)} model suggestions not checked yet: not counted or trained on until accepted`,
+                  )}
+                </p>
+              )}
+            </div>
+          )}
           {stats.imbalance_ratio !== null && (
             <p className="bt-caption">
               {tr('อัตราส่วน Class มากสุด / น้อยสุด', 'Largest / smallest class ratio')}: {stats.imbalance_ratio}
@@ -324,6 +425,17 @@ export function DatasetToolsPanel({
           {tr('Export Dataset ปัจจุบัน…', 'Export current dataset…')}
         </button>
       </div>
+      <p className="bt-caption" data-testid="tools-export-format">
+        {shapeTask
+          ? tr(
+              'Export เป็น COCO (images/ + annotations/instances_<ชุด>.json) พร้อม Class ของ Project ใช้นำเข้ากลับหรือกับเครื่องมืออื่นได้ เวอร์ชันจะใช้ Annotation ตอนที่บันทึกไว้',
+              "Exports COCO (images/ + annotations/instances_<set>.json) with the Project's Classes; it imports back here or into other tools. A version exports its annotations as they were when saved.",
+            )
+          : tr(
+              'Export เป็นโฟลเดอร์ <ชุด>/<Class>/<รูป> พร้อม labels.csv',
+              'Exports <set>/<Class>/<image> folders with labels.csv',
+            )}
+      </p>
       {(vlist?.versions ?? []).length > 0 && (
         <table className="bt-table dataset-tools__versions" data-testid="tools-versions">
           <thead>

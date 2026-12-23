@@ -34,6 +34,7 @@ from .jobs import Job, JobFailed, Jobs
 from .project_paths import inside
 from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
+from .shapes import box_iou, polygon_box, rle_encode
 
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm"}
 MAX_VIDEO_FRAMES = 5000
@@ -46,6 +47,9 @@ VERSION_EXISTS = "BT-ENG-2112"
 EXPORT_FAILED = "BT-ENG-2113"
 ANNOTATION_FORMAT = "BT-ENG-2114"  # the annotation files could not be read in the chosen format
 VIDEO_UNREADABLE = "BT-ENG-2115"
+DATASET_NOT_READY = "BT-ENG-2202"  # same code as training.py: nothing labelled / drawn yet
+SHAPE_TASKS = ("detection", "instance-segmentation")
+TINY_SIDE = 4  # px, as annotation.quality (shapes.py)
 _VERSION_NAME = re.compile(r"^[\w .()\-฀-๿]{1,80}$")
 
 
@@ -397,10 +401,73 @@ class DatasetTools:
 
     # ------------------------------------------------------------ balance (BT-04.03.14) and split preview (16-17)
 
-    def _labels(self, conn: sqlite3.Connection) -> dict[int, int]:
+    def _labels(self, conn: sqlite3.Connection, task: str = "classification") -> dict[int, int]:
+        """Image -> class of every usable image. Detection / Segmentation (B-04): images with at least one usable
+        shape, by their most frequent class (as training splits them); rejected shapes and unchecked model
+        suggestions do not count, as in training."""
+        if task in SHAPE_TASKS:
+            return {r[0]: r[3] for r in self._shape_rows(conn)[0]}
         return dict(conn.execute(
             "SELECT a.image_id, a.class_id FROM annotation a JOIN image i ON i.id = a.image_id JOIN class c "
             "ON c.id = a.class_id WHERE a.kind = 'label' AND i.status = 'ok' AND c.deleted = 0").fetchall())
+
+    @staticmethod
+    def _shape_rows(conn: sqlite3.Connection) -> tuple[list[tuple[Any, ...]], dict[int, list[dict[str, Any]]]]:
+        from .training import TrainingService
+
+        return TrainingService._shape_rows(conn)
+
+    def _shape_stats(self, folder: Path, conn: sqlite3.Connection,
+                     objects: dict[int, list[dict[str, Any]]]) -> dict[str, Any]:
+        """B-04: what was drawn (usable shapes only), its sizes, and the shapes that are wrong."""
+        sizes = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT id, width, height FROM image WHERE status = 'ok'")}
+        kinds = {"box": 0, "polygon": 0, "mask": 0}
+        widths: list[float] = []
+        heights: list[float] = []
+        shares: list[float] = []
+        points: list[int] = []
+        invalid = {"tiny": 0, "outside": 0, "degenerate": 0, "missing_mask": 0, "duplicate": 0}
+        for image_id, objs in objects.items():
+            w, h = sizes.get(image_id, (0, 0))
+            seen: list[tuple[int, list[float]]] = []
+            for o in objs:
+                kinds[o["kind"]] += 1
+                geo = json.loads(o["geometry"]) if o["geometry"] else None
+                if o["kind"] == "mask":
+                    mask = inside(folder, o["mask_path"]) if o["mask_path"] else None
+                    if mask is None or not mask.is_file():
+                        invalid["missing_mask"] += 1
+                        continue
+                if o["kind"] == "polygon":
+                    if not geo or len(geo) < 3 or _polygon_area(geo) <= 0:
+                        invalid["degenerate"] += 1
+                        continue
+                    points.append(len(geo))
+                    box = polygon_box(geo)
+                else:
+                    box = geo
+                if not box:
+                    continue
+                widths.append(box[2])
+                heights.append(box[3])
+                if w and h:
+                    shares.append(box[2] * box[3] / (w * h))
+                if box[2] < TINY_SIDE or box[3] < TINY_SIDE:
+                    invalid["tiny"] += 1
+                if box[0] < -0.5 or box[1] < -0.5 or box[0] + box[2] > w + 0.5 or box[1] + box[3] > h + 0.5:
+                    invalid["outside"] += 1
+                if any(c == o["class_id"] and box_iou(box, b) > 0.9 for c, b in seen):
+                    invalid["duplicate"] += 1
+                seen.append((o["class_id"], box))
+        excluded = dict(conn.execute(
+            "SELECT CASE WHEN a.review = 'rejected' THEN 'rejected' ELSE 'pending' END, COUNT(*) FROM annotation a "
+            "JOIN image i ON i.id = a.image_id WHERE i.status = 'ok' AND a.kind IN ('box', 'polygon', 'mask') "
+            "AND (a.review = 'rejected' OR (a.origin = 'model' AND a.review = 'none')) GROUP BY 1").fetchall())
+        return {"objects": kinds, "boxes": {"count": len(widths), "width": _spread(widths),
+                                             "height": _spread(heights), "area_share": _spread(shares, 4)},
+                "polygon_points": _spread([float(n) for n in points]),
+                "invalid": invalid, "pending_suggestions": excluded.get("pending", 0),
+                "rejected": excluded.get("rejected", 0)}
 
     def groups(self, folder: Path, conn: sqlite3.Connection) -> list[list[int]]:
         """Video / session sources plus near-duplicate clusters, merged."""
@@ -438,16 +505,32 @@ class DatasetTools:
         if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**31:
             raise RpcError(INVALID_PARAMS, "seed is out of range")
         conn = current.conn
-        labels = self._labels(conn)
-        names = dict(conn.execute("SELECT id, name FROM class WHERE deleted = 0").fetchall())
+        task = current.summary["task"]
+        shapes = task in SHAPE_TASKS
+        objects: dict[int, list[dict[str, Any]]] = {}
+        if shapes:  # B-04: Detection / Segmentation count drawn objects, not image labels
+            rows, objects = self._shape_rows(conn)
+            labels = {r[0]: r[3] for r in rows}
+        else:
+            labels = self._labels(conn)
+        names = dict(conn.execute("SELECT id, name FROM class WHERE deleted = 0 ORDER BY sort_order, id").fetchall())
         counts: dict[int, int] = {}
-        for c in labels.values():
-            counts[c] = counts.get(c, 0) + 1
-        per_class = [{"class_id": c, "name": names.get(c, ""), "count": counts.get(c, 0)} for c in names]
+        images_of: dict[int, set[int]] = {}
+        if shapes:
+            for image_id, objs in objects.items():
+                for o in objs:
+                    counts[o["class_id"]] = counts.get(o["class_id"], 0) + 1
+                    images_of.setdefault(o["class_id"], set()).add(image_id)
+        else:
+            for image_id, c in labels.items():
+                counts[c] = counts.get(c, 0) + 1
+                images_of.setdefault(c, set()).add(image_id)
+        per_class = [{"class_id": c, "name": names.get(c, ""), "count": counts.get(c, 0),
+                      "images": len(images_of.get(c, ()))} for c in names]
         present = [x["count"] for x in per_class if x["count"]]
         ratio = max(present) / min(present) if present else None
         total = sum(present)
-        warnings = []
+        warnings: list[dict[str, Any]] = []
         if ratio is not None and ratio >= 3:
             warnings.append({"code": "imbalanced", "ratio": round(ratio, 2)})
         for x in per_class:
@@ -455,6 +538,17 @@ class DatasetTools:
                 warnings.append({"code": "minority", "class_id": x["class_id"], "share": round(x["count"] / total, 3)})
             if x["count"] == 0:
                 warnings.append({"code": "empty", "class_id": x["class_id"]})
+        images = conn.execute("SELECT COUNT(*) FROM image WHERE status = 'ok'").fetchone()[0]
+        unannotated = images - len(labels)
+        if unannotated:
+            warnings.append({"code": "unannotated", "count": unannotated})
+        stats = self._shape_stats(current.path, conn, objects) if shapes else None
+        if stats:
+            bad = {k: v for k, v in stats["invalid"].items() if v}
+            if bad:
+                warnings.append({"code": "invalid", "counts": bad})
+            if stats["pending_suggestions"]:
+                warnings.append({"code": "pending", "count": stats["pending_suggestions"]})
         groups = self.groups(current.path, conn)
         from .training import stratified_split
 
@@ -463,11 +557,16 @@ class DatasetTools:
             by_class.setdefault(c, []).append(i)
         image_split = stratified_split(by_class, seed) if labels else {}
         session_split = group_split(labels, groups, seed) if labels else {}
-        return {"per_class": per_class, "labeled": total, "imbalance_ratio": round(ratio, 2) if ratio else None,
-                "warnings": warnings, "groups": len(groups),
-                "leakage": {"by_image": leakage_pairs(image_split, groups),
-                            "by_session": leakage_pairs(session_split, groups)},
-                "quality_checked": bool(self._read_quality(current.path)["images"])}
+        out = {"task": task, "images": images, "annotated": len(labels), "unannotated": unannotated,
+               "per_class": per_class, "labeled": total, "imbalance_ratio": round(ratio, 2) if ratio else None,
+               "warnings": warnings, "groups": len(groups),
+               "split": {s: sum(1 for v in image_split.values() if v == s) for s in ("train", "val", "test")},
+               "leakage": {"by_image": leakage_pairs(image_split, groups),
+                           "by_session": leakage_pairs(session_split, groups)},
+               "quality_checked": bool(self._read_quality(current.path)["images"])}
+        if stats:
+            out["shapes"] = stats
+        return out
 
     # ------------------------------------------------------------ versions (BT-04.03.18)
 
@@ -487,9 +586,18 @@ class DatasetTools:
         return {"versions": out}
 
     def build_version(self, conn: sqlite3.Connection, folder: Path, name: str, split_by: str,
-                      seed: int) -> tuple[int, dict[int, str], dict[int, int]]:
-        """Freezes the current labels and a split; also used by Training. Returns (version id, split, labels)."""
-        labels = self._labels(conn)
+                      seed: int, task: str = "classification") -> tuple[int, dict[int, str], dict[int, int]]:
+        """Freezes the current labels and a split; also used by Training. Returns (version id, split, labels).
+
+        Detection / Segmentation (B-04): the snapshot keeps every usable shape of every image (class name and
+        geometry; masks are copied to versions/<id>-masks/), so the version stays as it was when the drawings
+        change later. Training and Export from the version read these shapes."""
+        objects: dict[int, list[dict[str, Any]]] = {}
+        if task in SHAPE_TASKS:
+            rows_s, objects = self._shape_rows(conn)
+            labels = {r[0]: r[3] for r in rows_s}
+        else:
+            labels = self._labels(conn)
         if split_by == "session":
             split = group_split(labels, self.groups(folder, conn), seed)
         else:
@@ -502,22 +610,70 @@ class DatasetTools:
         shas = dict(conn.execute("SELECT id, sha256 FROM image WHERE status = 'ok'").fetchall())
         names = dict(conn.execute("SELECT id, name FROM class").fetchall())
         rows = sorted((i, shas[i], names[labels[i]], split[i]) for i in labels if i in shas)
-        sha = hashlib.sha256(json.dumps([r[1:] for r in rows], separators=(",", ":"),
-                                        ensure_ascii=False).encode()).hexdigest()
         now = _now()
-        with conn:
-            vid = conn.execute(
-                "INSERT INTO dataset_version (name, split_seed, split_by, ratios, created_at, manifest_sha256) "
-                "VALUES (?, ?, ?, ?, ?, ?)", (name, seed, split_by, json.dumps(RATIOS), now, sha)).lastrowid
-            conn.executemany("INSERT INTO dataset_item (version_id, image_id, split) VALUES (?, ?, ?)",
-                             [(vid, r[0], r[3]) for r in rows])
-        snap = folder / "versions" / f"{vid}.json"
-        snap.parent.mkdir(parents=True, exist_ok=True)
-        snap.write_text(json.dumps({"id": vid, "name": name, "created_at": now, "split_by": split_by, "seed": seed,
-                                    "sha256": sha, "items": [{"image_id": r[0], "sha256": r[1], "class": r[2],
-                                                              "split": r[3]} for r in rows]},
-                                   ensure_ascii=False), encoding="utf-8")
+        masks_dir: Path | None = None
+        snap: Path | None = None
+        try:
+            with conn:
+                vid = conn.execute(
+                    "INSERT INTO dataset_version (name, split_seed, split_by, ratios, created_at, manifest_sha256) "
+                    "VALUES (?, ?, ?, ?, ?, ?)", (name, seed, split_by, json.dumps(RATIOS), now, "")).lastrowid
+                items: list[dict[str, Any]] = []
+                for image_id, sha, cls, part in rows:
+                    item: dict[str, Any] = {"image_id": image_id, "sha256": sha, "class": cls, "split": part}
+                    if task in SHAPE_TASKS:
+                        if masks_dir is None:
+                            masks_dir = folder / "versions" / f"{vid}-masks"
+                        item["objects"] = self._frozen_objects(folder, masks_dir, names, objects[image_id])
+                    items.append(item)
+                sha = hashlib.sha256(json.dumps(
+                    [[it["sha256"], it["class"], it["split"], it.get("objects")] if task in SHAPE_TASKS
+                     else [it["sha256"], it["class"], it["split"]] for it in items],
+                    separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+                conn.execute("UPDATE dataset_version SET manifest_sha256 = ? WHERE id = ?", (sha, vid))
+                conn.executemany("INSERT INTO dataset_item (version_id, image_id, split) VALUES (?, ?, ?)",
+                                 [(vid, it["image_id"], it["split"]) for it in items])
+                snap = folder / "versions" / f"{vid}.json"
+                snap.parent.mkdir(parents=True, exist_ok=True)
+                tmp = snap.with_name(snap.name + ".part")
+                tmp.write_text(json.dumps({"id": vid, "name": name, "created_at": now, "split_by": split_by,
+                                           "seed": seed, "task": task, "sha256": sha, "items": items},
+                                          ensure_ascii=False), encoding="utf-8")
+                os.replace(tmp, snap)
+        except BaseException:
+            # nothing half-made is left: the rows roll back, the copied masks and the snapshot go
+            if masks_dir is not None:
+                shutil.rmtree(masks_dir, ignore_errors=True)
+            if snap is not None:
+                snap.with_name(snap.name + ".part").unlink(missing_ok=True)
+                snap.unlink(missing_ok=True)
+            raise
         return int(vid), split, labels
+
+    @staticmethod
+    def _frozen_objects(folder: Path, masks_dir: Path, names: dict[int, str],
+                        objs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for o in objs:
+            frozen: dict[str, Any] = {"class": names[o["class_id"]], "kind": o["kind"]}
+            geo = json.loads(o["geometry"]) if o["geometry"] else None
+            if o["kind"] == "polygon":
+                frozen["points"] = geo
+            elif o["kind"] == "box":
+                frozen["box"] = geo
+            else:
+                src = inside(folder, o["mask_path"]) if o["mask_path"] else None
+                if src is None or not src.is_file():
+                    continue  # its file is already gone: analysis reports it as missing_mask
+                masks_dir.mkdir(parents=True, exist_ok=True)
+                target = masks_dir / Path(o["mask_path"]).name
+                shutil.copy2(src, target)
+                frozen["mask"] = target.relative_to(folder).as_posix()
+                frozen["mask_sha256"] = _sha_of(target)
+                if geo:
+                    frozen["box"] = geo
+            out.append(frozen)
+        return out
 
     def freeze(self, params: dict[str, Any]) -> dict[str, Any]:
         current, _st = self.projects.require_writable()
@@ -529,11 +685,14 @@ class DatasetTools:
         if split_by not in ("image", "session") or not isinstance(seed, int) or isinstance(seed, bool):
             raise RpcError(INVALID_PARAMS, "split_by or seed is invalid")
         conn = current.conn
+        task = current.summary["task"]
         if conn.execute("SELECT 1 FROM dataset_version WHERE name = ?", (name.strip(),)).fetchone():
             raise app_error(VERSION_EXISTS, "a version with this name already exists")
-        if not self._labels(conn):
-            raise app_error(NOTHING_TO_IMPORT, "label some images first")
-        vid, split, _labels = self.build_version(conn, current.path, name.strip(), split_by, seed)
+        if not self._labels(conn, task):
+            # B-04: was BT-ENG-2107 ("no image files"), and a Detection / Segmentation Project always got it
+            raise app_error(DATASET_NOT_READY, "nothing is labelled or drawn yet", reason="nothing_annotated",
+                            task=task)
+        vid, split, _labels = self.build_version(conn, current.path, name.strip(), split_by, seed, task)
         counts = {s: sum(1 for v in split.values() if v == s) for s in ("train", "val", "test")}
         log("dataset_version_created", version=vid, split_by=split_by, images=len(split))
         return {"id": vid, "split": counts}
@@ -547,6 +706,8 @@ class DatasetTools:
             raise RpcError(INVALID_PARAMS, "dest must be a folder")
         version_id = params.get("version_id")
         conn = current.conn
+        task = current.summary["task"]
+        snap = None
         if version_id is not None:
             if not isinstance(version_id, int) or isinstance(version_id, bool):
                 raise RpcError(INVALID_PARAMS, "version_id must be an integer")
@@ -557,14 +718,8 @@ class DatasetTools:
                 if (current.path / "versions" / f"{version_id}.json").is_file() else None
             if snap is None:
                 raise app_error(VERSION_NOT_FOUND, "the dataset version snapshot is missing")
-            paths = dict(conn.execute("SELECT id, path FROM image").fetchall())
-            items = [(it["image_id"], paths.get(it["image_id"]), it["class"], it["split"]) for it in snap["items"]]
             label = str(vrow[0])
         else:
-            labels = self._labels(conn)
-            names = dict(conn.execute("SELECT id, name FROM class").fetchall())
-            rows = conn.execute("SELECT id, path FROM image WHERE status = 'ok'").fetchall()
-            items = [(i, p, names[labels[i]] if i in labels else None, None) for i, p in rows]
             label = current.summary["name"]
         safe = re.sub(r"[^\w\-฀-๿]+", "_", label)[:60].strip("_") or "dataset"
         target = dest / f"{safe}-dataset"
@@ -573,6 +728,20 @@ class DatasetTools:
             target = dest / f"{safe}-dataset-{n}"
             n += 1
         folder = current.path
+        if task in SHAPE_TASKS:  # B-04: boxes / polygons / masks as COCO, not class folders
+            coco = self._coco_plan(folder, conn, snap)
+            return {"job_id": self.jobs.start("dataset_export", str(folder),
+                                              lambda job: self._write_coco(job, folder, target, coco, label,
+                                                                           task)).id,
+                    "folder": str(target)}
+        if snap is not None:
+            paths = dict(conn.execute("SELECT id, path FROM image").fetchall())
+            items = [(it["image_id"], paths.get(it["image_id"]), it["class"], it["split"]) for it in snap["items"]]
+        else:
+            labels = self._labels(conn)
+            names = dict(conn.execute("SELECT id, name FROM class").fetchall())
+            rows = conn.execute("SELECT id, path FROM image WHERE status = 'ok'").fetchall()
+            items = [(i, p, names[labels[i]] if i in labels else None, None) for i, p in rows]
 
         def work(job: Job) -> dict[str, Any] | None:
             part = target.with_name(target.name + ".part")
@@ -611,6 +780,126 @@ class DatasetTools:
             return {"folder": str(target), "images": len(rows_out)}
 
         return {"job_id": self.jobs.start("dataset_export", str(folder), work).id, "folder": str(target)}
+
+    def _coco_plan(self, folder: Path, conn: sqlite3.Connection,
+                   snap: dict[str, Any] | None) -> dict[str, Any]:
+        """What a Detection / Segmentation export writes (read now, on the RPC thread): images with their split and
+        objects. A version exports the shapes it froze; a version made before B-04 has none stored, so the current
+        usable shapes of its images are used and the export says so."""
+        info = {r[0]: (r[1], r[2], r[3]) for r in conn.execute(
+            "SELECT id, path, width, height FROM image WHERE status = 'ok'")}
+        classes = [r[0] for r in conn.execute("SELECT name FROM class WHERE deleted = 0 ORDER BY sort_order, id")]
+        names = dict(conn.execute("SELECT id, name FROM class").fetchall())
+        _rows, current_objs = self._shape_rows(conn)
+
+        def live(image_id: int) -> list[dict[str, Any]]:
+            return self._frozen_objects_live(names, current_objs.get(image_id, []))
+
+        images: list[dict[str, Any]] = []
+        source = "current"
+        if snap is None:
+            for image_id in sorted(info):
+                images.append({"image_id": image_id, "split": None, "objects": live(image_id)})
+        else:
+            stored = any("objects" in it for it in snap["items"])
+            source = "version" if stored else "current_shapes_of_version_images"
+            for it in snap["items"]:
+                if it["image_id"] in info:
+                    images.append({"image_id": it["image_id"], "split": it["split"],
+                                   "objects": it["objects"] if stored else live(it["image_id"])})
+        for im in images:
+            im["path"], im["width"], im["height"] = info[im["image_id"]]
+        # a class in a frozen version that was deleted later still gets its category
+        for im in images:
+            for o in im["objects"]:
+                if o["class"] not in classes:
+                    classes.append(o["class"])
+        excluded = conn.execute(
+            "SELECT COUNT(*) FROM annotation a JOIN image i ON i.id = a.image_id WHERE i.status = 'ok' "
+            "AND a.kind IN ('box', 'polygon', 'mask') AND (a.review = 'rejected' "
+            "OR (a.origin = 'model' AND a.review = 'none'))").fetchone()[0] if snap is None else 0
+        return {"images": images, "classes": classes, "source": source, "excluded": excluded}
+
+    @staticmethod
+    def _frozen_objects_live(names: dict[int, str], objs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for o in objs:
+            geo = json.loads(o["geometry"]) if o["geometry"] else None
+            frozen: dict[str, Any] = {"class": names[o["class_id"]], "kind": o["kind"]}
+            if o["kind"] == "polygon":
+                frozen["points"] = geo
+            elif o["kind"] == "box":
+                frozen["box"] = geo
+            else:
+                frozen["mask"] = o["mask_path"]
+                if geo:
+                    frozen["box"] = geo
+            out.append(frozen)
+        return out
+
+    @staticmethod
+    def _write_coco(job: Job, folder: Path, target: Path, plan: dict[str, Any], label: str,
+                    task: str) -> dict[str, Any] | None:
+        """COCO instances (the format the Dataset tools import): images/<split>/<id>.<ext> and
+        annotations/instances_<split>.json; boxes [x, y, w, h] in pixels, polygons as flat lists, masks as
+        uncompressed RLE (column-major counts, as COCO defines). Category ids are 1.. in the Project's class order."""
+        part = target.with_name(target.name + ".part")
+        cat_id = {name: k + 1 for k, name in enumerate(plan["classes"])}
+        categories = [{"id": cat_id[nm], "name": nm, "supercategory": "object"} for nm in plan["classes"]]
+        per_split: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        missing = {"images": 0, "masks": 0}
+        written = 0
+        ann_id = 0
+        try:
+            part.mkdir(parents=True)
+            total = max(len(plan["images"]), 1)
+            for k, im in enumerate(plan["images"]):
+                if job.cancel.is_set():
+                    shutil.rmtree(part, ignore_errors=True)
+                    return None
+                src = inside(folder, im["path"])
+                if src is None or not src.is_file():
+                    missing["images"] += 1
+                    continue
+                split = im["split"] or "all"
+                bucket = per_split.setdefault(split, {"images": [], "annotations": []})
+                sub = part / "images" / split
+                sub.mkdir(parents=True, exist_ok=True)
+                name = f"{im['image_id']}{Path(im['path']).suffix}"
+                shutil.copy2(src, sub / name)
+                written += 1
+                bucket["images"].append({"id": im["image_id"], "file_name": name, "width": im["width"],
+                                         "height": im["height"]})
+                for o in im["objects"]:
+                    ann = _coco_annotation(folder, o, im["width"], im["height"])
+                    if ann is None:
+                        missing["masks"] += 1
+                        continue
+                    ann_id += 1
+                    bucket["annotations"].append({"id": ann_id, "image_id": im["image_id"],
+                                                  "category_id": cat_id[o["class"]], "iscrowd": 0, **ann})
+                job.progress = (k + 1) / total
+            (part / "annotations").mkdir()
+            for split, data in per_split.items():
+                (part / "annotations" / f"instances_{split}.json").write_text(json.dumps(
+                    {"info": {"description": label, "date_created": _now()}, "images": data["images"],
+                     "annotations": data["annotations"], "categories": categories},
+                    ensure_ascii=False), encoding="utf-8")
+            (part / "dataset.json").write_text(json.dumps({
+                "format": "biotensor-coco", "version": 1, "exported_at": _now(), "source": label, "task": task,
+                "images": written, "annotations": ann_id, "splits": {s: len(d["images"]) for s, d in per_split.items()},
+                "classes": [{"category_id": c["id"], "name": c["name"]} for c in categories],
+                "shapes_from": plan["source"], "left_out": {**missing, "unchecked_or_rejected": plan["excluded"]},
+                "layout": "images/<split>/<image>, annotations/instances_<split>.json (COCO); split is 'all' when "
+                          "exported without a dataset version"}, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(part, target)
+        except OSError as exc:
+            shutil.rmtree(part, ignore_errors=True)
+            raise JobFailed(EXPORT_FAILED, "the dataset could not be written (disk full or no permission?)",
+                            errno=getattr(exc, "errno", None)) from None
+        log("dataset_exported", images=written, annotations=ann_id, format="coco")
+        return {"folder": str(target), "images": written, "annotations": ann_id, "format": "coco",
+                "left_out": {**missing, "unchecked_or_rejected": plan["excluded"]}}
 
     # ------------------------------------------------------------ video (BT-04.03.03-04)
 
@@ -839,6 +1128,47 @@ class DatasetTools:
                 "dataset.analysis": self.analysis, "dataset.versions": self.versions,
                 "dataset.freeze": self.freeze, "dataset.export": self.export,
                 "dataset.importVideo": self.import_video, "dataset.importAnnotations": self.import_annotations}
+
+
+def _coco_annotation(folder: Path, o: dict[str, Any], width: int, height: int) -> dict[str, Any] | None:
+    """bbox / area / segmentation of one object; None when its mask file is gone."""
+    if o["kind"] == "polygon":
+        pts = o["points"]
+        x, y, w, h = polygon_box(pts)
+        return {"bbox": [x, y, w, h], "area": _polygon_area(pts),
+                "segmentation": [[c for p in pts for c in p]]}
+    if o["kind"] == "box":
+        x, y, w, h = o["box"]
+        return {"bbox": [x, y, w, h], "area": w * h, "segmentation": []}
+    src = inside(folder, o.get("mask")) if o.get("mask") else None
+    if src is None or not src.is_file():
+        return None
+    with Image.open(src) as m:
+        mask = m.convert("L")
+    if mask.size != (width, height):
+        return None
+    counts = rle_encode(mask.transpose(Image.Transpose.TRANSPOSE))["counts"]  # column-major runs (COCO)
+    area = sum(counts[1::2])
+    box = o.get("box") or list(mask.getbbox() or (0, 0, 0, 0))
+    if not o.get("box") and box:
+        box = [box[0], box[1], box[2] - box[0], box[3] - box[1]]
+    return {"bbox": box, "area": area, "segmentation": {"size": [height, width], "counts": counts}}
+
+
+def _polygon_area(points: list[list[float]]) -> float:
+    n = len(points)
+    return abs(sum(points[k][0] * points[(k + 1) % n][1] - points[(k + 1) % n][0] * points[k][1]
+                   for k in range(n))) / 2
+
+
+def _spread(values: list[float], digits: int = 1) -> dict[str, float] | None:
+    """min / median / max, or None when there is nothing to describe."""
+    if not values:
+        return None
+    v = sorted(values)
+    mid = len(v) // 2
+    median = v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
+    return {"min": round(v[0], digits), "median": round(median, digits), "max": round(v[-1], digits)}
 
 
 def _sha_of(path: Path) -> str:

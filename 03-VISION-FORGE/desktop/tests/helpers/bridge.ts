@@ -6,6 +6,7 @@ import type {
   FlowGraph,
   AppInfo,
   BenchmarkResult,
+  DatasetAnalysis,
   DatasetVersion,
   QualityReport,
   RunDetail,
@@ -261,6 +262,8 @@ export interface FakeWork {
   hardware?: HardwareInfo;
   quality?: QualityReport;
   versions?: DatasetVersion[];
+  /** B-04 analysis to return instead of the one counted from the images' class labels. */
+  analysis?: DatasetAnalysis;
   /** BT-04.04 shapes per image id (sample data). */
   shapes?: Map<number, Shape[]>;
   /** BT-04.05 / 04.06 sample run detail and queue */
@@ -489,6 +492,7 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
       case 'dataset.qualityReport':
         return state.quality ?? { assessed_at: null };
       case 'dataset.analysis': {
+        if (state.analysis) return state.analysis;
         const per = state.classes.map((c) => ({
           class_id: c.id,
           name: c.name,

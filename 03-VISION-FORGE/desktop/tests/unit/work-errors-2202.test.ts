@@ -41,6 +41,15 @@ describe('BT-ENG-2202 messages', () => {
     expect(seg).toContain('crack');
   });
 
+  it('saving a version with nothing annotated says what to do for the task (B-04)', () => {
+    expect(workErrorMessage(e({ reason: 'nothing_annotated', task: 'detection' }))).toContain(
+      'วาดกรอบหรือ Polygon',
+    );
+    expect(workErrorMessage(e({ reason: 'nothing_annotated', task: 'classification' }))).toContain(
+      'ติดป้ายรูปก่อน',
+    );
+  });
+
   it('an older Host without the task still gets the Classification wording', () => {
     expect(workErrorMessage(e({ reason: 'classes' }))).toContain('อย่างน้อย 2 Class');
   });

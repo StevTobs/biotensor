@@ -346,6 +346,8 @@ Classes 1–9 in order are used by the 1–9 shortcut keys.
 
 - **Largest / smallest class ratio**: if the Classes are imbalanced, the app suggests adding pictures to the small Classes or checking per-class results after training.
 - **Data leakage** counts groups of near-identical / same-video pictures split across sets, both by image and by session. Run **Check image quality** first.
+- The top line shows the images, those labeled (or with objects drawn), those without, and the Train / Val / Test a version saved now would get. Press **Recount** after labeling or drawing more.
+- Detection / Segmentation Projects count **objects drawn per Class** (images in brackets), boxes / polygons / masks, box sizes (min / median / max), and warn about annotations to fix before training: too small, outside the image, polygon with no area, mask file missing, or almost fully overlapping in the same Class. Unchecked model suggestions and rejected shapes are not counted.
 
 ### 5.8 Data split and Dataset versions
 
@@ -355,9 +357,12 @@ Classes 1–9 in order are used by the 1–9 shortcut keys.
   2. Choose **Split by**: **By session (no leakage)** or **By image**.
   3. Click **Save version**.
   4. The table shows name, images, split and the number of training runs that used it.
-- **Export current dataset…**, or **Export…** on a version, copies the images to a folder you choose, laid out as `<set>/<Class>/<image>` with `labels.csv` and `dataset.json`.
-
-> Note: the Training page in this version has no option to train from a saved Dataset version.
+- A version keeps its images, annotations and split as they were when saved; later edits do not change it (masks are copied with the version).
+- **Export current dataset…**, or **Export…** on a version, copies the images to a folder you choose, without touching the Project's images or annotations:
+  - Classification: `<set>/<Class>/<image>` with `labels.csv` and `dataset.json`
+  - Detection / Segmentation: COCO, i.e. `images/<set>/` and `annotations/instances_<set>.json` (boxes in pixels, polygons, masks as RLE), Classes in the Project's order, with `dataset.json` saying what was left out (unchecked, rejected or missing files)
+  - The current dataset exports as set `all`; a version exports its own sets
+- The Training page has **Data to train on**: the current annotations or a saved version (its images, annotations and split, so results stay comparable).
 
 ---
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -128,6 +129,7 @@ def _fetch(url: str, dest: Path, progress: Callable[[int], None]) -> None:
     req = urllib.request.Request(url, headers={"User-Agent": "BIOTENSOR-Vision-Forge"})  # noqa: S310 (https, fixed host)
     try:
         with urllib.request.urlopen(req, timeout=60) as res, dest.open("wb") as out:  # noqa: S310
+            declared = res.headers.get("Content-Length")
             done = 0
             while chunk := res.read(CHUNK):
                 done += len(chunk)
@@ -135,7 +137,10 @@ def _fetch(url: str, dest: Path, progress: Callable[[int], None]) -> None:
                     raise JobFailed(AI_SETUP_FAILED, "weights file too large", reason="weights")
                 out.write(chunk)
                 progress(done)
-    except OSError as exc:
+            # A connection that ends early is a network failure, not a file that does not check out.
+            if declared is not None and declared.isdigit() and done < int(declared):
+                raise JobFailed(AI_SETUP_FAILED, "download cut off", reason="network")
+    except (OSError, http.client.HTTPException) as exc:
         raise JobFailed(AI_SETUP_FAILED, "download failed", reason="network") from exc
 
 

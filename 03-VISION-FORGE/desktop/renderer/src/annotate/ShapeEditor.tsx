@@ -83,7 +83,8 @@ function unsavedFor(projectId: string): Map<number, Shape[]> {
 const lastSaveError = new Map<string, ForgeError | null>();
 /** Save rounds running now, over all Projects. */
 let roundsRunning = 0;
-/** Editors with a shape still being drawn (polygon points placed, a box being dragged): not a shape yet. */
+/** Editors with a shape still being drawn (polygon points placed, a box being dragged, a brush / eraser stroke
+ * with the mouse held): not a shape yet. */
 const drawing = new Set<symbol>();
 /** Listeners of the unsaved state (status bar); `stateVersion` changes whenever it may have changed. */
 const stateListeners = new Set<() => void>();
@@ -344,8 +345,10 @@ export function ShapeEditor({
   const [draft, setDraft] = useState<{ box?: [number, number, number, number]; points?: [number, number][] }>(
     {},
   );
+  /** A brush / eraser stroke with the mouse still held (it is saved when the mouse is let go). */
+  const [stroking, setStroking] = useState(false);
   // BUG-02: a shape being drawn is in no save yet; the close guard asks before the app closes over it.
-  const drawingNow = draft.box !== undefined || (draft.points?.length ?? 0) > 0;
+  const drawingNow = draft.box !== undefined || (draft.points?.length ?? 0) > 0 || stroking;
   useEffect(() => {
     if (!drawingNow) return;
     const token = Symbol('drawing');
@@ -381,8 +384,11 @@ export function ShapeEditor({
    */
   const pictureSeq = useRef(0);
   const editSeq = useRef(0);
-  /** A Smart Select / copy answer was dropped because the picture or its shapes changed meanwhile. */
-  const [dropped, setDropped] = useState(false);
+  /**
+   * 'answer': a Smart Select / copy answer was dropped because the picture or its shapes changed meanwhile.
+   * 'gesture': a drag / stroke still going was dropped (the picture changed or the system cancelled the pointer).
+   */
+  const [dropped, setDropped] = useState<false | 'answer' | 'gesture'>(false);
   /** Every change of the shapes on screen goes through here, so late answers can tell they are stale. */
   const replaceShapes = useCallback((next: Shape[]) => {
     editSeq.current += 1;
@@ -406,7 +412,19 @@ export function ShapeEditor({
   }, []);
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const surface = useRef<SVGSVGElement | null>(null);
-  const drag = useRef<{ x: number; y: number; mask?: Shape; erase?: boolean } | null>(null);
+  /**
+   * The drag going on with the mouse held, of the tool it was begun with (choosing another tool meanwhile does not
+   * change it). A brush / eraser stroke paints into `work`, copies of the masks it touches, never into the masks
+   * on screen: a stroke that is dropped leaves nothing behind; `seq` is `editSeq` when it began.
+   */
+  const drag = useRef<{
+    kind: 'box' | 'smart' | 'brush' | 'eraser';
+    x: number;
+    y: number;
+    mask?: Shape;
+    work?: Map<Shape, Uint8Array>;
+    seq?: number;
+  } | null>(null);
   const edit = useRef<Edit | null>(null);
   /** image pixels per screen pixel, for handle sizes and grab distance */
   const [unit, setUnit] = useState(1);
@@ -472,7 +490,9 @@ export function ShapeEditor({
     pictureSeq.current += 1;
     editSeq.current += 1;
     // B-13: a drag / move / brush stroke still going belongs to the previous picture: finishing it on this one
-    // would put the previous picture's shape here (or overwrite one of this picture's shapes). It is dropped.
+    // would put the previous picture's shape here (or overwrite one of this picture's shapes). It is dropped,
+    // and the editor says so once the picture is on screen.
+    const lost = drag.current !== null || (edit.current?.changed ?? false);
     drag.current = null;
     edit.current = null;
     void (async () => {
@@ -502,6 +522,7 @@ export function ShapeEditor({
       setSize({ w: res.value.image.width, h: res.value.image.height });
       setShapes(unsaved.get(imageId) ?? res.value.shapes);
       setLoadedId(imageId);
+      if (lost) setDropped('gesture');
       showStatus(false);
     })();
     return () => {
@@ -539,8 +560,11 @@ export function ShapeEditor({
     const ctx = cv.getContext('2d');
     if (!ctx) return;
     const img = ctx.createImageData(size.w, size.h);
-    shapes.forEach((s, i) => {
-      const bits = maskOf(s);
+    // A stroke going on is shown from its working copies (and its new mask), so redrawing keeps it on screen.
+    const work = drag.current?.work;
+    const fresh = drag.current?.mask && !shapes.includes(drag.current.mask) ? [drag.current.mask] : [];
+    [...shapes, ...fresh].forEach((s, i) => {
+      const bits = work?.get(s) ?? maskOf(s);
       if (!bits) return;
       const rgb = hex(classes.find((c) => c.id === s.class_id)?.color ?? '#39E6B0');
       const alpha = i === selected ? 150 : 100;
@@ -686,7 +710,7 @@ export function ShapeEditor({
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     if (tool === 'box' || tool === 'smart') {
-      drag.current = { x, y };
+      drag.current = { kind: tool, x, y };
       setDraft({ box: [x, y, 0, 0] });
     } else if (tool === 'polygon') {
       setDraft((d) => ({ points: [...(d.points ?? []), [round(x), round(y)]] }));
@@ -695,37 +719,53 @@ export function ShapeEditor({
       const erase = tool === 'eraser';
       const sel = selected !== null ? shapes[selected] : undefined;
       let mask: Shape | undefined;
-      if (!erase) {
-        if (sel && sel.kind === 'mask' && sel.class_id === activeClass.id) mask = sel;
-        else {
+      const work = new Map<Shape, Uint8Array>();
+      if (erase) {
+        for (const s of shapes) {
+          const bits = maskOf(s);
+          if (bits) work.set(s, bits.slice());
+        }
+      } else {
+        const bits = sel && sel.kind === 'mask' && sel.class_id === activeClass.id ? maskOf(sel) : null;
+        if (sel && bits) {
+          mask = sel;
+          work.set(sel, bits.slice());
+        } else {
           mask = {
             class_id: activeClass.id,
             kind: 'mask',
             mask: { size: [size.h, size.w], counts: [size.w * size.h] },
           };
-          masks.current.set(mask, new Uint8Array(size.w * size.h));
+          work.set(mask, new Uint8Array(size.w * size.h));
         }
       }
-      drag.current = mask ? { x, y, mask, erase } : { x, y, erase };
+      // A stroke is an edit: answers asked for the shapes before it (reloads, Smart Select) no longer apply.
+      editSeq.current += 1;
+      drag.current = {
+        kind: erase ? 'eraser' : 'brush',
+        x,
+        y,
+        work,
+        seq: editSeq.current,
+        ...(mask ? { mask } : {}),
+      };
+      setStroking(true);
       stroke(x, y, x, y);
     }
   };
 
   const stroke = (ax: number, ay: number, bx: number, by: number) => {
     const d = drag.current;
-    if (!d || !size) return;
-    const targets = d.erase ? shapes.filter((s) => s.kind === 'mask') : d.mask ? [d.mask] : [];
-    for (const s of targets) {
-      const bits = maskOf(s) ?? masks.current.get(s);
-      if (bits) paintLine(bits, size.w, size.h, ax, ay, bx, by, brush, d.erase ? 0 : 1);
-    }
+    if (!d?.work || !size) return;
+    const erase = d.kind === 'eraser';
+    for (const bits of d.work.values()) paintLine(bits, size.w, size.h, ax, ay, bx, by, brush, erase ? 0 : 1);
     // Live feedback on the canvas without re-encoding.
     const ctx = canvas.current?.getContext('2d');
     if (ctx) {
       ctx.save();
-      ctx.globalCompositeOperation = d.erase ? 'destination-out' : 'source-over';
+      ctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
       const rgb = hex(activeClass?.color ?? '#39E6B0');
-      ctx.strokeStyle = d.erase ? '#000' : `rgba(${String(rgb[0])},${String(rgb[1])},${String(rgb[2])},0.55)`;
+      ctx.strokeStyle = erase ? '#000' : `rgba(${String(rgb[0])},${String(rgb[1])},${String(rgb[2])},0.55)`;
       ctx.lineWidth = brush * 2;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -757,27 +797,36 @@ export function ShapeEditor({
     const d = drag.current;
     if (!d || !size) return;
     const [x, y] = toImage(e);
-    if (tool === 'box' || tool === 'smart') setDraft({ box: dragBox(d.x, d.y, x, y, size.w, size.h) });
-    else if (tool === 'brush' || tool === 'eraser') {
+    if (d.kind === 'box' || d.kind === 'smart') setDraft({ box: dragBox(d.x, d.y, x, y, size.w, size.h) });
+    else {
       stroke(d.x, d.y, x, y);
       drag.current = { ...d, x, y };
     }
   };
 
+  /** Drops the drag / move going on and puts back what it showed; nothing of it is saved. */
+  const dropGesture = (): boolean => {
+    const was = edit.current;
+    const going = drag.current;
+    edit.current = null;
+    drag.current = null;
+    setStroking(false);
+    setDraft({});
+    if (was?.changed) replaceShapes(was.before);
+    if (going?.work) draw(); // the stroke painted only on the canvas and its own copies
+    return (was?.changed ?? false) || going !== null;
+  };
+
+  /** The system took the pointer away (another window, touch / pen cancel): the gesture cannot finish. */
+  const onCancel = () => {
+    if (dropGesture()) setDropped('gesture');
+  };
+
   const onUp = (e: PointerEvent<SVGSVGElement>) => {
+    setStroking(false);
     if (readOnly) {
       // Locked in the middle of a drag or stroke: put back what it showed, it could not be saved.
-      const was = edit.current;
-      const stroke = drag.current;
-      edit.current = null;
-      drag.current = null;
-      setDraft({});
-      if (was?.changed) replaceShapes(was.before);
-      if (stroke && (tool === 'brush' || tool === 'eraser')) {
-        masks.current = new Map(); // drawn again from the saved masks
-        replaceShapes([...shapes]);
-      }
-      if (was?.changed || stroke) setDropped(true);
+      if (dropGesture()) setDropped('answer');
       return;
     }
     const ed = edit.current;
@@ -799,7 +848,7 @@ export function ShapeEditor({
     const d = drag.current;
     drag.current = null;
     if (!d || !size || !activeClass) return;
-    if (tool === 'box') {
+    if (d.kind === 'box') {
       const [x, y] = toImage(e);
       const box = dragBox(d.x, d.y, x, y, size.w, size.h);
       setDraft({});
@@ -807,20 +856,23 @@ export function ShapeEditor({
         commit([...shapes, { class_id: activeClass.id, kind: 'box', box }]);
         setSelected(shapes.length);
       }
-    } else if (tool === 'smart') {
+    } else if (d.kind === 'smart') {
       const [x, y] = toImage(e);
       const box = dragBox(d.x, d.y, x, y, size.w, size.h);
       setDraft({});
       if (box[2] >= 4 && box[3] >= 4) void runSmart(box, [], [], null);
-    } else if (tool === 'brush' || tool === 'eraser') {
-      // Re-encode touched masks as new objects so history keeps the old ones.
-      const touched = d.erase ? shapes.filter((s) => s.kind === 'mask') : d.mask ? [d.mask] : [];
+    } else if (d.work) {
+      // The shapes changed under the stroke (it cannot be put on them safely): drop it and say so.
+      if (d.seq !== editSeq.current) {
+        setDropped('gesture');
+        draw();
+        return;
+      }
+      // Encode the stroke's copies as new objects so history keeps the old ones.
       const replaced = new Map<Shape, Shape>();
-      for (const s of touched) {
-        const bits = masks.current.get(s);
-        if (!bits) continue;
+      for (const [s, bits] of d.work) {
         const next: Shape = { ...s, mask: rleEncode(bits, size.w, size.h) };
-        masks.current.set(next, bits.slice());
+        masks.current.set(next, bits);
         replaced.set(s, next);
       }
       let next = shapes.map((s) => replaced.get(s) ?? s);
@@ -833,8 +885,6 @@ export function ShapeEditor({
       }
       // Fully erased masks disappear.
       next = next.filter((s) => s.kind !== 'mask' || (s.mask?.counts.length ?? 0) > 1);
-      // The touched bitmaps were painted in place: restore the history copies.
-      for (const [old] of replaced) masks.current.delete(old);
       commit(next);
     }
   };
@@ -853,7 +903,7 @@ export function ShapeEditor({
     setSmartBusy(false);
     // The picture changed or was edited while the host cut: this mask belongs to shapes no longer on screen.
     if (editSeq.current !== seq) {
-      setDropped(true);
+      setDropped('answer');
       return;
     }
     if (!res.ok) {
@@ -953,7 +1003,7 @@ export function ShapeEditor({
     const seq = editSeq.current;
     const res = await call('annotation.shapes', { image_id: prev.id });
     if (editSeq.current !== seq) {
-      setDropped(true); // changed picture or edited meanwhile
+      setDropped('answer'); // changed picture or edited meanwhile
       return;
     }
     if (res.ok) paste(res.value.shapes);
@@ -989,6 +1039,18 @@ export function ShapeEditor({
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const mod = e.ctrlKey || e.metaKey;
     const k = e.key.toLowerCase();
+    // With the mouse held (a drag, move or stroke going on) undo / redo / paste / delete / nudge would change the
+    // shapes under it: they wait until the mouse is let go.
+    const held = drag.current !== null || edit.current !== null;
+    const edits =
+      (mod && (k === 'z' || k === 'y' || k === 'v')) ||
+      e.key === 'Delete' ||
+      e.key === 'Backspace' ||
+      (e.key.startsWith('Arrow') && tool === 'select' && selected !== null);
+    if (held && edits) {
+      e.preventDefault();
+      return;
+    }
     if (mod && (k === 'y' || (e.shiftKey && k === 'z'))) {
       e.preventDefault();
       void redo();
@@ -1064,10 +1126,15 @@ export function ShapeEditor({
       )}
       {dropped && (
         <div className="bt-alert bt-alert--warning" role="status" data-testid="shape-dropped">
-          {tr(
-            'ไม่ได้ใส่ผลที่เพิ่งได้ เพราะรูปหรือรายการในรูปเปลี่ยนระหว่างรอ ลองอีกครั้ง',
-            'The result that just came back was not added because the picture or its shapes changed meanwhile. Try again.',
-          )}
+          {dropped === 'gesture'
+            ? tr(
+                'ไม่ได้บันทึกสิ่งที่ยังวาดค้างอยู่ เพราะรูปเปลี่ยนหรือระบบยกเลิกการลากก่อนปล่อยเมาส์ วาดใหม่อีกครั้ง',
+                'What you were still drawing was not saved because the picture changed or the system cancelled the drag before you let go of the mouse. Draw it again.',
+              )
+            : tr(
+                'ไม่ได้ใส่ผลที่เพิ่งได้ เพราะรูปหรือรายการในรูปเปลี่ยนระหว่างรอ ลองอีกครั้ง',
+                'The result that just came back was not added because the picture or its shapes changed meanwhile. Try again.',
+              )}
         </div>
       )}
       {(error ?? listError) && (
@@ -1264,6 +1331,7 @@ export function ShapeEditor({
                   onPointerDown={onDown}
                   onPointerMove={onMove}
                   onPointerUp={onUp}
+                  onPointerCancel={onCancel}
                   onDoubleClick={() => {
                     if (tool === 'polygon') closePolygon();
                   }}

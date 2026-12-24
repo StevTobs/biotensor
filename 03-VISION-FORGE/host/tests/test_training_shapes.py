@@ -119,6 +119,24 @@ def test_rejected_shapes_are_not_trained(tmp_path):
     projects.close({})
 
 
+def _check_b10(ev, masks):
+    """B-10 numbers from the real engine: the confusion matrix agrees with the per-class counts; Dice for masks."""
+    n = len(ev["per_class"])
+    m = ev["confusion_matrix"]
+    assert len(m) == n + 1 and all(len(row) == n + 1 for row in m) and m[n][n] == 0
+    for c, pc in enumerate(ev["per_class"]):
+        assert sum(m[c]) == pc["support"] and m[c][c] == pc["tp"]
+        assert sum(m[r][c] for r in range(n + 1)) - m[c][c] == pc["fp"]
+    assert ev["iou_threshold"] == pytest.approx(0.5)
+    if masks:
+        assert ev["dice"] is None or 0.0 <= ev["dice"] <= 1.0
+        assert all("dice" in pc for pc in ev["per_class"])
+        if ev["mean_iou"] > 0:  # same objects as mean IoU: Dice of each is 2 IoU / (1 + IoU) >= IoU
+            assert ev["matched_dice"] >= ev["mean_iou"] - 1e-9
+    else:
+        assert ev["dice"] is None and ev["matched_dice"] is None
+
+
 @needs_engine
 def test_detection_train_resume_queue_export_and_predict(tmp_path):
     tr, _ds, projects, jobs, folder, _shapes, _cid = shape_project(tmp_path, "detection")
@@ -155,6 +173,7 @@ def test_detection_train_resume_queue_export_and_predict(tmp_path):
     assert {"train_loss", "val_map50", "val_precision"} <= set(detail["epochs"][0])
     ev = detail["evaluation"]
     assert ev["task"] == "detection" and "map50" in ev and "curves" in ev
+    _check_b10(ev, masks=False)
     test_ids = json.loads((folder / "runs" / str(run["id"]) / "test_images.json").read_text(encoding="utf-8"))
     assert all(e["image_id"] in test_ids for e in ev["errors"])
     manifest = json.loads((folder / "runs" / str(run["id"]) / "manifest.json").read_text(encoding="utf-8"))
@@ -197,7 +216,11 @@ def test_instance_segmentation_trains_from_polygons(tmp_path):
     assert job["status"] == "completed", job
     run = tr.runs({})["runs"][0]
     assert run["architecture"] == "maskrcnn_mobilenet_v3_large_fpn"
-    assert tr.run_detail({"run_id": run["id"]})["evaluation"]["iou_kind"] == "mask"
+    ev = tr.run_detail({"run_id": run["id"]})["evaluation"]
+    assert ev["iou_kind"] == "mask"
+    _check_b10(ev, masks=True)
+    print("B10 seg evaluation:", {k: ev[k] for k in ("objects", "map50", "mean_iou", "dice", "matched_dice")},
+          "confusion", ev["confusion_matrix"])
     projects.close({})
 
 

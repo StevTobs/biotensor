@@ -242,6 +242,27 @@ test.afterAll(async () => {
       else console.log(`kept for inspection: ${profile} ${work}`);
 });
 
+/** B-10: the Detection confusion matrix on the page equals evaluation.json and agrees with its per-class counts. */
+async function checkConfusion(page: Page, evaluation: Record<string, unknown>): Promise<number[][]> {
+  const m = evaluation['confusion_matrix'] as number[][];
+  const perClass = evaluation['per_class'] as { support: number; tp: number; fp: number }[];
+  const n = perClass.length;
+  expect(m).toHaveLength(n + 1);
+  perClass.forEach((pc, c) => {
+    expect(m[c]!.reduce((a, b) => a + b, 0)).toBe(pc.support);
+    expect(m[c]![c]).toBe(pc.tp);
+    expect(m.reduce((a, row) => a + row[c]!, 0) - m[c]![c]!).toBe(pc.fp);
+  });
+  const table = page.getByTestId('evaluation-detection-confusion');
+  await expect(table).toBeVisible();
+  const shown = await table
+    .locator('tbody tr')
+    .evaluateAll((rows) => rows.map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent)));
+  expect(shown).toEqual(m.map((row, i) => row.map((v, j) => (i === n && j === n ? '—' : String(v)))));
+  await expect(page.getByTestId('evaluation-detection-confusion-rule')).toContainText('IoU ≥ 0.50');
+  return m;
+}
+
 test('segmentation: draw polygons, train, evaluate, export and see the masks in the real app', async () => {
   test.setTimeout(1_800_000);
   const truth = makePictures(path.join(work, 'pictures'), PICTURES, 11);
@@ -404,6 +425,17 @@ test('segmentation: draw polygons, train, evaluate, export and see the masks in 
   >;
   expect(evaluation['iou_kind']).toBe('mask');
   expect(evaluation['objects']).toBe((splits['test'] ?? 0) * 2);
+  // B-10: Dice from the real masks and the Detection-style confusion matrix
+  const dice = evaluation['dice'] as number | null;
+  expect(dice === null || (dice >= 0 && dice <= 1)).toBe(true);
+  await expect(page.getByTestId('evaluation-dice')).toContainText(
+    dice === null ? '—' : `${(dice * 100).toFixed(1)}%`,
+  );
+  evidence['b10'] = {
+    dice,
+    matched_dice: evaluation['matched_dice'],
+    confusion_matrix: await checkConfusion(page, evaluation),
+  };
   evidence['evaluation'] = Object.fromEntries(
     ['map50', 'map', 'precision', 'recall', 'f1', 'mean_iou', 'iou_kind', 'objects'].map((k) => [
       k,

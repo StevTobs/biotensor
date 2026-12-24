@@ -793,6 +793,20 @@ export interface DetectionEvaluation {
   mean_iou: number;
   iou_kind: 'box' | 'mask';
   score_threshold: number;
+  /** B-10: IoU a prediction needs to count as finding an object (0.5). Absent in older runs. */
+  iou_threshold?: number;
+  /**
+   * B-10 (masks only): pixel Dice over the Test set, mean of the classes with objects; null when no class has
+   * pixels. Absent in older runs and for Detection.
+   */
+  dice?: number | null;
+  /** B-10 (masks only): mean Dice of the correctly found objects (the same ones as `mean_iou`). */
+  matched_dice?: number | null;
+  /**
+   * B-10: rows = true class + a last "background" row (false detections), columns = predicted class + a last
+   * "missed" column; predictions with confidence >= score_threshold matched at IoU >= iou_threshold.
+   */
+  confusion_matrix?: number[][];
   per_class: {
     ap50: number;
     ap: number;
@@ -803,6 +817,8 @@ export interface DetectionEvaluation {
     tp: number;
     fp: number;
     fn: number;
+    /** B-10 (masks only): pixel Dice of the class; null when it has no pixels anywhere. */
+    dice?: number | null;
   }[];
   curves: EvaluationCurves;
   /** BT-04.06.07-08: test pictures with false positives / false negatives, worst first. */

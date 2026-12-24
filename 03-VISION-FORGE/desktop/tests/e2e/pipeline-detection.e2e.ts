@@ -143,6 +143,27 @@ test.afterAll(async () => {
   for (const dir of [profile, work]) if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
+/** B-10: the Detection confusion matrix on the page equals evaluation.json and agrees with its per-class counts. */
+async function checkConfusion(page: Page, evaluation: Record<string, unknown>): Promise<number[][]> {
+  const m = evaluation['confusion_matrix'] as number[][];
+  const perClass = evaluation['per_class'] as { support: number; tp: number; fp: number }[];
+  const n = perClass.length;
+  expect(m).toHaveLength(n + 1);
+  perClass.forEach((pc, c) => {
+    expect(m[c]!.reduce((a, b) => a + b, 0)).toBe(pc.support);
+    expect(m[c]![c]).toBe(pc.tp);
+    expect(m.reduce((a, row) => a + row[c]!, 0) - m[c]![c]!).toBe(pc.fp);
+  });
+  const table = page.getByTestId('evaluation-detection-confusion');
+  await expect(table).toBeVisible();
+  const shown = await table
+    .locator('tbody tr')
+    .evaluateAll((rows) => rows.map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent)));
+  expect(shown).toEqual(m.map((row, i) => row.map((v, j) => (i === n && j === n ? '—' : String(v)))));
+  await expect(page.getByTestId('evaluation-detection-confusion-rule')).toContainText('IoU ≥ 0.50');
+  return m;
+}
+
 test('detection: draw boxes and polygons, train, evaluate, export and test in the real app', async () => {
   test.setTimeout(1_500_000);
   const rects = makePictures(path.join(work, 'pictures'), PICTURES, 7);
@@ -326,6 +347,9 @@ test('detection: draw boxes and polygons, train, evaluate, export and test in th
     unknown
   >;
   expect(evaluation['objects']).toBe(splits['test']);
+  // B-10: the Detection confusion matrix; Detection has no Dice
+  await expect(page.getByTestId('evaluation-dice')).toHaveCount(0);
+  evidence['b10'] = { dice: evaluation['dice'], confusion_matrix: await checkConfusion(page, evaluation) };
   evidence['evaluation'] = Object.fromEntries(
     ['map50', 'map', 'precision', 'recall', 'f1', 'mean_iou', 'objects'].map((k) => [k, evaluation[k]]),
   );

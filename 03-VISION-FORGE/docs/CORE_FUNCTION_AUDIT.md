@@ -162,6 +162,15 @@ Detection ครบวงจรผ่าน Electron UI จริง (`desktop/t
 - **ยังไม่ได้ตรวจ**: ปิด Editor ด้วยการเปลี่ยนหน้าในแอปขณะลาก (ใช้เมาส์ไม่ได้เพราะ pointer capture) · ปากกา / จอสัมผัส
 - หลักฐาน: `qa-runs/core-audit-20261222/runs/segmentation-brush-r1..r3/`
 
+## อัปเดตหลัง B-10 Dice / Confusion Matrix ของ Detection (2026-12-25)
+
+- **Dice** (Segmentation): ระดับพิกเซลราย Class ทั้งชุด Test = 2Σ|P∩G| / (Σ|P| + Σ|G|) โดย P = Mask ที่ทาย (Confidence ≥ 0.5) รวมกันต่อรูป G = Mask จริงรวมกันต่อรูป · รูปที่ไม่มีทั้งสองไม่นับ · Class ที่ไม่มีพิกเซลเลย = ไม่มีค่า (null) ไม่ใช่ 0 · ค่ารวม = เฉลี่ย Class ที่มีวัตถุ (เหมือน mAP) · `matched_dice` = Dice ของวัตถุชุดเดียวกับ Mask IoU (2·IoU/(1+IoU) ต่อคู่)
+- **Confusion Matrix ของ Detection / Segmentation**: (1) จับคู่ Class เดียวกันแบบเดียวกับที่นับ TP ราย Class (2) ที่เหลือจับคู่ต่าง Class ตาม IoU สูงสุดก่อน (3) วัตถุที่เหลือ = ไม่พบ ผลที่เหลือ = พื้นหลัง · IoU ≥ 0.5 (Mask IoU เมื่อเป็น Segmentation) Confidence ≥ 0.5 · ผลรวมแถว = จำนวนวัตถุ, แนวทแยง = TP, คอลัมน์ที่เหลือ = FP — ตรวจทุกครั้งในเทสต์ · ไม่ใช้ Matrix ของ Classification
+- **แก้ `_match` เล็กน้อย**: แยกเป็น `_match_pairs` (คืนคู่ที่จับได้) ผลเดิมไม่เปลี่ยน · วนวัตถุเรียงตามลำดับ (เดิมวน set) เพื่อให้ผลเหมือนกันทุกครั้ง
+- **ทดสอบ**: engine `test_metrics_b10.py` 8 เทสต์ (ครอบคลุม Mask ว่าง, หลายวัตถุ, Score ต่ำ, ทายซ้ำ, IoU ต่ำกว่าเกณฑ์, ต่าง Class, Mask กับกรอบให้ผลต่างกัน) · host 2 เทสต์ที่ใช้ Engine จริง · renderer `evaluation-b10.test.tsx` 4 เทสต์ · E2E ในแอปจริง: Segmentation Dice 95.9% (Mask IoU 92.2%) Matrix [[6,0],[0,0]] · Detection Matrix [[3,0],[0,0]] ตารางบนหน้าตรงกับ `evaluation.json` ทุกช่อง
+- **ข้อจำกัด**: ข้อมูลทดสอบในแอปจริงมี 1 Class และโมเดลหาเจอทั้งหมด จึงยังไม่เห็นช่องต่าง Class / พื้นหลังในแอปจริง (ครอบคลุมด้วยเทสต์ engine) · ผล Train เก่าต้อง Train ใหม่จึงจะมีค่า
+- หลักฐาน: `qa-runs/core-audit-20261222/runs/pipeline-segmentation-r11/`, `pipeline-detection-r11/`
+
 ## ข้อสังเกตอื่น
 
 - Host venv เป็น editable install ที่ชี้ไป `03-VISION-FORGE/host/src` ของ main checkout:

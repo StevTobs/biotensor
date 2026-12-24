@@ -151,8 +151,76 @@ function Errors({
   );
 }
 
+/** B-10: rows true class + background, columns predicted class + missed (see the caption for the rules). */
+function DetectionConfusion({ ev, names }: { ev: DetectionEvaluation; names: string[] }) {
+  const tr = useT();
+  const m = ev.confusion_matrix;
+  if (!m || m.length !== names.length + 1) return null;
+  const bg = names.length;
+  const label = (i: number) => names[i] ?? `#${String(i)}`;
+  return (
+    <section className="bt-card">
+      <h2 className="bt-h3">Confusion Matrix</h2>
+      <p className="bt-caption" data-testid="evaluation-detection-confusion-rule">
+        {tr(
+          `แถว = Class จริง · คอลัมน์ = Class ที่โมเดลทาย · นับเฉพาะผลที่ Confidence ≥ ${ev.score_threshold.toFixed(2)} และ ${ev.iou_kind === 'mask' ? 'Mask' : 'กรอบ'} ซ้อนกับวัตถุ IoU ≥ ${(ev.iou_threshold ?? 0.5).toFixed(2)} · จับคู่ Class เดียวกันก่อน แล้วจึงจับคู่ต่าง Class (Class ผิด) โดยแต่ละผลและแต่ละวัตถุใช้ได้ครั้งเดียว · แถว "พื้นหลัง" = ทายว่ามีวัตถุแต่ไม่มีจริง · คอลัมน์ "ไม่พบ" = วัตถุที่โมเดลหาไม่เจอ`,
+          `Rows = actual Class · Columns = predicted Class · counts results with confidence ≥ ${ev.score_threshold.toFixed(2)} whose ${ev.iou_kind === 'mask' ? 'mask' : 'box'} overlaps an object with IoU ≥ ${(ev.iou_threshold ?? 0.5).toFixed(2)} · same-Class matches first, then across Classes (wrong Class); each result and each object is used once · "Background" row = an object predicted where there is none · "Missed" column = objects the model did not find`,
+        )}
+      </p>
+      <table className="bt-table evaluation__cm" data-testid="evaluation-detection-confusion">
+        <thead>
+          <tr>
+            <th scope="col">{tr('จริง \\ ทาย', 'Actual \\ Predicted')}</th>
+            {names.map((n) => (
+              <th key={n} scope="col">
+                {n}
+              </th>
+            ))}
+            <th scope="col">{tr('ไม่พบ', 'Missed')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {m.map((row, i) => {
+            const sum = row.reduce((a, b) => a + b, 0) || 1;
+            return (
+              <tr key={i}>
+                <th scope="row">{i === bg ? tr('พื้นหลัง', 'Background') : label(i)}</th>
+                {row.map((v, j) =>
+                  i === bg && j === bg ? (
+                    <td key={j} className="bt-num">
+                      —
+                    </td>
+                  ) : (
+                    <td
+                      key={j}
+                      className={`bt-num ${i === j ? 'is-diag' : v ? 'is-miss' : ''}`}
+                      style={{ ['--cm' as string]: String(v / sum) }}
+                    >
+                      {v}
+                    </td>
+                  ),
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function DetectionResults({ ev, names }: { ev: DetectionEvaluation; names: string[] }) {
   const tr = useT();
+  const hasDice = ev.iou_kind === 'mask' && ev.dice !== undefined;
+  const kpis: [string, number | null][] = [
+    ['mAP@0.5', ev.map50],
+    ['mAP@0.5:0.95', ev.map],
+    ['Precision', ev.precision],
+    ['Recall', ev.recall],
+    ['F1', ev.f1],
+    [ev.iou_kind === 'mask' ? 'Mask IoU' : 'IoU', ev.mean_iou],
+  ];
+  if (hasDice) kpis.push(['Dice', ev.dice ?? null]);
   return (
     <>
       <section
@@ -160,26 +228,21 @@ function DetectionResults({ ev, names }: { ev: DetectionEvaluation; names: strin
         aria-label={tr('ผลบนชุด Test', 'Results on the Test set')}
         data-testid="evaluation-kpis"
       >
-        {(
-          [
-            ['mAP@0.5', ev.map50],
-            ['mAP@0.5:0.95', ev.map],
-            ['Precision', ev.precision],
-            ['Recall', ev.recall],
-            ['F1', ev.f1],
-            [ev.iou_kind === 'mask' ? 'Mask IoU' : 'IoU', ev.mean_iou],
-          ] as const
-        ).map(([k, v]) => (
-          <div key={k} className="bt-card evaluation__kpi">
+        {kpis.map(([k, v]) => (
+          <div
+            key={k}
+            className="bt-card evaluation__kpi"
+            data-testid={k === 'Dice' ? 'evaluation-dice' : undefined}
+          >
             <span className="bt-overline">{k}</span>
-            <strong className="bt-num">{percent(v)}</strong>
+            <strong className="bt-num">{v === null ? '—' : percent(v)}</strong>
           </div>
         ))}
       </section>
       <p className="bt-caption">
         {tr(
-          `Precision / Recall / F1 ที่ Confidence ≥ ${ev.score_threshold.toFixed(2)} และ IoU ≥ 0.5 · IoU เฉลี่ยของวัตถุที่ตรวจถูก (${ev.iou_kind === 'mask' ? 'Mask' : 'กรอบ'}) · ${String(ev.objects)} วัตถุใน Test`,
-          `Precision / Recall / F1 at confidence ≥ ${ev.score_threshold.toFixed(2)} and IoU ≥ 0.5 · mean IoU of correct detections (${ev.iou_kind}) · ${String(ev.objects)} objects in Test`,
+          `Precision / Recall / F1 ที่ Confidence ≥ ${ev.score_threshold.toFixed(2)} และ IoU ≥ 0.5 · IoU เฉลี่ยของวัตถุที่ตรวจถูก (${ev.iou_kind === 'mask' ? 'Mask' : 'กรอบ'})${hasDice ? ` · Dice = ความทับซ้อนระดับพิกเซลของ Mask ที่ทายกับ Mask จริงทั้งชุด Test (นับวัตถุที่หาไม่เจอและที่ทายเกินด้วย) เฉลี่ยทุก Class ที่มีวัตถุ${typeof ev.matched_dice === 'number' ? ` · Dice เฉลี่ยของวัตถุที่ตรวจถูก ${percent(ev.matched_dice)}` : ''}` : ''} · ${String(ev.objects)} วัตถุใน Test`,
+          `Precision / Recall / F1 at confidence ≥ ${ev.score_threshold.toFixed(2)} and IoU ≥ 0.5 · mean IoU of correct detections (${ev.iou_kind})${hasDice ? ` · Dice = pixel overlap of predicted and true masks over the whole Test set (missed and extra objects count too), mean of the Classes with objects${typeof ev.matched_dice === 'number' ? ` · mean Dice of correct detections ${percent(ev.matched_dice)}` : ''}` : ''} · ${String(ev.objects)} objects in Test`,
         )}
       </p>
       <section className="bt-card">
@@ -193,6 +256,7 @@ function DetectionResults({ ev, names }: { ev: DetectionEvaluation; names: strin
               <th scope="col">Precision</th>
               <th scope="col">Recall</th>
               <th scope="col">F1</th>
+              {hasDice && <th scope="col">Dice</th>}
               <th scope="col">TP / FP / FN</th>
               <th scope="col">{tr('วัตถุ Test', 'Test objects')}</th>
             </tr>
@@ -206,6 +270,7 @@ function DetectionResults({ ev, names }: { ev: DetectionEvaluation; names: strin
                 <td className="bt-num">{percent(m.precision)}</td>
                 <td className="bt-num">{percent(m.recall)}</td>
                 <td className="bt-num">{percent(m.f1)}</td>
+                {hasDice && <td className="bt-num">{typeof m.dice === 'number' ? percent(m.dice) : '—'}</td>}
                 <td className="bt-num">
                   {m.tp} / {m.fp} / {m.fn}
                 </td>
@@ -215,6 +280,7 @@ function DetectionResults({ ev, names }: { ev: DetectionEvaluation; names: strin
           </tbody>
         </table>
       </section>
+      <DetectionConfusion ev={ev} names={names} />
     </>
   );
 }

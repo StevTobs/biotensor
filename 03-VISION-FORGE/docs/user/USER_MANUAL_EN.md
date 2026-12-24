@@ -512,7 +512,7 @@ Requires a License that includes **Advanced Mode**. Open the **Advanced Mode** s
 | Task type | What is shown |
 |---|---|
 | Classification | Accuracy, Precision / Recall / F1 (mean), **Results per Class**, **Confusion Matrix** (rows = actual Class, columns = predicted Class) |
-| Detection / Segmentation | mAP@0.5, mAP@0.5:0.95, Results per Class, Precision / Recall / F1 at the given confidence and IoU ≥ 0.5, mean IoU of correct detections (box or mask) |
+| Detection / Segmentation | mAP@0.5, mAP@0.5:0.95, Results per Class, Precision / Recall / F1 at the given confidence and IoU ≥ 0.5, mean IoU of correct detections (box or mask) · a Detection **Confusion Matrix**: rows = actual Class + a **Background** row (an object predicted where there is none), columns = predicted Class + a **Missed** column (objects not found); counts results with confidence ≥ 0.50 overlapping an object with IoU ≥ 0.5, same-Class matches first, then across Classes, each result / object used once · Segmentation also shows **Dice** (pixel overlap of predicted and true masks over the whole Test set, missed and extra objects included), overall and per Class ("—" = the Class has no predicted or true pixels) · runs trained before this version have no Dice / Detection matrix (train again to see them) |
 
 ### 9.2 Curves and analysis
 
@@ -735,6 +735,7 @@ Taken from the code of this version.
 | IoU | Overlap between the predicted box (or mask) and the true one |
 | License | The entitlement that sets which capabilities you can use and when it expires |
 | mAP | Mean detection accuracy across Classes (mAP@0.5 uses IoU ≥ 0.5) |
+| Dice | 2 × overlap of predicted and true masks ÷ (predicted area + true area), 0–100% |
 | Overfitting | The model memorises the Train data instead of learning, so it does worse on new data |
 | Precision / Recall | Share of predictions that are correct / share of real objects that are found |
 | Project | The folder that holds one job's images, annotations, training results and models |

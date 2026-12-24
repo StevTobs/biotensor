@@ -179,6 +179,14 @@ Detection ครบวงจรผ่าน Electron UI จริง (`desktop/t
 - ผล: 7 เทสต์ใหม่ + 13 เทสต์เดิมผ่าน · ข้อสังเกตความปลอดภัย: urllib ตาม redirect ไปโฮสต์อื่นได้ แต่ไฟล์ต้องตรง SHA-256 ที่ปักไว้จึงจะถูกใช้ (ไม่ได้แก้)
 - **ยังไม่ได้ตรวจ**: ดาวน์โหลดจริงจาก download.pytorch.org (ต้องอนุมัติ)
 
+## ตรวจการปิดแอป (2026-12-25)
+
+- ข้อสงสัย: ปิดแอปช้าเป็นบางครั้ง · ตรวจโค้ด: ตอนปิด Host ได้ EOF แล้วหยุดงาน Train / Export ที่ติดตามไว้และปิด Project (`__main__.py` `on_shutdown`) · thread ของงานเป็น daemon
+- E2E ใหม่ `desktop/tests/e2e/app-shutdown.e2e.ts` ในแอปจริง: วัดเวลา `app.close()` แล้วรอจนไม่มีโปรเซส Host ของ Profile และโปรเซส Engine ของ Project เหลือ · `project.lock` ถูกลบ · `PRAGMA integrity_check` = ok
+- ผล r3 (ผ่าน): ว่าง 231 / 238 / 217 ms · เปิด Project 276 ms · ขณะทดสอบกล้อง 395 ms · ขณะ Train 189 ms (เปิดใหม่แล้วรอบที่ถูกตัดเป็น `cancelled`) · หลังเปิดใหม่ 259 ms · **ไม่มีโปรเซสค้างทุกกรณี** · r2 (ก่อนแก้ setup เทสต์) เปิด Project 1191 ms
+- r1 ล้มเพราะสมมติฐานของเทสต์ (venv `python.exe` บน Windows = 2 โปรเซส) · r2 ล้มเพราะเทสต์ไม่ได้คัดลอก weights ทดสอบ · ไม่ใช่ข้อบกพร่องของแอป
+- **ทำซ้ำอาการปิดช้าไม่ได้** · ยังไม่ได้ทดสอบ: ปิดระหว่างติดตั้ง AI Engine (โปรเซส `uv` ไม่ถูกติดตาม — `PRIVATE_BETA_READINESS.md` I-4) และปิดด้วยปุ่ม X ของหน้าต่าง (เทสต์ใช้ `app.close()`)
+
 ## ข้อสังเกตอื่น
 
 - Host venv เป็น editable install ที่ชี้ไป `03-VISION-FORGE/host/src` ของ main checkout:

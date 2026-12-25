@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { LicenseStatus } from '../../shared/ipc';
 import type { LicenseContextValue } from '../../renderer/src/license/LicenseContext';
 import { CAPABILITY_GROUPS, WORKFLOW_NODES_KEY } from '../../renderer/src/license/capabilities';
-import { LINKS } from '../../renderer/src/license/messages';
+import { LINKS, expiryText } from '../../renderer/src/license/messages';
 import { ProjectProvider } from '../../renderer/src/project/ProjectContext';
 import { HomeView } from '../../renderer/src/views/HomeView';
 import { ACTIVE_LITE, appInfo, installBridge, licenseBridge, removeBridge, status } from '../helpers/bridge';
@@ -144,5 +144,52 @@ describe('HomeView', () => {
     render(<HomeView license={ctx(ACTIVE_LITE)} info={appInfo} />);
     expect(screen.getByTestId('home-engine')).toHaveTextContent('เชื่อมต่อแล้ว');
     expect(screen.getByText('v0.1.0')).toBeInTheDocument();
+  });
+});
+
+describe('L-3 licence end date as issued by the License Server', () => {
+  const NOW = new Date('2026-12-26T09:00:00Z');
+  const base = { ...ACTIVE_LITE };
+
+  it('shows the date and the days left of a 7-day trial (nothing worked out locally)', () => {
+    const st = { ...base, license_expires_at: '2027-01-02T09:00:00Z' };
+    expect(expiryText(st, NOW)).toMatch(/^License หมดอายุ .+ \(อีก 7 วัน\)$/);
+  });
+
+  it('the last day says today; an end date in the past or the expired state says expired', () => {
+    expect(expiryText({ ...base, license_expires_at: '2026-12-26T20:00:00Z' }, NOW)).toContain('(วันนี้)');
+    expect(expiryText({ ...base, license_expires_at: '2026-12-20T09:00:00Z' }, NOW)).toMatch(
+      /^License หมดอายุแล้วเมื่อ /,
+    );
+    const expired = status({
+      state: 'expired',
+      usable: false,
+      read_only: true,
+      license_expires_at: '2026-12-20T09:00:00Z',
+    });
+    expect(expiryText(expired, NOW)).toMatch(/^License หมดอายุแล้วเมื่อ /);
+  });
+
+  it('offline: the lease on this computer still gives the date, and how long it can be used offline', () => {
+    const grace = status({
+      state: 'grace',
+      usable: true,
+      edition: 'lite',
+      license_expires_at: '2027-01-02T09:00:00Z',
+      expires_at: '2026-12-29T09:00:00Z',
+    });
+    expect(expiryText(grace, NOW)).toContain('(อีก 7 วัน)');
+    render(<HomeView license={ctx(grace)} info={appInfo} />);
+    expect(screen.getByTestId('home-license-expiry')).toHaveTextContent('ใช้งานออฟไลน์ได้ถึง');
+  });
+
+  it('no lease on this computer: the date is not known, never "does not expire"', () => {
+    for (const state of ['not_activated', 'invalid', 'revoked', 'device_changed'] as const) {
+      const st = status({ state, usable: false, license_expires_at: null });
+      expect(expiryText(st, NOW)).toContain('ยังไม่มีวันหมดอายุจาก License Server');
+      expect(expiryText(st, NOW)).not.toContain('ไม่มีวันหมดอายุ ');
+    }
+    expect(expiryText({ ...base, license_expires_at: 'not a date' }, NOW)).toContain('ยังไม่มีวันหมดอายุ');
+    expect(expiryText({ ...base, license_expires_at: null }, NOW)).toBe('License ไม่มีวันหมดอายุ');
   });
 });

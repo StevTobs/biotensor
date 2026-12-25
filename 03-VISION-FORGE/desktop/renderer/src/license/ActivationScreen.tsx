@@ -268,13 +268,13 @@ export function ActivationScreen() {
               >
                 {busy === 'trial'
                   ? tr('กำลังเริ่มทดลองใช้…', 'Starting trial…')
-                  : tr('เริ่มทดลองใช้ Vision Forge Lite 90 วัน', 'Start 90-day Vision Forge Lite trial')}
+                  : tr('เริ่มทดลองใช้ Vision Forge Lite', 'Start Vision Forge Lite trial')}
               </button>
             </div>
             <p className="bt-caption">
               {tr(
-                'ระยะทดลองใช้ 90 วันเริ่มนับตั้งแต่เปิดใช้งานครั้งแรก ใช้ได้ 1 ครั้งต่อองค์กร',
-                'The 90-day trial starts at first activation. One trial per organization.',
+                'ระยะทดลองกำหนดโดย License Server และเริ่มนับตั้งแต่เปิดใช้งานครั้งแรก วันหมดอายุจริงจะแสดงที่หน้าหลักหลังเปิดใช้งาน ใช้ได้ 1 ครั้งต่อองค์กร',
+                'The trial length is set by the License Server and starts at first activation. The actual expiry date is shown on Home after activation. One trial per organization.',
               )}
             </p>
             <div className="activation__links">

@@ -30,6 +30,38 @@ export function daysUntil(iso: string | null, now: Date): number | null {
   return Math.max(0, Math.ceil((t - now.getTime()) / DAY_MS));
 }
 
+/** States whose signed lease is on this computer: a missing licence end date there means the licence has none. */
+const LEASE_STATES: readonly LicenseState[] = ['active', 'grace', 'expired'];
+
+/**
+ * L-3: the licence end date exactly as the License Server issued it (never worked out here, so a 7-day trial is
+ * shown as 7 days): the date, days left while it can be used, "expired" once it has passed, and "not known" when
+ * there is no lease on this computer (not activated, unreadable, revoked ...).
+ */
+export function expiryText(status: LicenseStatus, now: Date = new Date()): string {
+  const iso = status.license_expires_at;
+  const at = iso ? Date.parse(iso) : Number.NaN;
+  if (!iso || Number.isNaN(at)) {
+    return iso || !LEASE_STATES.includes(status.state)
+      ? t(
+          'ยังไม่มีวันหมดอายุจาก License Server (จะแสดงหลังเปิดใช้งาน)',
+          'No expiry date from the License Server yet (shown after activation)',
+        )
+      : t('License ไม่มีวันหมดอายุ', 'License does not expire');
+  }
+  const date = formatDate(iso);
+  if (status.state === 'expired' || at <= now.getTime())
+    return t(`License หมดอายุแล้วเมื่อ ${date}`, `License expired on ${date}`);
+  const days = daysUntil(iso, now);
+  if (!status.usable || days === null) return t(`License หมดอายุ ${date}`, `License expires ${date}`);
+  return days <= 1 && at - now.getTime() < DAY_MS
+    ? t(`License หมดอายุ ${date} (วันนี้)`, `License expires ${date} (today)`)
+    : t(
+        `License หมดอายุ ${date} (อีก ${String(days)} วัน)`,
+        `License expires ${date} (${String(days)} days left)`,
+      );
+}
+
 export function formatDate(iso: string | null): string {
   if (!iso) return '-';
   const t = Date.parse(iso);
@@ -56,8 +88,8 @@ const STATE_MESSAGES = (): Record<Exclude<LicenseState, 'grace'>, StateMessage> 
     short: t('ยังไม่ได้เปิดใช้งาน', 'Not activated'),
     title: t('เปิดใช้งาน Vision Forge บนเครื่องนี้', 'Activate Vision Forge on this computer'),
     body: t(
-      'เข้าสู่ระบบด้วยบัญชี BIOTENSOR แล้วเลือก License หรือเริ่มทดลองใช้ Lite 90 วัน ต้องเชื่อมต่ออินเทอร์เน็ตครั้งแรกเท่านั้น',
-      'Sign in with your BIOTENSOR account, then choose a License or start a 90-day Lite trial. An internet connection is needed only the first time.',
+      'เข้าสู่ระบบด้วยบัญชี BIOTENSOR แล้วเลือก License หรือเริ่มทดลองใช้ Lite (ระยะทดลองกำหนดโดย License Server) ต้องเชื่อมต่ออินเทอร์เน็ตครั้งแรกเท่านั้น',
+      'Sign in with your BIOTENSOR account, then choose a License or start a Lite trial (the trial length is set by the License Server). An internet connection is needed only the first time.',
     ),
   },
   active: {

@@ -221,7 +221,10 @@ describe('sign in and activation', () => {
     lic.signIn.mockResolvedValueOnce(ok({ licenses: [] }));
     await signIn(lic);
     expect(screen.getByTestId('no-licenses')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /เริ่มทดลองใช้ Vision Forge Lite 90 วัน/ }));
+    // L-3: the trial length comes from the License Server; no day count is promised before activation
+    expect(document.body.textContent).not.toMatch(/90|วัน\)|-day/);
+    expect(document.body).toHaveTextContent('กำหนดโดย License Server');
+    await userEvent.click(screen.getByRole('button', { name: /^เริ่มทดลองใช้ Vision Forge Lite$/ }));
     expect(lic.startTrial).toHaveBeenCalled();
     expect(await screen.findByRole('navigation', { name: 'เมนูหลัก' })).toBeInTheDocument();
   });

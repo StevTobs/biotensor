@@ -143,7 +143,7 @@ An internet connection is needed only the first time; after that the app works o
    - No account yet: click **Create account** · Forgot your password: click **Forgot password** (opens the BIOTENSOR website)
    - Your email must be verified before you can sign in.
 3. Under **Choose a License to activate on this computer**, select a License and click **Activate on this computer**.
-4. If you have no License, click **Start 90-day Vision Forge Lite trial** (the trial starts at first activation; one trial per organization).
+4. If you have no License, click **Start Vision Forge Lite trial** (the trial length is set by the License Server and starts at first activation; one trial per organization). After activation, the actual expiry date and the days left are shown on Home under **Your License** and in **Settings → License**.
 5. To buy or add capabilities, click **Contact Sales**.
 
 Your password is never written to a file or log.

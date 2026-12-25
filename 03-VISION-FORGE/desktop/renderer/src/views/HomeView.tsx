@@ -14,6 +14,7 @@ import {
   daysUntil,
   educationNotice,
   editionLabel,
+  expiryText,
   formatDate,
   formatDateTime,
   stateMessage,
@@ -283,12 +284,7 @@ function LicenseSummary({ license }: { license: LicenseContextValue | null }) {
         </p>
       ) : null}
       <p className="bt-caption" data-testid="home-license-expiry">
-        {status.license_expires_at
-          ? tr(
-              `License หมดอายุ ${formatDate(status.license_expires_at)}${days !== null && status.usable ? ` (อีก ${String(days)} วัน)` : ''}`,
-              `License expires ${formatDate(status.license_expires_at)}${days !== null && status.usable ? ` (${String(days)} days left)` : ''}`,
-            )
-          : tr('License ไม่มีวันหมดอายุ', 'License does not expire')}
+        {expiryText(status)}
         {status.expires_at
           ? tr(
               ` · ใช้งานออฟไลน์ได้ถึง ${formatDate(status.expires_at)}`,

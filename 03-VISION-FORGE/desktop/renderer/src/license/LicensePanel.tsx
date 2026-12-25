@@ -5,7 +5,14 @@
 import { useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { useLicense } from './LicenseContext';
-import { educationNotice, editionLabel, errorMessage, formatDate, stateMessage } from './messages';
+import {
+  educationNotice,
+  editionLabel,
+  errorMessage,
+  expiryText,
+  formatDate,
+  stateMessage,
+} from './messages';
 
 export function LicensePanel() {
   const { status, refresh, apply } = useLicense();
@@ -70,9 +77,7 @@ export function LicensePanel() {
           ) : null}
         </dd>
         <dt>{tr('License หมดอายุ', 'License expires')}</dt>
-        <dd>
-          {status.license_expires_at ? formatDate(status.license_expires_at) : tr('ไม่มีวันหมดอายุ', 'Never')}
-        </dd>
+        <dd data-testid="license-panel-expiry">{expiryText(status)}</dd>
         <dt>{tr('ใช้งานออฟไลน์ได้ถึง', 'Offline use until')}</dt>
         <dd>{formatDate(status.expires_at)}</dd>
         <dt>{tr('ตรวจสอบรอบถัดไป', 'Next check')}</dt>

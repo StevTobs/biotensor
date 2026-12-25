@@ -408,3 +408,36 @@ def test_status_dto_is_json_serialisable_and_has_no_secrets(lite):
     assert "access_token" not in text
     assert datetime.fromisoformat(st["expires_at"]).tzinfo is not None
     assert datetime.fromisoformat(st["expires_at"]) > datetime.now(UTC) - timedelta(days=1)
+
+
+def test_b18_unreadable_licence_file_is_explained_and_reactivation_replaces_it(accounts, computer, ctx, tmp_path):
+    """B-18: a damaged license.dat no longer blocks activation (it did: activation read the file first)."""
+    import uuid
+
+    from bt_license_client import SecureStore
+
+    pc = computer()
+    pc.store = SecureStore(tmp_path / "license.dat", use_dpapi=False)
+    svc = pc.service()
+    email = accounts.register()
+    svc.sign_in({"email": email, "password": PASSWORD})
+    st = svc.start_trial({"label": "Sample PC"})
+    lic_id = svc.licenses({})["licenses"][0]["license_id"]
+    activation = pc.store.load()["lease"]["activation_id"]
+    good = (tmp_path / "license.dat").read_bytes()
+    (tmp_path / "license.dat").write_bytes(good[: len(good) // 3])  # cut short (e.g. power lost while copying)
+    damaged = (tmp_path / "license.dat").read_bytes()
+    st = svc.status({})
+    assert st["state"] == "invalid" and not st["usable"] and st["reason"].startswith("store_unreadable")
+    # no free seat (this computer's old key is gone): refused by the server, the file stays as it was
+    with pytest.raises(RpcError) as e:
+        svc.activate({"license_id": lic_id})
+    assert err(e) == "BT-LIC-4409" and (tmp_path / "license.dat").read_bytes() == damaged
+    # the organisation's administrator / support resets this computer's seat, then activation replaces the file
+    with ctx.db.session() as s:
+        actor = s.execute(select(User)).scalars().first()
+        licensing.admin_reset(ctx, s, actor=actor, activation_id=uuid.UUID(activation), ip=None)
+    st = svc.activate({"license_id": lic_id, "label": "Sample PC"})
+    assert st["state"] == "active" and st["usable"] and st["features"]["forge.task.classification"]
+    assert (tmp_path / "license.dat.damaged.json").exists()
+    assert "PRIVATE KEY" not in (tmp_path / "license.dat.damaged.json").read_text(encoding="utf-8")

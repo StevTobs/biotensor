@@ -119,6 +119,9 @@ def _parse(ts: str | None) -> datetime | None:
     return datetime.fromisoformat(ts.replace("Z", "+00:00")) if ts else None
 
 
+STORE_UNREADABLE = "store_unreadable"
+
+
 class LicenseClient:
     def __init__(self, *, base_url: str, product: str, app_version: str, store: SecureStore,
                  pinned_keys: dict[str, str], http: httpx.Client | None = None,
@@ -135,6 +138,9 @@ class LicenseClient:
         self.clock = clock or (lambda: datetime.now(UTC))
         self._components = components
         self._access_token: str | None = None
+        self._recovery_key: Ed25519PrivateKey | None = None
+        self._recovery_keys: list[dict[str, Any]] | None = None
+        self._spare_key: Ed25519PrivateKey | None = None
 
     # ------------------------------------------------------------------ device identity
 
@@ -145,6 +151,8 @@ class LicenseClient:
         return self._components
 
     def _device_key(self) -> Ed25519PrivateKey:
+        if self._recovery_key is not None:  # B-18: activating over a store that cannot be read
+            return self._recovery_key
         data = self.store.load()
         pem = data.get("device_key")
         if pem:
@@ -211,6 +219,50 @@ class LicenseClient:
     # ------------------------------------------------------------------ lifecycle
 
     def activate(self, license_id: str, label: str | None = None) -> LicenseStatus:
+        """Activate this computer. B-18: also when the store cannot be read (damaged, truncated, or encrypted for
+        another Windows account): a new device key is made in memory, and the store is replaced only after the
+        server issued a lease for that key and the lease verifies. A failed activation leaves the store as it was.
+        """
+        try:
+            self.store.load()
+        except StoreError as exc:
+            return self._activate_over_damaged(license_id, label, str(exc))
+        return self._activate(license_id, label)
+
+    def _activate_over_damaged(self, license_id: str, label: str | None, error: str) -> LicenseStatus:
+        # A retry in the same session (network down, file busy) uses the same new key: one computer, one seat.
+        if self._spare_key is None:
+            self._spare_key = Ed25519PrivateKey.generate()
+        self._recovery_key = self._spare_key
+        self._recovery_keys = None
+        try:
+            lease = self._activation_lease(license_id, label)
+            reason = self._verify_lease(lease)
+            if reason == "unknown signing key":
+                self._recovery_keys = self._fetch_keys()
+                reason = self._verify_lease(lease)
+            if reason is not None:
+                raise LicenseError("BT-LIC-1406", 0, f"Server lease rejected: {reason}")
+            self.store.record_damage(error, self.clock().isoformat())
+            pem = self._recovery_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                   serialization.NoEncryption()).decode()
+            doc: dict[str, Any] = {"device_key": pem, "lease": lease, "high_water": lease["server_time"]}
+            if self._recovery_keys:
+                doc["published_keys"] = self._recovery_keys
+            self.store.save(doc)  # atomic replace (temp file + os.replace): old or new, never half
+            self._spare_key = None
+        finally:
+            self._recovery_key = None
+            self._recovery_keys = None
+        self._sync_keys()
+        return self.status()
+
+    def _activate(self, license_id: str, label: str | None) -> LicenseStatus:
+        self._accept(self._activation_lease(license_id, label))
+        self._sync_keys()
+        return self.status()
+
+    def _activation_lease(self, license_id: str, label: str | None) -> dict[str, Any]:
         body = {"license_id": license_id, "device": self.device_info(label),
                 "app": {"product": self.product, "version": self.app_version, "os": self.os_name}}
         key = str(uuid.uuid4())
@@ -222,9 +274,7 @@ class LicenseClient:
                 if attempt == 2:
                     raise
                 time.sleep(0.5 * (attempt + 1))
-        self._accept(r.json()["lease"])
-        self._sync_keys()
-        return self.status()
+        return r.json()["lease"]
 
     def refresh(self) -> LicenseStatus:
         lease = self.store.load().get("lease")
@@ -286,14 +336,20 @@ class LicenseClient:
 
     # ------------------------------------------------------------------ local checks
 
-    def _sync_keys(self) -> None:
+    def _fetch_keys(self) -> list[dict[str, Any]] | None:
         try:
-            published = self._request("GET", "/v1/keys").json()["keys"]
+            return self._request("GET", "/v1/keys").json()["keys"]
         except (NetworkError, LicenseError):
-            return
-        self.store.update(published_keys=published)
+            return None
+
+    def _sync_keys(self) -> None:
+        published = self._fetch_keys()
+        if published is not None:
+            self.store.update(published_keys=published)
 
     def _trusted(self) -> dict[str, str]:
+        if self._recovery_key is not None:  # B-18: the unreadable store has no keys to offer
+            return trusted_keys(self.pinned_keys, self._recovery_keys or [])
         return trusted_keys(self.pinned_keys, self.store.load().get("published_keys") or [])
 
     def check_update(self, current: str, *, channel: str = "stable", platform: str = "windows-x64"
@@ -351,7 +407,8 @@ class LicenseClient:
         try:
             data = self.store.load()
         except StoreError as exc:
-            return LicenseStatus(State.INVALID, reason=str(exc))
+            # B-18: a fixed prefix the apps use to explain it (activate again; the file is replaced only then)
+            return LicenseStatus(State.INVALID, reason=f"{STORE_UNREADABLE}: {exc}")
         lease = data.get("lease")
         if not lease:
             return LicenseStatus(State.NOT_ACTIVATED)

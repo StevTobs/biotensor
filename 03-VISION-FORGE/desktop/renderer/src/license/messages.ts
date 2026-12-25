@@ -117,6 +117,18 @@ const STATE_MESSAGES = (): Record<Exclude<LicenseState, 'grace'>, StateMessage> 
 });
 
 export function stateMessage(status: LicenseStatus, now: Date = new Date()): StateMessage {
+  // B-18: the licence file on this computer cannot be read (damaged, cut short, or made by another Windows account)
+  if (status.state === 'invalid' && status.reason?.startsWith('store_unreadable')) {
+    return {
+      tone: 'danger',
+      short: t('อ่านข้อมูลสิทธิ์ไม่ได้', 'License data unreadable'),
+      title: t('อ่านไฟล์สิทธิ์ใช้งานบนเครื่องนี้ไม่ได้', 'The License file on this computer cannot be read'),
+      body: t(
+        'ไฟล์อาจเสียหาย ถูกตัดกลางทาง หรือสร้างโดยบัญชี Windows อื่น เข้าสู่ระบบแล้วเปิดใช้งานใหม่ ไฟล์เดิมจะถูกแทนที่เมื่อเปิดใช้งานสำเร็จเท่านั้น ถ้าแจ้งว่าที่นั่งเต็ม ให้ผู้ดูแลบัญชีขององค์กรรีเซ็ตเครื่องนี้ก่อน',
+        "The file may be damaged, cut short, or made by another Windows account. Sign in and activate again; the old file is replaced only when activation succeeds. If you are told all seats are in use, ask your organization's account administrator to reset this computer first.",
+      ),
+    };
+  }
   if (!status.configured) {
     return {
       tone: 'danger',

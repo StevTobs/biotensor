@@ -70,6 +70,18 @@ describe('licence messages', () => {
     expect(daysUntil('garbage', now)).toBeNull();
   });
 
+  it('B-18: an unreadable licence file says activation replaces it only on success', () => {
+    const m = stateMessage(
+      status({ state: 'invalid', reason: 'store_unreadable: licence store is damaged; activate again' }),
+    );
+    expect(m.title).toContain('อ่านไฟล์สิทธิ์ใช้งานบนเครื่องนี้ไม่ได้');
+    expect(m.body).toContain('เมื่อเปิดใช้งานสำเร็จเท่านั้น');
+    // a lease that fails its signature check keeps the original message
+    expect(stateMessage(status({ state: 'invalid', reason: 'signature does not verify' })).title).toContain(
+      'เสียหายหรือถูกแก้ไข',
+    );
+  });
+
   it('explains a build without a pinned key', () => {
     expect(stateMessage(status({ configured: false })).title).toContain('ยังไม่ได้ตั้งค่า');
   });

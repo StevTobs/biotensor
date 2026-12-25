@@ -124,6 +124,38 @@ class SecureStore:
             Path(tmp).unlink(missing_ok=True)
             raise
 
+    def record_damage(self, error: str, now: str) -> dict[str, Any] | None:
+        """B-18: keep a note about a store that cannot be read, before an activation replaces it.
+
+        Only facts that reveal nothing: size, SHA-256 of the encrypted bytes, the error and when. The bytes
+        themselves are not copied (they hold the device key, encrypted for this Windows account).
+        Written next to the store as <name>.damaged.json; an earlier note is kept (newest last, at most 5).
+        """
+        try:
+            raw = _while_busy(self.path.read_bytes)
+        except OSError:
+            raw = b""
+        import hashlib
+
+        note = {"detected_at": now, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "error": error[:200]}
+        target = self.path.with_name(self.path.name + ".damaged.json")
+        try:
+            notes = json.loads(target.read_text(encoding="utf-8")) if target.exists() else []
+            if not isinstance(notes, list):
+                notes = []
+        except (OSError, ValueError):
+            notes = []
+        notes = [*notes, note][-5:]
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".bt-license-note-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(notes, fh, indent=1)
+            _while_busy(lambda: os.replace(tmp, target))
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+        return note
+
     def update(self, **values: Any) -> dict[str, Any]:
         data = self.load()
         for k, v in values.items():
@@ -146,3 +178,6 @@ class MemoryStore(SecureStore):
 
     def save(self, data: dict[str, Any]) -> None:
         self._data = json.loads(json.dumps(data))
+
+    def record_damage(self, error: str, now: str) -> dict[str, Any] | None:
+        return None

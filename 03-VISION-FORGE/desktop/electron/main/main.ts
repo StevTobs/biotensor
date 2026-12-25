@@ -230,6 +230,23 @@ if (!app.requestSingleInstanceLock()) {
     });
   }
 
+  /**
+   * B-08: does the licence include `feature` now? Asked from the engine (the SDK's has(): a usable licence that
+   * includes it), for the features this main process provides itself (the PDF report, the camera). No engine or no
+   * answer = no.
+   */
+  async function licensed(feature: string): Promise<boolean> {
+    if (!engine) return false;
+    const res = await engine.call('license.status', {}, 15_000).catch(() => null);
+    if (!res?.ok) return false;
+    const features = (res.value as { features?: Record<string, unknown> } | null)?.features ?? {};
+    return features[feature] === true;
+  }
+  const notLicensed = (feature: string): ForgeResult<never> => ({
+    ok: false,
+    error: { code: 'BT-ENG-2006', message: 'this licence does not include this feature', feature },
+  });
+
   function hardenSession(): void {
     const ses = session.defaultSession;
     // BT-04.06.12: the camera (video only, never the microphone) for the app's own page; everything else is denied.
@@ -241,7 +258,11 @@ if (!app.requestSingleInstanceLock()) {
         media.mediaTypes.length > 0 &&
         media.mediaTypes.every((t) => t === 'video');
       if (cameraOnly && isTrustedSender(wc, wc.getURL())) {
-        callback(true);
+        // B-08: the live camera test is a licensed feature (forge.eval.live_camera), not only hidden in the UI
+        void licensed('forge.eval.live_camera').then((ok) => {
+          if (!ok) log('warn', 'permission_denied', { permission, reason: 'not_licensed' });
+          callback(ok);
+        });
         return;
       }
       log('warn', 'permission_denied', { permission });
@@ -859,12 +880,14 @@ if (!app.requestSingleInstanceLock()) {
         await cleanFrames(60_000);
         const file = path.join(frameDir, `${randomUUID()}.${frame.ext}`);
         await fs.writeFile(file, frame.bytes);
-        return engine.call('export.predict', { name, image: file }, 30_000);
+        // camera: true makes the engine check forge.eval.live_camera (B-08)
+        return engine.call('export.predict', { name, image: file, camera: true }, 30_000);
       },
     );
     ipcMain.handle(IPC.workReportPdf, async (event, runId: unknown): Promise<ForgeResult<unknown> | null> => {
       if (!isTrustedSender(event.sender, event.senderFrame?.url) || !mainWindow || !engine) return null;
       if (typeof runId !== 'number' || !Number.isInteger(runId) || runId < 1) return null;
+      if (!(await licensed('forge.eval.pdf_report'))) return notLicensed('forge.eval.pdf_report'); // B-08
       const [runs, detail, current] = await Promise.all([
         engine.call('train.runs', {}, 30_000),
         engine.call('train.run', { run_id: runId }, 30_000),

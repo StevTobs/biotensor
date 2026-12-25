@@ -29,7 +29,9 @@ ENGINE_PY = Path(os.environ.get("BT_FORGE_AI_PYTHON") or ENGINE_DIR / ".venv" / 
 # engine/devtools/fetch_weights.py), never from the user's profile. Unset: those tests are skipped.
 WEIGHTS = (Path(os.environ["BT_TEST_WEIGHTS_DIR"]) if os.environ.get("BT_TEST_WEIGHTS_DIR")
            else Path(__file__).resolve().parent / "no-test-weights")
-FULL = {**ALL_TASKS, "forge.export.native": True}
+# A full (Professional) licence: every task plus the features the engine checks (B-08).
+FULL = {**ALL_TASKS, "forge.export.native": True, "forge.dataset.quality_analysis": True,
+        "forge.dataset.versioning": True, "forge.training.advanced_mode": True, "forge.eval.live_camera": True}
 
 
 # ------------------------------------------------------------------ split

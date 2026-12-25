@@ -36,6 +36,10 @@ from .project_service import ProjectService
 from .rpc import INVALID_PARAMS, RpcError, app_error, log
 from .shapes import box_iou, polygon_box, rle_encode
 
+# B-08: licence features (catalog entitlements.v1.json; FEATURE_MATRIX "Image Quality Assessment, Class Imbalance
+# Analysis" and "Dataset Versioning" are Professional / Enterprise / Education, not Lite)
+QUALITY_FEATURE = "forge.dataset.quality_analysis"
+VERSIONING_FEATURE = "forge.dataset.versioning"
 VIDEO_EXTENSIONS = {".mp4", ".avi", ".mov", ".mkv", ".wmv", ".m4v", ".webm"}
 MAX_VIDEO_FRAMES = 5000
 NEAR_DUPLICATE_BITS = 6          # dHash Hamming distance that counts as "the same scene"
@@ -332,7 +336,7 @@ class DatasetTools:
             return {"images": {}}
 
     def quality(self, _params: dict[str, Any]) -> dict[str, Any]:
-        current, _st = self.projects.require_writable()
+        current, _st = self.projects.require_writable(QUALITY_FEATURE)
         if self.jobs.running("quality") or self.jobs.running("import"):
             raise app_error(IMPORT_RUNNING, "wait for the running dataset job to finish")
         folder = current.path
@@ -393,7 +397,7 @@ class DatasetTools:
                 "near_duplicate_images": sum(len(g) for g in groups)}
 
     def quality_report(self, _params: dict[str, Any]) -> dict[str, Any]:
-        current = self.projects.require_open()
+        current = self.projects.require_feature(QUALITY_FEATURE)
         data = self._read_quality(current.path)
         if not data["images"]:
             return {"assessed_at": None}
@@ -500,7 +504,7 @@ class DatasetTools:
         return [sorted(g) for g in merged.values() if len(g) > 1]
 
     def analysis(self, params: dict[str, Any]) -> dict[str, Any]:
-        current = self.projects.require_open()
+        current = self.projects.require_feature(QUALITY_FEATURE)
         seed = params.get("seed", 42)
         if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**31:
             raise RpcError(INVALID_PARAMS, "seed is out of range")
@@ -571,7 +575,7 @@ class DatasetTools:
     # ------------------------------------------------------------ versions (BT-04.03.18)
 
     def versions(self, _params: dict[str, Any]) -> dict[str, Any]:
-        conn = self.projects.require_open().conn
+        conn = self.projects.require_feature(VERSIONING_FEATURE).conn
         rows = conn.execute(
             "SELECT v.id, v.name, v.split_by, v.split_seed, v.created_at, v.manifest_sha256, "
             "(SELECT COUNT(*) FROM dataset_item d WHERE d.version_id = v.id), "
@@ -676,7 +680,7 @@ class DatasetTools:
         return out
 
     def freeze(self, params: dict[str, Any]) -> dict[str, Any]:
-        current, _st = self.projects.require_writable()
+        current, _st = self.projects.require_writable(VERSIONING_FEATURE)
         name = params.get("name")
         split_by = params.get("split_by", "image")
         seed = params.get("seed", 42)

@@ -566,6 +566,21 @@ class ProjectService:
     def require_open(self) -> OpenProject:
         return self._require_open()
 
+    def require_feature(self, feature: str) -> OpenProject:
+        """B-08: the open project, for reading a licensed feature (also when the project is open read-only).
+
+        The licence must be usable and include `feature`: the same rule as `require_writable(feature)` minus the
+        read-only project check, so a Pro feature is refused at the engine, never only hidden in the UI.
+        """
+        current = self._require_open()
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow this now",
+                            state=None if st is None else st.state.value, feature=feature)
+        if not st.has(feature):
+            raise app_error(TASK_NOT_LICENSED, "this licence does not include this feature", feature=feature)
+        return current
+
     def settings(self, _params: dict[str, Any]) -> dict[str, Any]:
         """The open project's summary plus what it holds, for the settings page. Reading only."""
         current = self._require_open()

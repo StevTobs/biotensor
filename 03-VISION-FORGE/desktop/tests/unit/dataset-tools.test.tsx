@@ -1,9 +1,18 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { LicenseProvider } from '../../renderer/src/license/LicenseContext';
 import { DatasetToolsPanel } from '../../renderer/src/views/DatasetTools';
 import type { DatasetAnalysis, JobInfo } from '../../shared/ipc';
-import { fakeWork, installBridge, openProject, removeBridge, workBridge } from '../helpers/bridge';
+import {
+  fakeWork,
+  installBridge,
+  licenseBridge,
+  openProject,
+  removeBridge,
+  status,
+  workBridge,
+} from '../helpers/bridge';
 
 /** BT-04.03 Dataset tools panel (sample data only). */
 afterEach(() => {
@@ -41,7 +50,19 @@ const DETECTION: DatasetAnalysis = {
   },
 };
 
-function setup(task: 'classification' | 'detection' = 'classification', analysis?: DatasetAnalysis) {
+// B-08: these tools are Professional features (forge.dataset.quality_analysis / forge.dataset.versioning)
+const PRO = status({
+  state: 'active',
+  usable: true,
+  features: { 'forge.dataset.quality_analysis': true, 'forge.dataset.versioning': true },
+});
+const LITE = status({ state: 'active', usable: true, features: { 'forge.task.classification': true } });
+
+function setup(
+  task: 'classification' | 'detection' = 'classification',
+  analysis?: DatasetAnalysis,
+  licence = PRO,
+) {
   const work = workBridge(
     fakeWork({
       ...(analysis ? { analysis } : {}),
@@ -55,21 +76,34 @@ function setup(task: 'classification' | 'detection' = 'classification', analysis
       ],
     }),
   );
-  const bridge = installBridge(undefined, undefined, undefined, work);
+  const bridge = installBridge(licenseBridge(licence), undefined, undefined, work);
   let changed = 0;
   render(
-    <DatasetToolsPanel
-      project={openProject({ task })}
-      readOnly={false}
-      onChanged={() => {
-        changed += 1;
-      }}
-    />,
+    <LicenseProvider>
+      <DatasetToolsPanel
+        project={openProject({ task })}
+        readOnly={false}
+        onChanged={() => {
+          changed += 1;
+        }}
+      />
+    </LicenseProvider>,
   );
   return { work, bridge, changed: () => changed };
 }
 
 describe('Dataset tools', () => {
+  it('B-08: a licence without the features shows a notice and never asks the engine for them', async () => {
+    const { work } = setup('classification', undefined, LITE);
+    expect(await screen.findByTestId('tools-quality-locked')).toHaveTextContent('ตรวจคุณภาพ Dataset');
+    expect(screen.getByTestId('tools-versions-locked')).toHaveTextContent('Dataset Versioning');
+    expect(screen.queryByTestId('tools-quality')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tools-freeze')).not.toBeInTheDocument();
+    const asked = work.state.calls.map((c) => c.method);
+    for (const m of ['dataset.analysis', 'dataset.qualityReport', 'dataset.versions'])
+      expect(asked).not.toContain(m);
+  });
+
   it('shows class balance and warns when classes are imbalanced', async () => {
     setup();
     expect(await screen.findByTestId('tools-analysis')).toHaveTextContent('ดี');

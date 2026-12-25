@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ForgeError, ForgeResult, JobInfo, WorkMethod, WorkMethods } from '../../../shared/ipc';
 import { settingsErrorMessage } from '../project/project';
 import { t } from '../i18n';
+import { CAPABILITY_GROUPS } from '../license/capabilities';
 
 /**
  * BT-04.01.10 Auto Save: every change is written to the Project database by the engine host as it happens
@@ -347,6 +348,13 @@ export function workErrorMessage(error: ForgeError): string {
   }
   if (error.code === 'BT-ENG-2006' && error.feature?.startsWith('forge.export'))
     return t('สิทธิ์ใช้งานของคุณไม่รวมการ Export รูปแบบนี้', 'Your License does not include this Export format');
+  // B-08: a feature the engine refused (not a task type): name it in user terms
+  if (error.code === 'BT-ENG-2006' && error.feature && !error.feature.startsWith('forge.task.')) {
+    const label = CAPABILITY_GROUPS.flatMap((g) => g.items).find((i) => i.key === error.feature)?.label;
+    return label
+      ? t(`สิทธิ์ใช้งานของคุณไม่รวม "${label}"`, `Your License does not include "${label}"`)
+      : t('สิทธิ์ใช้งานของคุณไม่รวมฟีเจอร์นี้', 'Your License does not include this feature');
+  }
   // A JSON-RPC error without a BIOTENSOR code (e.g. RPC--32602) is the host's internal answer: no code for users.
   if (error.code.startsWith('RPC-'))
     return error.code === 'RPC--32602'

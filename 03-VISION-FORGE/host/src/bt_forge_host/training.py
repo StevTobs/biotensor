@@ -53,6 +53,11 @@ _JOB_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 LABEL_TIMEOUT = 6 * 3600
 
 EXPORT_FEATURE = "forge.export.native"
+VERSIONING_FEATURE = "forge.dataset.versioning"  # B-08: train on a frozen dataset version
+LIVE_CAMERA_FEATURE = "forge.eval.live_camera"   # B-08: frames from the live camera test
+ADVANCED_FEATURE = "forge.training.advanced_mode"
+# B-08: the settings only Advanced Mode shows (TrainingView); architecture / epochs (the presets) are for everyone.
+ADVANCED_KEYS = ("batch_size", "learning_rate", "image_size", "device", "optimizer", "augment")
 MIN_PER_CLASS = 3
 RATIOS = {"train": 0.7, "val": 0.15, "test": 0.15}
 PROBE_TIMEOUT = 120
@@ -268,6 +273,10 @@ class TrainingService:
         current, _st = self.projects.require_writable()
         task = current.summary["task"]
         self.projects.require_writable(TASK_FEATURES[task])
+        if params.get("version_id") is not None:
+            self.projects.require_writable(VERSIONING_FEATURE)
+        if any(params.get(k) is not None for k in ADVANCED_KEYS):
+            self.projects.require_writable(ADVANCED_FEATURE)
         if self.jobs.running("train"):
             if params.get("queue") is True:  # BT-04.05.20: run after the current training
                 self.projects.require_writable(QUEUE_FEATURE)
@@ -805,7 +814,11 @@ class TrainingService:
         return {"path": str(path)}
 
     def predict(self, params: dict[str, Any]) -> dict[str, Any]:
-        current = self.projects.require_open()
+        camera = params.get("camera", False)
+        if not isinstance(camera, bool):
+            raise RpcError(INVALID_PARAMS, "camera must be true or false")
+        # B-08: a frame of the live camera test (sent by the app's main process) needs forge.eval.live_camera
+        current = self.projects.require_feature(LIVE_CAMERA_FEATURE) if camera else self.projects.require_open()
         artifact = Path(self.export_path({"name": params.get("name")})["path"])
         image = params.get("image")
         if not isinstance(image, str) or not Path(image).is_absolute() or not Path(image).is_file():

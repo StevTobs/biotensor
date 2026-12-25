@@ -190,10 +190,16 @@ class ConversionTolerance:
     max score difference 6.4e-6, max normalised box difference 2.4e-6, classification probabilities 0.
     prob_atol 1e-4 and box_atol 1e-5 leave ~15x / ~4x headroom and are still far below anything that
     changes a decision (1e-5 of a 640 px image = 0.0064 px). Lower precisions get their own values.
+
+    B-19: a box's centre and size are decoded as anchor + delta * size and anchor_size * exp(delta), so float
+    rounding grows with the box. A Faster R-CNN box spanning 96 % of a 96 px picture differed by 1.03e-5 (same
+    query, score 6e-8 apart) and failed the fixed limit. The limit for a box is therefore
+    box_atol + box_rtol * max(w, h) of the native box: 2.9e-5 for that box (0.003 px), ~1e-5 for small boxes.
     """
 
     prob_atol: float = 1e-4
     box_atol: float = 1e-5
+    box_rtol: float = 2e-5  # B-19: share of the native box's larger side added to box_atol
     min_mask_iou: float = 0.99
     mask_threshold: float = 0.5
     min_class_agreement: float = 1.0  # classification: share of inputs whose top-1 class must stay the same
@@ -218,6 +224,11 @@ def decode(task: str, outputs: Outputs, score_threshold: float, mask_is_probabil
             det["mask_prob"] = m if mask_is_probability else torch.sigmoid(m)
         images.append(det)
     return {"images": images, "score_threshold": score_threshold}
+
+
+def box_limit(box: torch.Tensor, tol: ConversionTolerance) -> float:
+    """Allowed difference for one normalised cx, cy, w, h box: grows with the box size (B-19)."""
+    return tol.box_atol + tol.box_rtol * float(box[2:].abs().max())
 
 
 def _match_image(
@@ -247,7 +258,7 @@ def _match_image(
             if abs(float(r["scores"][k] - c["scores"][j])) > tol.prob_atol:
                 continue
             d = float((r["boxes"][k] - c["boxes"][j]).abs().max())
-            if d <= tol.box_atol and (best is None or d < best[0]):
+            if d <= box_limit(r["boxes"][k], tol) and (best is None or d < best[0]):
                 best = (d, j)
         if best is None:
             unmatched_ref.append(k)

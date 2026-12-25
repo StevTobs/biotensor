@@ -456,6 +456,10 @@ export interface JobInfo<R = unknown> {
   /** Seconds since the epoch (host clock). Absent from very old hosts. */
   started_at?: number;
   finished_at?: number | null;
+  /** B-09: the Project folder the job ran on ('' for app jobs such as the AI engine install). */
+  project?: string;
+  /** B-09: the ids / paths in the result; all that a job listed again after a restart still knows of it. */
+  result_ref?: Record<string, string | number> | null;
 }
 
 /** BT-06.03.03: can this build install the AI engine, and is it installed. */

@@ -96,3 +96,37 @@ describe('BT-04.01.13 Background Job Manager', () => {
     expect(sanitizeWorkParams('job.list', { project: 'C:/x' })).toBeNull();
   });
 });
+
+describe('B-09 job history after a restart', () => {
+  it('lists earlier jobs with their date and Project, and explains a job cut off by closing the app', async () => {
+    const yesterday = Math.floor(Date.now() / 1000) - 26 * 3600;
+    setup([
+      job({
+        id: 'a',
+        status: 'completed',
+        progress: 1,
+        started_at: yesterday,
+        project: 'C:\\Projects\\Sample A',
+      }),
+      job({
+        id: 'b',
+        kind: 'export',
+        status: 'failed',
+        started_at: yesterday - 60,
+        project: 'C:/Projects/Sample B',
+        error: { code: 'BT-ENG-2208', message: 'x', reason: 'interrupted' },
+      }),
+      job({ id: 'c', kind: 'ai_install', status: 'completed', progress: 1, project: '' }),
+    ]);
+    render(<JobsButton />);
+    await userEvent.click(await screen.findByTestId('status-jobs'));
+    const items = within(screen.getByTestId('jobs-panel')).getAllByTestId('jobs-item');
+    expect(items[0]).toHaveTextContent('Sample A');
+    expect(items[1]).toHaveTextContent('Sample B');
+    expect(items[1]).toHaveTextContent('โปรแกรมปิดระหว่างทำงาน');
+    expect(items[1]).not.toHaveTextContent('เสร็จแล้ว');
+    expect(within(items[2]!).queryByTestId('jobs-project')).toBeNull();
+    const day = new Date(yesterday * 1000).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+    expect(items[0]).toHaveTextContent(day);
+  });
+});

@@ -119,8 +119,18 @@ export function onJobList(listener: Listener): () => void {
   };
 }
 
-const time = (s: number | null | undefined): string =>
-  s ? new Date(s * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
+/** The start time; with the date when it was not today (B-09: jobs from before a restart are listed too). */
+const time = (s: number | null | undefined): string => {
+  if (!s) return '';
+  const d = new Date(s * 1000);
+  const clock = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? clock
+    : `${d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' })} ${clock}`;
+};
+
+/** The Project folder name of a job (B-09), '' for app jobs. */
+const projectName = (path: string | undefined): string => (path ? (path.split(/[\\/]/).pop() ?? '') : '');
 
 export function JobsButton() {
   const jobs = useJobList();
@@ -184,7 +194,7 @@ export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
       <h2 className="jobs__title">{tr('งานเบื้องหลัง', 'Background jobs')}</h2>
       {jobs.length === 0 ? (
         <p className="jobs__empty" data-testid="jobs-empty">
-          {tr('ยังไม่มีงานในรอบการใช้งานนี้', 'No jobs in this session yet')}
+          {tr('ยังไม่มีงาน', 'No jobs yet')}
         </p>
       ) : (
         <ul className="jobs__list">
@@ -195,6 +205,11 @@ export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
                 <span className="jobs__status">{JOB_STATUS_LABEL[j.status]}</span>
                 <span className="jobs__time bt-num">{time(j.started_at)}</span>
               </div>
+              {projectName(j.project) && (
+                <div className="jobs__row bt-caption" data-testid="jobs-project">
+                  {projectName(j.project)}
+                </div>
+              )}
               {j.status === 'running' && (
                 <div className="jobs__row">
                   <progress

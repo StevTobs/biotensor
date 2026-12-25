@@ -167,6 +167,10 @@ function workErrors(code: string): string | undefined {
       'สร้างไฟล์สำรองไม่สำเร็จ ไม่มีไฟล์ค้างไว้ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
       'Could not create the backup file. No partial file was left. Try again or choose another folder.',
     ],
+    'BT-ENG-2208': [
+      'งานนี้ไม่เสร็จเพราะโปรแกรมปิดระหว่างทำงาน ผลที่ยังไม่เสร็จไม่ถูกบันทึก เริ่มงานนี้ใหม่ได้',
+      'This job did not finish because the app closed while it was running. No partial result was kept. You can start it again.',
+    ],
     'BT-ENG-2207': [
       'การ Train ครั้งนี้ถูกขัดจังหวะเพราะโปรแกรมหรือเครื่องปิดไม่ปกติ เริ่ม Train ใหม่ได้',
       'This Training run was interrupted because the app or computer shut down unexpectedly. You can start Training again.',

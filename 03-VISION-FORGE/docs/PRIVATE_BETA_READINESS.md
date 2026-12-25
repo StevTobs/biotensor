@@ -9,7 +9,7 @@
 
 | # | ระดับ | เรื่อง | หลักฐาน | สิ่งที่ต้องตัดสินใจ / ทำ |
 |---|---|---|---|---|
-| I-1 | **HIGH** | อัปเดตแอปแล้ว **AI Engine ที่ติดตั้งไว้ไม่ถูกอัปเดต**: ตรวจแค่ไฟล์ `bt-ready` + Python พื้นฐาน · เวอร์ชัน engine คงที่ `0.1.0.dev0` → ผู้ใช้เดิมไม่ได้รับการแก้ใน Engine (เช่น Dice / Confusion Matrix คืนนี้) | `host/src/bt_forge_host/ai_setup.py:223-225` (ตรวจซ้ำแล้ว) | ใส่เวอร์ชัน engine จริงใน wheel + ตรวจเวอร์ชันตอนเปิดแอป แล้วติดตั้ง wheel ใหม่แบบ offline จากชุดที่มากับแอป |
+| I-1 | **HIGH** | อัปเดตแอปแล้ว **AI Engine ที่ติดตั้งไว้ไม่ถูกอัปเดต**: ตรวจแค่ไฟล์ `bt-ready` + Python พื้นฐาน · เวอร์ชัน engine คงที่ `0.1.0.dev0` → ผู้ใช้เดิมไม่ได้รับการแก้ใน Engine (เช่น Dice / Confusion Matrix คืนนี้) | `host/src/bt_forge_host/ai_setup.py:223-225` (ตรวจซ้ำแล้ว) | ใส่เวอร์ชัน engine จริงใน wheel + ตรวจเวอร์ชันตอนเปิดแอป แล้วติดตั้ง wheel ใหม่แบบ offline จากชุดที่มากับแอป · **แก้แล้ว (B-17, 2026-12-26)**: ตอนเปิดแอปเทียบ SHA-256 ของ wheel ที่มากับแอปกับ `bt-engine.json` + ตรวจไฟล์ตาม RECORD แล้วติดตั้งใหม่แบบ offline · ยังไม่ได้ทดสอบกับ installer จริงบนเครื่องสะอาด |
 | I-2 | HIGH (สำหรับ Beta) | ไม่มี Authenticode signing → SmartScreen เตือน "Unknown publisher" | config ของ electron-builder | ซื้อ / ใช้ Code Signing Certificate (เจ้าของ) |
 | I-3 | MED | ตัวติดตั้ง 0.1.6 ใน `release/` ไม่ตรงกับ `main` ปัจจุบัน | วันที่ไฟล์ / commit | สร้างใหม่ตอนออกรุ่น (ต้องอนุมัติ) |
 | I-4 | MED | ตอนปิดแอป timer ที่ฆ่า engine ถูก `unref` และโปรเซส `uv` ระหว่างติดตั้ง AI ไม่ถูกติดตาม | `desktop/electron/main/engine.ts:250-266` | E2E `app-shutdown` ในแอปจริง: ปิดได้ใน 0.19–0.40 s ไม่มีโปรเซสค้าง ทั้งตอนว่าง / เปิด Project / ทดสอบกล้อง / Train (`CORE_FUNCTION_AUDIT.md`) · ช่วงติดตั้ง AI ยังไม่ได้ทดสอบ |
@@ -39,7 +39,7 @@
 | ด้าน | ผล | เหตุผล |
 |---|---|---|
 | Functional | PARTIAL | 3 Task ครบวงจรในแอปจริง (Train → Evaluate → Export → ทดสอบรูป / วิดีโอ) · ยังไม่มี Export สำหรับ Vision Runtime (B-03 รออนุมัติ) |
-| Installer | FAIL | I-1 (Engine ไม่อัปเดต) และ I-2 (ไม่ลงลายเซ็น) · ยังไม่ทดสอบบนเครื่องสะอาด |
+| Installer | PARTIAL | I-1 แก้แล้ว (B-17 ทดสอบระดับ host + uv จริง) · I-2 (ไม่ลงลายเซ็น) ยังค้าง · ยังไม่ทดสอบบนเครื่องสะอาด (NOT VERIFIED) |
 | License | PARTIAL | กลไกหลักผ่านเทสต์ · L-1 / L-2 ยังเปิด |
 | Data Integrity | PARTIAL | BUG-02 / B-13 / B-16 ผ่าน E2E ในแอปจริง · BUG-02 Human QA ถูกเลื่อน (TESTING / MONITORED) · ยังไม่มี Crash Recovery ของงานค้าง (P1 ยังไม่เริ่ม) |
 | Security | NOT VERIFIED | Security Gate BLOCKED |

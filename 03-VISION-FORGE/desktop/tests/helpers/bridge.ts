@@ -570,6 +570,8 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return state.weights ?? { can_repair: true, repairing: false, files: [] };
       case 'ai.repairWeights':
         return { job_id: 'weights-job', bytes: 22_132_113, offline: false };
+      case 'ai.updateEngine':
+        return { job_id: 'engine-job' };
       case 'job.list':
         return {
           jobs: [...state.jobs.values()].map((j) => {

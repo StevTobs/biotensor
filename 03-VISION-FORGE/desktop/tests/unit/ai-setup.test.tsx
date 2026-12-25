@@ -127,3 +127,37 @@ describe('BT-06.03.09 AI engine from an offline pack', () => {
     expect(await screen.findByTestId('ai-error')).toHaveTextContent('ชุดติดตั้งออฟไลน์ใช้ไม่ได้');
   });
 });
+
+describe('B-17 AI engine update after an app update', () => {
+  it('while the engine of this app is installed over the old one, Home says so and nothing else is offered', async () => {
+    setup(AI({ installed: true, engine: 'outdated' }));
+    render(<AiEngineSetup />);
+    expect(await screen.findByTestId('ai-engine-updating')).toHaveTextContent('ให้ตรงกับแอปเวอร์ชันนี้');
+    expect(screen.queryByTestId('ai-install')).toBeNull();
+  });
+
+  it('a failed update explains why and the retry starts ai.updateEngine', async () => {
+    const work = setup(
+      AI({
+        installed: true,
+        engine: 'failed',
+        engine_error: { code: 'BT-ENG-2403', message: 'x', reason: 'engine_update' },
+      }),
+    );
+    render(<AiEngineSetup />);
+    expect(await screen.findByTestId('ai-engine-failed')).toHaveTextContent('Project และข้อมูลไม่ได้รับผลกระทบ');
+    await userEvent.click(screen.getByTestId('ai-engine-retry'));
+    expect(work.state.calls).toContainEqual({ method: 'ai.updateEngine', params: {} });
+  });
+
+  it('a current engine is shown as installed', async () => {
+    setup(AI({ installed: true, engine: 'current' }));
+    render(<AiEngineSetup />);
+    expect(await screen.findByTestId('ai-installed')).toBeInTheDocument();
+  });
+
+  it('ai.updateEngine takes nothing from the renderer', () => {
+    expect(sanitizeWorkParams('ai.updateEngine', {})).toEqual({});
+    expect(sanitizeWorkParams('ai.updateEngine', { wheels: ['C:/evil.whl'] })).toBeNull();
+  });
+});

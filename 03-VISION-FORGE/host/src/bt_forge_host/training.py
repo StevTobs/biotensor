@@ -178,6 +178,8 @@ class TrainingService:
         self._probe_lock = threading.Lock()
         self._procs: dict[str, subprocess.Popen[str]] = {}
         self.tools: Any = None  # DatasetTools, set by the host (session-aware split)
+        # B-17: None when the installed engine may be used, else why not (updating / outdated / damaged / failed)
+        self.engine_gate: Callable[[], str | None] = lambda: None
         self._queue: list[dict[str, Any]] = []
 
     def use_engine(self, ai_python: Path, ai_dir: Path) -> None:
@@ -200,6 +202,10 @@ class TrainingService:
     def _spawn(self, *args: str) -> subprocess.Popen[str]:
         if not self._available():
             raise JobFailed(TRAINING_UNAVAILABLE, "the AI engine is not installed")
+        gate = self.engine_gate()
+        if gate:  # B-17: never run an engine that is being replaced or does not match this app
+            raise JobFailed(TRAINING_UNAVAILABLE, "the AI engine is being updated or does not match this app",
+                            reason=f"engine_{gate}")
         assert self.ai_python and self.ai_dir
         env = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -249,6 +255,9 @@ class TrainingService:
         """Device, models and pretrained weights. Probing loads PyTorch once (a few seconds), then it is cached."""
         if not self._available():
             return {"available": False, "reason": "not_installed"}
+        gate = self.engine_gate()
+        if gate:  # B-17
+            return {"available": False, "reason": f"engine_{gate}"}
         with self._probe_lock:
             if self._probe is None:
                 job = Job("probe", "")

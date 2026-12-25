@@ -14,6 +14,13 @@ on demand into the user's local app data:
 It is built in a staging folder and switched in only after it imports and the weights check out, so a failed or
 cancelled install never leaves a half-working engine. Only packages and weights are downloaded: no project data,
 images or licence information is sent anywhere.
+
+B-17: an app update ships a new engine wheel, but the installed engine stayed the old one. The venv now records
+which bundled wheels it holds (`bt-engine.json`, by SHA-256: the engine version string does not change between
+builds). At start-up, when the record differs from the wheels in this installer, or the installed engine files do
+not match their wheel RECORD hashes, only the engine wheels are installed again, offline from the installer
+(PyTorch stays). The record is removed first and written last, after the new engine imports: an interrupted
+update is found and repaired at the next start. Engine work (training, export, tests) waits while it runs.
 """
 from __future__ import annotations
 
@@ -54,6 +61,11 @@ WEIGHT_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,120}\.pth")
 PACK_MANIFEST = "offline-pack.json"
 PACK_FORMAT = "bt-ai-offline-pack"
 PACK_MAX_FILES = 2000
+ENGINE_RECORD = "bt-engine.json"  # B-17: the bundled wheels this venv holds
+AI_ENGINE_NOT_CURRENT = "BT-ENG-2406"  # B-17: the installed engine is being updated / does not match this app
+# B-17: jobs that run the installed engine; the engine is not replaced under them
+ENGINE_JOBS = ("ai_install", "train", "export", "predict", "predict_video", "speed", "autolabel", "workflow",
+               "workflow_preview", "benchmark")
 
 Runner = Callable[..., None]  # (cmd, job, env=...) -> None
 Fetcher = Callable[[str, Path, Callable[[int], None]], None]
@@ -205,6 +217,9 @@ class AiSetupService:
         self.on_weights = on_weights
         self._lock = threading.Lock()
         self._base_ok = self._follow_base_python()
+        self._engine: str | None = None  # B-17: cached engine_state(); None = not checked yet
+        self._updating = False
+        self._update_error: dict[str, Any] | None = None
 
     def _follow_base_python(self) -> bool:
         v = self.venv
@@ -225,8 +240,127 @@ class AiSetupService:
         return bool(v and venv_python(v).is_file() and (v / "bt-ready").is_file() and self._base_ok)
 
     def status(self, _params: dict[str, Any]) -> dict[str, Any]:
+        engine = self.engine_state(recheck=not self._updating)
         return {"can_install": self.configured(), "installed": self.installed(),
-                "installing": bool(self.jobs.running("ai_install")), "gpu": self.has_gpu()}
+                "installing": bool(self.jobs.running("ai_install")), "gpu": self.has_gpu(),
+                "engine": engine, "engine_error": self._update_error}
+
+    # ------------------------------------------------------------------ B-17: engine matches this app
+
+    def _bundled(self) -> dict[str, Path]:
+        """The engine wheels in this installer: {file name: path} (the shared package library, then the engine)."""
+        if not self.wheels or not self.wheels.is_dir():
+            return {}
+        eng = sorted(self.wheels.glob("biotensor_engine-*.whl"))[-1:]
+        if not eng:
+            return {}
+        return {p.name: p for p in [*sorted(self.wheels.glob("biotensor_package-*.whl"))[-1:], *eng]}
+
+    def _record(self) -> dict[str, Any] | None:
+        assert self.venv
+        try:
+            data = json.loads((self.venv / ENGINE_RECORD).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) and isinstance(data.get("wheels"), dict) else None
+
+    def _wheel_hashes(self) -> dict[str, str]:
+        return {name: _sha256(p) for name, p in self._bundled().items()}
+
+    def _write_record(self, venv: Path, wheels: dict[str, str]) -> None:
+        tmp = venv / (ENGINE_RECORD + ".tmp")
+        tmp.write_text(json.dumps({"wheels": wheels}, indent=1), encoding="utf-8")
+        os.replace(tmp, venv / ENGINE_RECORD)
+
+    def engine_state(self, recheck: bool = False) -> str:
+        """current / outdated (not the engine of this app) / damaged (files changed) / updating / failed /
+        not_installed / not_managed (development build: the engine is not installed by this service)."""
+        if not self.configured() or not self._bundled():
+            return "not_managed"
+        if not self.installed():
+            return "not_installed"
+        if self._updating:
+            return "updating"
+        if self._engine is not None and not recheck:
+            return self._engine
+        assert self.venv
+        record = self._record()
+        if record is None or record["wheels"] != self._wheel_hashes():
+            state = "outdated"
+        elif not installed_files_ok(self.venv, ("biotensor_engine", "biotensor_package")):
+            state = "damaged"
+        else:
+            state = "current"
+        if state != "current" and self._update_error is not None:
+            state = "failed"
+        self._engine = state
+        return state
+
+    def engine_problem(self) -> str | None:
+        """For the engine users (TrainingService): None when the installed engine may be used now."""
+        state = self.engine_state()
+        return None if state in ("current", "not_managed", "not_installed") else state
+
+    def update_engine(self, _params: dict[str, Any]) -> dict[str, Any]:
+        """Install the engine wheels of this app again (offline, from the installer). Also started by itself at
+        start-up (ensure_engine_current) and offered again after a failure."""
+        if self.engine_state(recheck=True) == "not_managed" or not self.installed():
+            raise app_error(AI_SETUP_UNAVAILABLE, "no installed AI engine to update")
+        with self._lock:
+            busy = [k for k in ENGINE_JOBS if self.jobs.running(k)] + list(self.jobs.running("ai_engine_update"))
+            if busy:
+                raise app_error(AI_SETUP_BUSY, "wait for the running job")
+            self._update_error = None
+            self._updating = True
+            job = self.jobs.start("ai_engine_update", "", self._update)
+        return {"job_id": job.id}
+
+    def ensure_engine_current(self) -> str | None:
+        """Start-up: start the update when the installed engine is not this app's. Returns the job id or None."""
+        if self.engine_state(recheck=True) not in ("outdated", "damaged"):
+            return None
+        try:
+            job = self.update_engine({})
+        except RpcError:
+            return None
+        log("ai_engine_update_started", reason=self._engine)
+        return job["job_id"]
+
+    def _update(self, job: Job) -> dict[str, Any] | None:
+        assert self.venv and self.uv
+        env_py = venv_python(self.venv)
+        env = {**os.environ, "UV_CACHE_DIR": str(self.home / ".cache") if self.home else "", "UV_NO_CONFIG": "1",
+               "UV_PYTHON_DOWNLOADS": "never"}
+        uv = str(self.uv)
+        try:
+            job.detail = {"step": "engine"}
+            job.progress = 0.1
+            wheels = self._bundled()
+            hashes = {name: _sha256(p) for name, p in wheels.items()}
+            # removed first, written last: an update cut short (power, crash) is found again at the next start
+            (self.venv / ENGINE_RECORD).unlink(missing_ok=True)
+            self.runner([uv, "pip", "install", "--no-config", "--python", str(env_py), "--offline", "--no-index",
+                         "--no-deps", "--reinstall", *map(str, wheels.values())], job, env=env)
+            job.detail, job.progress = {"step": "verify"}, 0.7
+            self.runner([uv, "pip", "check", "--no-config", "--python", str(env_py)], job, env=env)
+            self.runner([str(env_py), "-I", "-c", "import biotensor_engine.cli"], job, env=env)
+            if not installed_files_ok(self.venv, ("biotensor_engine", "biotensor_package")):
+                raise JobFailed(AI_SETUP_FAILED, "the AI engine files do not match the package", reason="engine")
+            self._write_record(self.venv, hashes)
+        except JobFailed as exc:
+            self._update_error = exc.payload
+            log("ai_engine_update_failed", reason=exc.payload.get("reason"))
+            raise JobFailed(AI_SETUP_FAILED, "could not update the AI engine", reason="engine_update") from exc
+        except OSError as exc:
+            self._update_error = {"code": AI_SETUP_FAILED, "reason": "space"}
+            log("ai_engine_update_failed", error=type(exc).__name__)
+            raise JobFailed(AI_SETUP_FAILED, "could not write the AI engine", reason="space") from exc
+        finally:
+            self._updating = False
+            self._engine = None
+        log("ai_engine_updated")
+        self.on_ready(env_py, self.home or self.venv.parent)
+        return {"engine": self.engine_state(recheck=True)}
 
     def install(self, params: dict[str, Any]) -> dict[str, Any]:
         variant = params.get("variant", "auto")
@@ -239,7 +373,7 @@ class AiSetupService:
             raise app_error(AI_SETUP_UNAVAILABLE, "this build cannot install the AI engine")
         pack = read_offline_pack(Path(pack_arg)) if pack_arg else None
         with self._lock:
-            if self.jobs.running("ai_install") or self.jobs.running("train"):
+            if self.jobs.running("ai_install") or self.jobs.running("train") or self.jobs.running("ai_engine_update"):
                 raise app_error(AI_SETUP_BUSY, "wait for the running job")
             auto = "cuda" if self.has_gpu() else "cpu"
             kind = pack.variant if pack else (auto if variant == "auto" else variant)
@@ -310,6 +444,7 @@ class AiSetupService:
             self._step(job, "weights", 0.82)
             self._weights(job, pack)
             self._step(job, "switch", 0.99)
+            self._write_record(staging, self._wheel_hashes())  # B-17: the engine wheels of this app
             (staging / "bt-ready").write_text(kind, encoding="utf-8")
             assert self.venv
             old = self.home / ".venv-old"
@@ -318,6 +453,7 @@ class AiSetupService:
                 self.venv.rename(old)
             staging.rename(self.venv)
             self._base_ok = True
+            self._engine, self._update_error = None, None
             shutil.rmtree(old, ignore_errors=True)
             shutil.rmtree(cache, ignore_errors=True)
         except _Cancelled:
@@ -466,7 +602,50 @@ class AiSetupService:
 
     def handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"ai.status": self.status, "ai.install": self.install, "ai.weights": self.weights,
-                "ai.repairWeights": self.repair_weights}
+                "ai.repairWeights": self.repair_weights, "ai.updateEngine": self.update_engine}
+
+
+def _site_packages(venv: Path) -> Path | None:
+    win = venv / "Lib" / "site-packages"
+    if win.is_dir():
+        return win
+    found = sorted(venv.glob("lib/python*/site-packages"))
+    return found[0] if found else None
+
+
+def installed_files_ok(venv: Path, packages: Sequence[str]) -> bool:
+    """B-17: every file of these installed packages matches the SHA-256 in its wheel RECORD (pure Python files,
+    a few hundred: fast). A missing package, a missing or changed file = False. Byte-code (.pyc) and files outside
+    site-packages (scripts) are not in RECORD with a hash or not checked."""
+    import base64
+    import csv
+
+    site = _site_packages(venv)
+    if site is None:
+        return False
+    for name in packages:
+        infos = sorted(site.glob(f"{name}-*.dist-info"))
+        if len(infos) != 1:
+            return False
+        try:
+            rows = list(csv.reader((infos[0] / "RECORD").read_text(encoding="utf-8").splitlines()))
+        except OSError:
+            return False
+        checked = 0
+        for row in rows:
+            if len(row) < 2 or not row[1].startswith("sha256=") or row[0].startswith(".."):
+                continue
+            f = site / row[0]
+            try:
+                digest = base64.urlsafe_b64encode(hashlib.sha256(f.read_bytes()).digest()).rstrip(b"=").decode()
+            except OSError:
+                return False
+            if digest != row[1][len("sha256="):]:
+                return False
+            checked += 1
+        if checked == 0:
+            return False
+    return True
 
 
 def _sha256(path: Path) -> str:

@@ -446,7 +446,8 @@ export interface JobInfo<R = unknown> {
     | 'speed'
     | 'predict_video'
     | 'workflow'
-    | 'workflow_preview';
+    | 'workflow_preview'
+    | 'ai_engine_update';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -464,6 +465,9 @@ export interface AiStatus {
   installing: boolean;
   /** An NVIDIA driver was found, so the CUDA build of PyTorch is installed. */
   gpu: boolean;
+  /** B-17: is the installed engine the one shipped with this app? (updated by itself at start-up) */
+  engine?: 'current' | 'outdated' | 'damaged' | 'updating' | 'failed' | 'not_installed' | 'not_managed';
+  engine_error?: ForgeError | null;
 }
 
 /** B-14 one pinned pretrained weights file on this computer. */
@@ -727,7 +731,14 @@ export interface ResourceUse {
 
 export interface TrainOptions {
   available: boolean;
-  reason?: 'not_installed' | 'probe_failed';
+  reason?:
+    | 'not_installed'
+    | 'probe_failed'
+    // B-17: the installed engine is being updated to this app's / does not match it
+    | 'engine_updating'
+    | 'engine_outdated'
+    | 'engine_damaged'
+    | 'engine_failed';
   device?: 'cpu' | 'cuda';
   gpu?: string;
   vram_bytes?: number;
@@ -1067,6 +1078,7 @@ export interface WorkMethods {
     params: Record<string, never>;
     result: { job_id: string; bytes: number; offline: boolean };
   };
+  'ai.updateEngine': { params: Record<string, never>; result: { job_id: string } };
   'annotation.shapes': {
     params: { image_id: number };
     result: { image: { id: number; width: number; height: number }; shapes: Shape[] };

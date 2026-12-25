@@ -329,7 +329,17 @@ export function TrainingView({
             {tr('AI Engine ยังไม่พร้อมบนเครื่องนี้', 'AI Engine is not ready on this computer')} (
             {options.reason === 'not_installed'
               ? tr('ยังไม่ได้ติดตั้ง', 'not installed')
-              : tr('ตรวจไม่ผ่าน', 'check failed')}
+              : options.reason === 'engine_failed'
+                ? tr(
+                    'อัปเดตให้ตรงกับแอปเวอร์ชันนี้ไม่สำเร็จ ลองใหม่ที่หน้า Home ส่วน "สถานะระบบ"',
+                    'could not be updated to this app version; try again from Home, under "System status"',
+                  )
+                : options.reason?.startsWith('engine_')
+                  ? tr(
+                      'กำลังอัปเดตให้ตรงกับแอปเวอร์ชันนี้ รอสักครู่แล้วเปิดหน้านี้ใหม่',
+                      'being updated to this app version; wait a moment and open this page again',
+                    )
+                  : tr('ตรวจไม่ผ่าน', 'check failed')}
             )
             {options.reason === 'not_installed' &&
               tr(' · ติดตั้งได้ที่หน้า Home ส่วน "สถานะระบบ"', ' · Install it from Home, under "System status"')}

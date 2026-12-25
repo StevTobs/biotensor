@@ -175,6 +175,7 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
     r['verify'] === undefined ? {} : typeof r['verify'] === 'boolean' ? { verify: r['verify'] } : null,
   ),
   'ai.repairWeights': none,
+  'ai.updateEngine': none, // B-17: the wheels come from the installer, nothing is sent from here
   'annotation.shapes': only(['image_id'], (r) => (isId(r['image_id']) ? { image_id: r['image_id'] } : null)),
   'annotation.saveShapes': only(['image_id', 'shapes'], (r) => {
     const shapes = r['shapes'];

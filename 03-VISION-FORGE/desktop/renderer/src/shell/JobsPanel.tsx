@@ -49,6 +49,9 @@ export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
   get ai_install() {
     return t('ติดตั้ง AI Engine', 'AI Engine installation');
   },
+  get ai_engine_update() {
+    return t('อัปเดต AI Engine', 'AI Engine update');
+  },
   get benchmark() {
     return t('ทดสอบความเร็วเครื่อง', 'Hardware benchmark');
   },

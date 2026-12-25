@@ -85,7 +85,8 @@ class Fake:
 def test_install_builds_engine_then_switches_in(tmp_path: Path) -> None:
     fake, jobs = Fake(tmp_path), Jobs()
     svc = fake.service(jobs)
-    assert svc.status({}) == {"can_install": True, "installed": False, "installing": False, "gpu": True}
+    assert svc.status({}) == {"can_install": True, "installed": False, "installing": False, "gpu": True,
+                              "engine": "not_installed", "engine_error": None}  # B-17 engine state
     started = svc.install({})
     assert started["variant"] == "cuda"
     info = wait(jobs, started["job_id"])

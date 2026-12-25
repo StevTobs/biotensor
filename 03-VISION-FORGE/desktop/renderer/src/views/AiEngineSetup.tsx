@@ -71,8 +71,72 @@ export function AiEngineSetup({ onInstalled }: { onInstalled?: () => void }) {
     else setError(res.error);
   };
 
+  // B-17: the engine of this app is being installed over the old one (started by the engine at start-up)
+  const engineBusy = st?.engine === 'updating' || st?.engine === 'outdated' || st?.engine === 'damaged';
+  useEffect(() => {
+    if (!engineBusy) return;
+    const timer = setInterval(reload, 2000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [engineBusy, reload]);
+  const updateEngine = async () => {
+    setError(null);
+    const res = await call('ai.updateEngine', {});
+    if (res.ok) setJobId(res.value.job_id);
+    else setError(res.error);
+  };
+
   if (!st) return <span className="bt-caption">{tr('กำลังตรวจ…', 'Checking…')}</span>;
+  if (st.installed && job?.status !== 'running' && (engineBusy || st.engine === 'failed'))
+    return <EngineUpdate st={st} error={error} onUpdate={updateEngine} />;
   return <AiEngineState st={st} job={job} error={error} onStart={start} onOffline={startOffline} />;
+}
+
+/** B-17: an app update brought a new AI engine; it replaces the installed one (offline, PyTorch stays). */
+function EngineUpdate({
+  st,
+  error,
+  onUpdate,
+}: {
+  st: AiStatus;
+  error: ForgeError | null;
+  onUpdate: () => Promise<void>;
+}) {
+  const tr = useT();
+  if (st.engine !== 'failed')
+    return (
+      <span data-testid="ai-engine-updating">
+        {tr(
+          'กำลังอัปเดต AI Engine ให้ตรงกับแอปเวอร์ชันนี้… (ไม่ต้องดาวน์โหลด ใช้เวลาไม่กี่วินาที)',
+          'Updating the AI Engine to match this app version… (no download, a few seconds)',
+        )}
+      </span>
+    );
+  const why = error ?? st.engine_error ?? null;
+  return (
+    <div className="home__ai" data-testid="ai-engine-failed">
+      <span>
+        {tr(
+          'อัปเดต AI Engine ให้ตรงกับแอปเวอร์ชันนี้ไม่สำเร็จ จึงยังไม่ใช้ Engine เดิม (Project และข้อมูลไม่ได้รับผลกระทบ)',
+          'Could not update the AI Engine to match this app version, so the old engine is not used (Projects and data are not affected)',
+        )}
+      </span>
+      <button
+        type="button"
+        className="bt-btn bt-btn--primary bt-btn--sm"
+        data-testid="ai-engine-retry"
+        onClick={() => void onUpdate()}
+      >
+        {tr('ลองอัปเดตอีกครั้ง', 'Try the update again')}
+      </button>
+      {why && (
+        <p className="bt-caption" role="alert">
+          {workErrorMessage(why)}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function AiEngineState({

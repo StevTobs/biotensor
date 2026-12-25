@@ -73,6 +73,9 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
     hardware = HardwareService(jobs, training, data_dir)
     # Loading PyTorch takes seconds: find the device and models in the background at start-up.
     threading.Thread(target=training.options, args=({},), name="ai-probe", daemon=True).start()
+    training.engine_gate = ai_setup.engine_problem  # B-17
+    # B-17: an app update brings a new engine wheel: install it over the old engine (offline, seconds) at start-up
+    threading.Thread(target=ai_setup.ensure_engine_current, name="ai-engine-check", daemon=True).start()
     projects.before_close.append(lambda folder: jobs.stop_project(str(folder)))  # jobs end before their project
     if on_shutdown is not None:
         on_shutdown.append(training.shutdown)

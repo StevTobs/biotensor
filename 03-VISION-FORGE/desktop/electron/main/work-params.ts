@@ -380,6 +380,8 @@ const SANITIZERS: Record<WorkMethod, Sanitizer> = {
   'train.run': only(['run_id'], (r) => (isId(r['run_id']) ? { run_id: r['run_id'] } : null)),
   'export.run': only(['model_id'], (r) => (isId(r['model_id']) ? { model_id: r['model_id'] } : null)),
   'export.list': none,
+  // B-03: only which export; format (ONNX FP32), edition and the unsigned package are decided by the host
+  'export.package': only(['name'], (r) => (isExportName(r['name']) ? { name: r['name'] } : null)),
   'workflow.validate': only(['graph'], (r) => {
     const graph = cleanFlowGraph(r['graph']);
     return graph ? { graph } : null;

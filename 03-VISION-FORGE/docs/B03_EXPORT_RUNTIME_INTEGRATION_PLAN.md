@@ -1,6 +1,6 @@
 # B-03 — แผนเชื่อมผล Export ของ Vision Forge กับ Vision Runtime
 
-**วันที่:** 2026-12-25 · **สถานะ:** BLOCKED / รออนุมัติจากเจ้าของโครงการ (ยังไม่ Implement)
+**วันที่:** 2026-12-25 · **สถานะ:** 2026-12-26 Implement ขอบเขตที่อนุมัติแล้ว (ONNX FP32 + Forge → Vision Runtime ในเครื่อง) — ดู `CORE_DEVELOPMENT_BACKLOG.md` B-03 / B-19 · ข้อ §10.3 (Education), §10.4 (ลายเซ็น) ยังรอเจ้าของ
 **ขอบเขตรอบนี้:** สำรวจแบบอ่านอย่างเดียว + ทดสอบความเข้ากันได้ด้วยไฟล์ทดสอบ ไม่แก้โค้ดของ Forge Host / UI, Runtime หรือ License
 **หลักฐาน:** `qa-runs/b03-compat-20261225/` (README, สคริปต์, ผล, SHA-256)
 

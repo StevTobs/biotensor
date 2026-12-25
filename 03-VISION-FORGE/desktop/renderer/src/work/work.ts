@@ -167,6 +167,31 @@ function workErrors(code: string): string | undefined {
       'สร้างไฟล์สำรองไม่สำเร็จ ไม่มีไฟล์ค้างไว้ ลองอีกครั้งหรือเลือกโฟลเดอร์อื่น',
       'Could not create the backup file. No partial file was left. Try again or choose another folder.',
     ],
+    // B-03: converting to ONNX FP32 and packaging for Vision Runtime (engine codes inside BT-ENG-2205)
+    'BT-ENG-4102': [
+      'เครื่องมือแปลงโมเดลเป็น ONNX ไม่ครบบนเครื่องนี้ ติดตั้ง AI Engine ใหม่จากหน้า Home',
+      'The ONNX conversion tools are missing on this computer. Reinstall the AI Engine from Home.',
+    ],
+    'BT-ENG-4103': [
+      'แปลงโมเดลนี้เป็น ONNX ไม่สำเร็จ ไม่มีไฟล์ถูกบันทึก',
+      'This model could not be converted to ONNX. Nothing was saved.',
+    ],
+    'BT-ENG-4104': [
+      'โมเดลนี้ใช้กับ Vision Runtime (ONNX) ไม่ได้ ไม่มีไฟล์ถูกบันทึก',
+      'This model cannot be used with Vision Runtime (ONNX). Nothing was saved.',
+    ],
+    'BT-ENG-4106': [
+      'โมเดล ONNX ให้ผลไม่ตรงกับโมเดลเดิมบนรูปของ Project จึงไม่บันทึกแพ็กเกจ (ป้องกันผลผิดใน Vision Runtime)',
+      'The ONNX model did not give the same results as the original on pictures of this Project, so no package was saved (to prevent wrong results in Vision Runtime).',
+    ],
+    'BT-ENG-4108': [
+      'แพ็กเกจที่สร้างไม่ผ่านการตรวจแบบเดียวกับ Vision Runtime จึงลบทิ้ง ลองอีกครั้ง',
+      'The package failed the same checks Vision Runtime runs, so it was removed. Try again.',
+    ],
+    'BT-ENG-2209': [
+      'สิทธิ์ใช้งานรุ่นนี้ยังสร้างแพ็กเกจ Vision Runtime ไม่ได้ (รูปแบบแพ็กเกจยังไม่รองรับรุ่น Education) ติดต่อฝ่ายขาย',
+      'This edition cannot create Vision Runtime packages yet (the package format does not support Education). Contact Sales.',
+    ],
     'BT-ENG-2208': [
       'งานนี้ไม่เสร็จเพราะโปรแกรมปิดระหว่างทำงาน ผลที่ยังไม่เสร็จไม่ถูกบันทึก เริ่มงานนี้ใหม่ได้',
       'This job did not finish because the app closed while it was running. No partial result was kept. You can start it again.',

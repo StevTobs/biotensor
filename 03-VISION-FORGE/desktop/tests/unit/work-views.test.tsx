@@ -6,6 +6,7 @@ import type { LicenseContextValue } from '../../renderer/src/license/LicenseCont
 import { DatasetView } from '../../renderer/src/views/DatasetView';
 import { EvaluationView } from '../../renderer/src/views/EvaluationView';
 import { ExportView } from '../../renderer/src/views/ExportView';
+import { sanitizeWorkParams } from '../../electron/main/work-params';
 import { FramePlayer, frameAt } from '../../renderer/src/views/ModelTests';
 import { TrainingView } from '../../renderer/src/views/TrainingView';
 import {
@@ -432,5 +433,69 @@ describe('Evaluation and export pages', () => {
     await screen.findByTestId('export-models');
     const btn = screen.queryByTestId('export-run');
     if (btn) expect(btn).toBeDisabled();
+  });
+});
+
+describe('B-03 Vision Runtime package from the Export page', () => {
+  const M1 = {
+    name: 'm1',
+    task: 'classification' as const,
+    architecture: 'mobilenet_v3_large',
+    classes: ['cat', 'dog'],
+    created_at: null,
+  };
+  const WITH_ONNX = status({
+    state: 'active',
+    usable: true,
+    features: { 'forge.task.classification': true, 'forge.export.native': true, 'forge.export.onnx': true },
+  });
+
+  it('creates the package and says where it is, that it opens in Vision Runtime and is not signed', async () => {
+    const fake = fakeWork({ runs: [RUN], exports: [M1] });
+    fake.jobs.set('package-job', {
+      id: 'package-job',
+      kind: 'package',
+      status: 'completed',
+      progress: 1,
+      detail: {},
+      result: { package: 'm1-onnx-fp32.btpkg', bytes: 22 * 1024 ** 2, consistency: null },
+      error: null,
+    });
+    const work = setup(workBridge(fake));
+    render(<ExportView project={openProject({ task: 'classification' })} license={ctx(WITH_ONNX)} />);
+    await userEvent.click(await screen.findByTestId('export-package-start'));
+    expect(work.state.calls).toContainEqual({ method: 'export.package', params: { name: 'm1' } });
+    const st = await screen.findByTestId('export-package-status');
+    await waitFor(() => expect(st).toHaveTextContent('m1-onnx-fp32.btpkg'));
+    expect(st).toHaveTextContent('Vision Runtime');
+    expect(st).toHaveTextContent('ไม่ได้ลงลายเซ็น');
+  });
+
+  it('a conversion that does not reproduce the model is explained and nothing is claimed', async () => {
+    const fake = fakeWork({ runs: [RUN], exports: [M1] });
+    fake.jobs.set('package-job', {
+      id: 'package-job',
+      kind: 'package',
+      status: 'failed',
+      progress: 0.1,
+      detail: {},
+      result: null,
+      error: { code: 'BT-ENG-2205', message: 'x', engine_code: 'BT-ENG-4106' },
+    });
+    setup(workBridge(fake));
+    render(<ExportView project={openProject({ task: 'classification' })} license={ctx(WITH_ONNX)} />);
+    await userEvent.click(await screen.findByTestId('export-package-start'));
+    expect(await screen.findByTestId('export-package-error')).toHaveTextContent('ไม่ตรงกับโมเดลเดิม');
+    expect(screen.getByTestId('export-package-status')).not.toHaveTextContent('สร้างแล้ว');
+  });
+
+  it('is not offered without forge.export.onnx, and only an export name passes to the host', async () => {
+    setup(workBridge(fakeWork({ runs: [RUN], exports: [M1] })));
+    render(<ExportView project={openProject({ task: 'classification' })} license={ctx(ACTIVE)} />);
+    await screen.findByTestId('export-list');
+    expect(screen.queryByTestId('export-package-start')).toBeNull();
+    expect(sanitizeWorkParams('export.package', { name: 'm1' })).toEqual({ name: 'm1' });
+    expect(sanitizeWorkParams('export.package', { name: '../m1' })).toBeNull();
+    expect(sanitizeWorkParams('export.package', { name: 'm1', signing_key: 'C:/k.pem' })).toBeNull();
   });
 });

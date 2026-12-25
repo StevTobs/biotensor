@@ -18,6 +18,7 @@
 | `dataset.versions` (อ่าน), `dataset.freeze` (เขียน) | `forge.dataset.versioning` | **Host (ใหม่)** | ✖ | ✔ | ✔ | ✔ | ✖ |
 | `annotation.autoLabel`, `annotation.segmentAssist` | `forge.annotation.ai_assist` | Host (เดิม) | ✖ | ✔ | ✔ | ✔ | ✖ |
 | `export.run` (native) | `forge.export.native` | Host (เดิม) | ✔ | ✔ | ✔ | ✔ | ✖ |
+| `export.package` (แพ็กเกจ Vision Runtime, ONNX FP32) | `forge.export.onnx` | **Host (B-03)** + ปุ่มซ่อนใน UI | ✔ | ✔ | ✔ | ✖ ปฏิเสธ BT-ENG-2209 (schema แพ็กเกจยังไม่มี `education` — รอเจ้าของตัดสิน ไม่เขียนเป็นรุ่นอื่น) | ✖ |
 | `export.predict` จากกล้องสด (`camera: true` ที่ main ใส่) | `forge.eval.live_camera` | **Host (ใหม่)** | ✖ | ✔ | ✔ | ✔ | ✖ |
 | สิทธิ์ใช้กล้อง (`getUserMedia`) | `forge.eval.live_camera` | **Electron main (ใหม่)** permission handler | ✖ | ✔ | ✔ | ✔ | ✖ |
 | รายงาน PDF (`workReportPdf`) | `forge.eval.pdf_report` | **Electron main (ใหม่)** | ✖ | ✔ | ✔ | ✔ | ✖ |
@@ -35,7 +36,8 @@
 | `forge.app.background_jobs` ("Background Job Manager หลายงานพร้อมกัน", Lite —) | **ไม่ได้บังคับ** | ยังไม่มีนิยามว่า "งาน" ใดนับ (Train ทำทีละ 1 อยู่แล้ว · คิวตรวจด้วย `training.queue`) · ถ้าจำกัด Lite ที่ 1 งานรวม จะบล็อกงานหลัก (เช่น ติดตั้ง AI ระหว่าง import) — ต้องให้เจ้าของนิยาม |
 | `forge.eval.compare_models` | ตรวจใน UI เท่านั้น | การเปรียบเทียบแสดงข้อมูลของรอบที่ผู้ใช้เปิดดูทีละรอบได้อยู่แล้ว (`train.run`) ไม่มีความสามารถที่ Host ต้องปกป้อง |
 | "Annotation Review / Quality Check / Batch Annotation" (Lite — ใน FEATURE_MATRIX) | **ไม่ได้บังคับ** | catalog ไม่มี feature key · ไม่สร้างสิทธิ์ใหม่เอง — ต้องเพิ่ม key ใน catalog ก่อน (ข้ามระบบ 02-LICENSE-MANAGER) |
-| `forge.export.onnx` | จะตรวจที่ Host เมื่อเพิ่ม Export ONNX (B-03) | ยังไม่มี RPC |
+| `forge.export.onnx` สำหรับ Education | catalog ให้สิทธิ์ แต่ Host ปฏิเสธ (BT-ENG-2209) | `created_by.edition` ใน `model-package.schema.json` รับแค่ lite / professional / enterprise · ต้องให้เจ้าของเลือก: แก้ schema ทุกฝั่ง หรือกำหนดการ map edition (B03 plan §10.3) |
+| `forge.export.tensorrt / openvino / tflite / quantization / hailo / code_examples` | ไม่มี RPC | รุ่นนี้ทำเฉพาะ ONNX FP32 ตามที่อนุมัติ |
 | เรียก `export.predict` ด้วยไฟล์รูปจากกล้องโดยไม่ส่ง `camera` | ยอมรับได้ | เทียบเท่าการทดสอบรูปภาพ (ฟีเจอร์ของ Lite) · การเข้าถึงกล้องเองถูกปิดที่ main |
 
 ## 3. ผลต่อผู้ใช้

@@ -16,6 +16,7 @@ import json
 import os
 import random
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -53,6 +54,14 @@ _JOB_ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 LABEL_TIMEOUT = 6 * 3600
 
 EXPORT_FEATURE = "forge.export.native"
+# B-03: a Vision Runtime package (.btpkg) holds the model as ONNX FP32 (the only format of this release)
+PACKAGE_FEATURE = "forge.export.onnx"
+PACKAGE_VARIANT = "onnx-fp32"
+# `created_by.edition` of the package schema (07-SHARED/api-contracts/model-package.schema.json). Education is
+# not in it yet (owner decision pending, B03 plan §10.3): refused rather than written as another edition.
+PACKAGE_EDITIONS = ("lite", "professional", "enterprise")
+PACKAGE_NOT_AVAILABLE = "BT-ENG-2209"
+PACKAGE_REFERENCE_PICTURES = 8
 VERSIONING_FEATURE = "forge.dataset.versioning"  # B-08: train on a frozen dataset version
 LIVE_CAMERA_FEATURE = "forge.eval.live_camera"   # B-08: frames from the live camera test
 ADVANCED_FEATURE = "forge.training.advanced_mode"
@@ -822,6 +831,78 @@ class TrainingService:
             raise app_error(MODEL_NOT_FOUND, "no such export")
         return {"path": str(path)}
 
+    def package(self, params: dict[str, Any]) -> dict[str, Any]:
+        """B-03: a Vision Runtime package from a verified native export: ONNX FP32 (checked against the native
+        model on pictures of this Project; nothing is saved when it differs), then the .btpkg (unsigned), then
+        the same checks Vision Runtime runs. Asking again reuses what was already made."""
+        if set(params) - {"name"}:
+            raise RpcError(INVALID_PARAMS, "only `name` is accepted")
+        current, st = self.projects.require_writable(PACKAGE_FEATURE)
+        native = Path(self.export_path({"name": params.get("name")})["path"])
+        edition = st.edition if st.edition in PACKAGE_EDITIONS else None
+        if edition is None:
+            raise app_error(PACKAGE_NOT_AVAILABLE, "this edition cannot be written into a model package yet",
+                            reason="edition", edition=st.edition)
+        if self.jobs.running("package") or self.jobs.running("train"):
+            raise app_error(TRAINING_RUNNING, "wait for the running training or package to finish")
+        rows = current.conn.execute("SELECT path FROM image WHERE status = 'ok' ORDER BY id").fetchall()
+        step = max(1, len(rows) // PACKAGE_REFERENCE_PICTURES)
+        pictures = [p for p in (inside(current.path, r[0]) for r in rows[::step][:PACKAGE_REFERENCE_PICTURES]) if p]
+        if not pictures:
+            raise app_error(DATASET_NOT_READY, "the Project has no pictures to check the converted model with",
+                            reason="no_pictures")
+        package = native / f"{native.name}-{PACKAGE_VARIANT}.btpkg"
+        variant = native / "converted" / PACKAGE_VARIANT
+        name = current.summary["name"]
+
+        def request(kind: str, body: dict[str, Any]) -> Path:
+            f = native.parent / f".{kind}-{secrets.token_hex(8)}.json"
+            f.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+            return f
+
+        def work(job: Job) -> dict[str, Any] | None:
+            consistency: dict[str, Any] | None = None
+            if not variant.is_dir():  # the engine publishes a converted model only when it passed its checks
+                job.detail = {"step": "convert"}
+                f = request("convert", {"artifact": str(native), "target": "onnx", "precision": "fp32",
+                                        "device": "cpu", "opset": 17, "reference": [str(p) for p in pictures]})
+                try:
+                    res = self._run_once(job, "convert", "--request", str(f))
+                finally:
+                    f.unlink(missing_ok=True)
+                if job.cancel.is_set():
+                    return None
+                checks = (res.get("report") or {}).get("checks") or []
+                consistency = {"passed": sum(1 for c in checks if c.get("passed")), "checks": len(checks),
+                               "pictures": len(pictures)}
+            job.progress = 0.6
+            if not package.is_file():
+                job.detail = {"step": "package"}
+                f = request("package", {"artifact": str(native), "variants": [PACKAGE_VARIANT],
+                                        "output_dir": str(native), "file_name": package.stem, "name": name,
+                                        "version": "1.0.0", "edition": edition, "include_examples": False,
+                                        "signing_key": None})
+                try:
+                    self._run_once(job, "package", "--request", str(f))
+                finally:
+                    f.unlink(missing_ok=True)
+                if job.cancel.is_set():
+                    return None
+            job.progress = 0.9
+            job.detail = {"step": "verify"}
+            try:
+                verified = self._run_once(job, "verify", "--package", str(package))
+            except JobFailed:
+                package.unlink(missing_ok=True)  # never leave a package Vision Runtime would refuse
+                raise
+            log("model_packaged", export=native.name, signed=bool(verified.get("signature")))
+            return {"package": package.name, "bytes": package.stat().st_size, "format": "btpkg",
+                    "models": verified.get("models"), "signature": verified.get("signature"),
+                    "consistency": consistency, "files_checked": verified.get("files_checked")}
+
+        job = self.jobs.start("package", str(current.path), work)
+        return {"job_id": job.id, "package": package.name}
+
     def predict(self, params: dict[str, Any]) -> dict[str, Any]:
         camera = params.get("camera", False)
         if not isinstance(camera, bool):
@@ -1043,6 +1124,7 @@ class TrainingService:
         return {"train.options": self.options, "train.start": self.start, "train.stop": self.stop,
                 "train.resume": self.resume, "train.queue": self.queue, "train.unqueue": self.unqueue,
                 "train.runs": self.runs, "train.run": self.run_detail, "export.run": self.export,
-                "export.list": self.exports, "export.path": self.export_path, "export.predict": self.predict,
+                "export.package": self.package, "export.list": self.exports, "export.path": self.export_path,
+                "export.predict": self.predict,
                 "export.speed": self.speed, "export.predictVideo": self.predict_video,
                 "export.previewFile": self.preview_file}

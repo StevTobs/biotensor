@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | L-1 | **HIGH** | `forge.dataset.quality_analysis`, `forge.dataset.versioning` ไม่ถูกตรวจที่ใดเลย (Lite trial ใช้ได้) · `advanced_mode`, `pdf_report`, `compare_models`, `live_camera` ตรวจแค่ใน UI | grep ใน host / renderer | ขยาย B-08: ตรวจที่ Host ทุกฟีเจอร์ใน catalog (ต้องผ่าน Security Gate review) |
 | L-2 | **HIGH** | `license.dat` เสีย / ถอดรหัสไม่ได้ (เช่น ย้ายเครื่อง, DPAPI เปลี่ยน) → **ผู้ใช้ Activate ใหม่ไม่ได้** เพราะการ Activate อ่านไฟล์เดิมก่อนแล้วล้มด้วย StoreError | `host/.../license/client.py:146-147`, `store.py:104-105` (ตรวจซ้ำแล้ว) | **แก้แล้ว 2026-12-26 (B-18)** — เจ้าของอนุมัติ · ถ้าที่นั่งเต็มต้องให้ผู้ดูแลรีเซ็ตเครื่อง |
-| L-3 | MED | UI บอกทดลองใช้ 90 วัน แต่ Server ออก 7 วัน | ข้อความ UI ↔ ค่าของ server | กำหนดจำนวนวันที่ถูกต้อง |
+| L-3 | MED | UI บอกทดลองใช้ 90 วัน แต่ Server ออก 7 วัน | ข้อความ UI ↔ ค่าของ server · ตรวจ 2026-12-26: เจ้าของตัดสิน **7 วัน** แล้ว (2026-12-13 / 14: catalog `trial_days: 7`, server, เว็บ, 00-MASTER, F-2 ปรับ production) — ที่ยังเขียน 90: `desktop/renderer/src/license/ActivationScreen.tsx:271, 276-277`, `license/messages.ts:59-60`, `docs/user/USER_MANUAL_TH.md` / `_EN.md:146` (+ หมายเหตุใน FAQ / QUICK_START / INSTALLATION_MANUAL) | **ข้อเสนอ (ยังไม่แก้ — รออนุมัติ):** แก้ข้อความในแอปให้ไม่ใส่ตัวเลขตายตัว ("เริ่มทดลองใช้ Vision Forge Lite" + "ระยะทดลองเริ่มนับตั้งแต่เปิดใช้งานครั้งแรก") และแสดงวันหมดอายุจริงจาก License หลังเปิดใช้งาน (มีอยู่แล้ว) แล้วแก้คู่มือ 2 ภาษาให้ตรง · ไม่เปลี่ยนระยะทดลองหรือสิทธิ์ใด ๆ |
 | L-4 | MED | ออฟไลน์ client ต้องการ fingerprint ตรงทุกส่วน แต่ server ยอม 2 ใน 4 → เปลี่ยนการ์ดเครือข่าย / ดิสก์แล้วใช้ออฟไลน์ไม่ได้จนกว่าจะออนไลน์ | client vs server | ทำให้กฎตรงกัน |
 | L-5 | MED | `forge.config.json` (กุญแจสาธารณะที่ pin) แก้ได้โดยผู้ใช้เมื่อติดตั้งแบบ per-user | ตำแหน่งติดตั้ง | ฝังกุญแจในตัวแอป / ตรวจ integrity |
 | L-6/7 | LOW | รายละเอียดข้อความ / log | — | — |
@@ -38,7 +38,7 @@
 
 | ด้าน | ผล | เหตุผล |
 |---|---|---|
-| Functional | PARTIAL | 3 Task ครบวงจรในแอปจริง (Train → Evaluate → Export → ทดสอบรูป / วิดีโอ) · ยังไม่มี Export สำหรับ Vision Runtime (B-03 รออนุมัติ) |
+| Functional | PARTIAL | 3 Task ครบวงจรในแอปจริง (Train → Evaluate → Export → ทดสอบรูป / วิดีโอ) · แพ็กเกจ Vision Runtime (ONNX FP32) จากหน้า Export ได้แล้ว 3 Task (B-03) · Education ยังสร้างแพ็กเกจไม่ได้ (รอตัดสิน schema) · แพ็กเกจไม่ลงลายเซ็น |
 | Installer | PARTIAL | I-1 แก้แล้ว (B-17 ทดสอบระดับ host + uv จริง) · I-2 (ไม่ลงลายเซ็น) ยังค้าง · ยังไม่ทดสอบบนเครื่องสะอาด (NOT VERIFIED) |
 | License | PARTIAL | กลไกหลักผ่านเทสต์ · L-1 / L-2 ยังเปิด |
 | Data Integrity | PARTIAL | BUG-02 / B-13 / B-16 ผ่าน E2E ในแอปจริง · BUG-02 Human QA ถูกเลื่อน (TESTING / MONITORED) · ยังไม่มี Crash Recovery ของงานค้าง (P1 ยังไม่เริ่ม) |

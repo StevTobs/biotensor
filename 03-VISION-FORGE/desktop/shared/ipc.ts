@@ -447,7 +447,8 @@ export interface JobInfo<R = unknown> {
     | 'predict_video'
     | 'workflow'
     | 'workflow_preview'
-    | 'ai_engine_update';
+    | 'ai_engine_update'
+    | 'package';
   status: JobStatus;
   progress: number;
   detail: Record<string, unknown>;
@@ -1188,6 +1189,8 @@ export interface WorkMethods {
   };
   'train.run': { params: { run_id: number }; result: RunDetail };
   'export.run': { params: { model_id: number }; result: { job_id: string; name: string } };
+  /** B-03: a Vision Runtime package (.btpkg, ONNX FP32) of an exported model. */
+  'export.package': { params: { name: string }; result: { job_id: string; package: string } };
   'export.list': { params: Record<string, never>; result: { exports: ExportInfo[] } };
   // BT-04.07 Workflow Designer
   'workflow.validate': { params: { graph: FlowGraph }; result: FlowCheck };

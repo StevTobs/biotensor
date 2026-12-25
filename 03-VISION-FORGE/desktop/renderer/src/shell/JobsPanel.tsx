@@ -37,6 +37,9 @@ export const JOB_KIND_LABEL: Readonly<Record<JobSummary['kind'], string>> = {
   get export() {
     return t('Export โมเดล', 'Model Export');
   },
+  get package() {
+    return t('สร้างแพ็กเกจ Vision Runtime', 'Vision Runtime package');
+  },
   get predict() {
     return t('ทดสอบโมเดล', 'Model test');
   },

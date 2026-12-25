@@ -609,6 +609,8 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return { job_id: 'export-job', name: 'sample-model1' };
       case 'export.list':
         return { exports: state.exports ?? [] };
+      case 'export.package':
+        return { job_id: 'package-job', package: `${String(params['name'])}-onnx-fp32.btpkg` };
       case 'export.speed': {
         state.jobs.set('speed-job', {
           id: 'speed-job',

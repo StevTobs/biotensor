@@ -3,7 +3,8 @@
  *
  * Export writes `exports/<name>/` in the Project (safetensors weights + native.json + export_report.json); the
  * engine reloads it and compares outputs before publishing it. Needs `forge.export.native` (has()).
- * ONNX / TensorRT / OpenVINO / TFLite are later Checklist steps.
+ * B-03: "Vision Runtime package" makes a .btpkg (ONNX FP32, unsigned) next to the export; needs `forge.export.onnx`
+ * (checked again by the engine host). TensorRT / OpenVINO / TFLite are later Checklist steps.
  */
 import { useMemo, useState } from 'react';
 import type {
@@ -183,6 +184,7 @@ export function ExportView({
                 </div>
                 <VideoTest name={e.name} />
                 <SpeedTest info={e} onDone={reloadExports} />
+                {can(license?.status ?? null, 'forge.export.onnx') && <RuntimePackage name={e.name} />}
                 {predictJob?.name === e.name && pjob && (
                   <div className="export__predict" aria-live="polite" data-testid="export-predict">
                     {predictJob.preview && (
@@ -325,5 +327,66 @@ function PredictPreview({
         )}
       </div>
     </figure>
+  );
+}
+
+interface PackageResult {
+  package: string;
+  bytes: number;
+  consistency: { passed: number; checks: number; pictures: number } | null;
+}
+
+/** B-03: a package for Vision Runtime (ONNX FP32), checked against this model before it is saved. */
+function RuntimePackage({ name }: { name: string }) {
+  const tr = useT();
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [error, setError] = useState<ForgeError | null>(null);
+  const job = useJob<PackageResult>(jobId);
+  const start = async () => {
+    setError(null);
+    const res = await call('export.package', { name });
+    if (res.ok) setJobId(res.value.job_id);
+    else setError(res.error);
+  };
+  const step = typeof job?.detail['step'] === 'string' ? job.detail['step'] : '';
+  const why = error ?? (job?.status === 'failed' ? job.error : null);
+  return (
+    <div className="export__package" data-testid="export-package">
+      <button
+        type="button"
+        className="bt-btn bt-btn--secondary bt-btn--sm"
+        data-testid="export-package-start"
+        disabled={job?.status === 'running'}
+        onClick={() => void start()}
+      >
+        {tr('สร้างแพ็กเกจ Vision Runtime (ONNX FP32)', 'Create Vision Runtime package (ONNX FP32)')}
+      </button>
+      <span className="bt-caption" aria-live="polite" data-testid="export-package-status">
+        {job?.status === 'running' &&
+          (step === 'convert'
+            ? tr(
+                'กำลังแปลงเป็น ONNX และตรวจผลเทียบกับโมเดลเดิม…',
+                'Converting to ONNX and checking it against the original…',
+              )
+            : step === 'verify'
+              ? tr(
+                  'กำลังตรวจแพ็กเกจแบบเดียวกับ Vision Runtime…',
+                  'Checking the package the way Vision Runtime does…',
+                )
+              : tr('กำลังสร้างแพ็กเกจ…', 'Creating the package…'))}
+        {job?.status === 'completed' &&
+          job.result &&
+          tr(
+            `สร้างแล้ว: ${job.result.package} (${(job.result.bytes / 1024 ** 2).toFixed(1)} MB) เปิดได้ใน Vision Runtime · อยู่ในโฟลเดอร์ของไฟล์ Export นี้ · ไม่ได้ลงลายเซ็น`,
+            `Created: ${job.result.package} (${(job.result.bytes / 1024 ** 2).toFixed(1)} MB), opens in Vision Runtime · in this export's folder · not signed`,
+          )}
+        {job?.status === 'cancelled' && tr('ยกเลิกแล้ว ไม่มีแพ็กเกจถูกบันทึก', 'Cancelled. No package was saved.')}
+      </span>
+      {why && (
+        <p className="bt-alert bt-alert--danger" role="alert" data-testid="export-package-error">
+          {workErrorMessage(why)}
+        </p>
+      )}
+    </div>
   );
 }

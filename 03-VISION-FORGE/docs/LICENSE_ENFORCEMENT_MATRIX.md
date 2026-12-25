@@ -18,7 +18,7 @@
 | `dataset.versions` (อ่าน), `dataset.freeze` (เขียน) | `forge.dataset.versioning` | **Host (ใหม่)** | ✖ | ✔ | ✔ | ✔ | ✖ |
 | `annotation.autoLabel`, `annotation.segmentAssist` | `forge.annotation.ai_assist` | Host (เดิม) | ✖ | ✔ | ✔ | ✔ | ✖ |
 | `export.run` (native) | `forge.export.native` | Host (เดิม) | ✔ | ✔ | ✔ | ✔ | ✖ |
-| `export.package` (แพ็กเกจ Vision Runtime, ONNX FP32) | `forge.export.onnx` | **Host (B-03)** + ปุ่มซ่อนใน UI | ✔ | ✔ | ✔ | ✖ ปฏิเสธ BT-ENG-2209 (schema แพ็กเกจยังไม่มี `education` — รอเจ้าของตัดสิน ไม่เขียนเป็นรุ่นอื่น) | ✖ |
+| `export.package` (แพ็กเกจ Vision Runtime, ONNX FP32) | `forge.export.onnx` | **Host (B-03)** + ปุ่มซ่อนใน UI | ✔ | ✔ | ✔ | ✔ (2026-12-26 Task 2: เขียน `created_by.edition = "education"` + `commercial_use: false` · package format 1.2 · ไม่ map เป็น Professional) | ✖ |
 | `export.predict` จากกล้องสด (`camera: true` ที่ main ใส่) | `forge.eval.live_camera` | **Host (ใหม่)** | ✖ | ✔ | ✔ | ✔ | ✖ |
 | สิทธิ์ใช้กล้อง (`getUserMedia`) | `forge.eval.live_camera` | **Electron main (ใหม่)** permission handler | ✖ | ✔ | ✔ | ✔ | ✖ |
 | รายงาน PDF (`workReportPdf`) | `forge.eval.pdf_report` | **Electron main (ใหม่)** | ✖ | ✔ | ✔ | ✔ | ✖ |
@@ -26,6 +26,8 @@
 | `workflow` debug / versioning | `forge.workflow.debug` / `.versioning` | Host (เดิม) | ✖ | ✔ | ✔ | ✔ | ✖ |
 | แก้ข้อมูล Project ทั่วไป (import / label / shapes / class) | — (ต้องมีสิทธิ์ที่ใช้งานได้) | Host `require_writable` (เดิม) | ✔ | ✔ | ✔ | ✔ | ✖ (อ่านอย่างเดียว D-03) |
 | อ่านข้อมูล Project (list / shapes / runs / export list) | — | — | ✔ | ✔ | ✔ | ✔ | ✔ (อ่านอย่างเดียว) |
+| `job.list` ทั้งหมด (Background Job Manager: งานทุกงาน + ประวัติ) | `forge.app.background_jobs` | **Host (Task 3)** + แผงงานแสดงเฉพาะงานที่กำลังทำ | ✖ BT-ENG-2006 | ✔ | ✔ | ✔ | ✖ BT-ENG-2007 |
+| `job.list {active: true}`, `job.get`, `job.cancel` (ตาม id) | — (ติดตาม / หยุดงานที่ตัวเองเริ่ม — ตอนเริ่มงานตรวจสิทธิ์ของงานนั้นแล้ว) | — | ✔ | ✔ | ✔ | ✔ | ✔ (ต้องหยุดงานที่ค้างได้เสมอ) |
 
 ทดสอบ: `host/tests/test_license_enforcement_b08.py` (สร้างสิทธิ์จาก catalog จริงทั้ง 4 Edition + 6 สถานะที่ใช้ไม่ได้ + ไม่มี License · 11 ใน 15 เทสต์ล้มกับโค้ดก่อนแก้) · E2E `desktop/tests/e2e/license-features.e2e.ts` ในแอปจริง: Lite trial ถูกปฏิเสธครบ 8 การเรียกตรง + กล้อง `NotAllowedError` · Professional ผ่านการตรวจสิทธิ์ทุกข้อและใช้กล้องได้
 
@@ -33,10 +35,10 @@
 
 | เรื่อง | สถานะ | เหตุผล |
 |---|---|---|
-| `forge.app.background_jobs` ("Background Job Manager หลายงานพร้อมกัน", Lite —) | **ไม่ได้บังคับ** | ยังไม่มีนิยามว่า "งาน" ใดนับ (Train ทำทีละ 1 อยู่แล้ว · คิวตรวจด้วย `training.queue`) · ถ้าจำกัด Lite ที่ 1 งานรวม จะบล็อกงานหลัก (เช่น ติดตั้ง AI ระหว่าง import) — ต้องให้เจ้าของนิยาม |
+| `forge.app.background_jobs` ("Background Job Manager หลายงานพร้อมกัน", Lite —) | **บังคับบางส่วน (Task 3)** | Host ตรวจรายการงานทั้งหมด (`job.list` ที่ไม่ใช่ `active`) · **ยังไม่จำกัดจำนวนงานพร้อมกันของ Lite** เพราะยังไม่มีนิยามว่า "งาน" ใดนับ (Train ทำทีละ 1 อยู่แล้ว · คิวตรวจด้วย `training.queue`) และการจำกัดรวมจะบล็อกงานหลัก (เช่น ติดตั้ง AI ระหว่าง import) — ต้องให้เจ้าของนิยาม · ทดสอบ `host/tests/test_job_permissions_t3.py` (catalog จริง 4 Edition + 6 สถานะ + ไม่มี License + handler จริง) |
 | `forge.eval.compare_models` | ตรวจใน UI เท่านั้น | การเปรียบเทียบแสดงข้อมูลของรอบที่ผู้ใช้เปิดดูทีละรอบได้อยู่แล้ว (`train.run`) ไม่มีความสามารถที่ Host ต้องปกป้อง |
 | "Annotation Review / Quality Check / Batch Annotation" (Lite — ใน FEATURE_MATRIX) | **ไม่ได้บังคับ** | catalog ไม่มี feature key · ไม่สร้างสิทธิ์ใหม่เอง — ต้องเพิ่ม key ใน catalog ก่อน (ข้ามระบบ 02-LICENSE-MANAGER) |
-| `forge.export.onnx` สำหรับ Education | catalog ให้สิทธิ์ แต่ Host ปฏิเสธ (BT-ENG-2209) | `created_by.edition` ใน `model-package.schema.json` รับแค่ lite / professional / enterprise · ต้องให้เจ้าของเลือก: แก้ schema ทุกฝั่ง หรือกำหนดการ map edition (B03 plan §10.3) |
+| `forge.export.onnx` สำหรับ Education | **ปิดแล้ว (Task 2, 2026-12-26)** | เพิ่ม `education` ใน `model-package.schema.json` ทั้ง 2 สำเนา (format 1.2) · แพ็กเกจ Education เท่านั้นที่เป็น 1.2 Runtime ที่อ่านได้แค่ 1.1 จะปฏิเสธแพ็กเกจ Education (แพ็กเกจอื่นยังเป็น 1.1) · `commercial_use: false` มาจาก catalog ("not for commercial use", เจ้าของ 2026-12-16) |
 | `forge.export.tensorrt / openvino / tflite / quantization / hailo / code_examples` | ไม่มี RPC | รุ่นนี้ทำเฉพาะ ONNX FP32 ตามที่อนุมัติ |
 | เรียก `export.predict` ด้วยไฟล์รูปจากกล้องโดยไม่ส่ง `camera` | ยอมรับได้ | เทียบเท่าการทดสอบรูปภาพ (ฟีเจอร์ของ Lite) · การเข้าถึงกล้องเองถูกปิดที่ main |
 

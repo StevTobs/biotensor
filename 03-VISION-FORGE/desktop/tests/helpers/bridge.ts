@@ -574,11 +574,13 @@ export function workBridge(state: FakeWork = fakeWork()): WorkBridge & { state: 
         return { job_id: 'engine-job' };
       case 'job.list':
         return {
-          jobs: [...state.jobs.values()].map((j) => {
-            const rest: Partial<JobInfo> = { ...j };
-            delete rest.result;
-            return rest;
-          }),
+          jobs: [...state.jobs.values()]
+            .filter((j) => params['active'] !== true || j.status === 'running')
+            .map((j) => {
+              const rest: Partial<JobInfo> = { ...j };
+              delete rest.result;
+              return rest;
+            }),
         };
       case 'train.options':
         return state.options;

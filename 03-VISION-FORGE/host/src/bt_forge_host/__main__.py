@@ -55,7 +55,8 @@ def build_handlers(config: HostConfig, data_dir: Path, app_version: str,
 
     service = LicenseService(config, factory)
     projects = ProjectService(app_version, service.current_status, recent=RecentProjects(data_dir))
-    jobs = Jobs(history=data_dir / "jobs" / "history.json")  # B-09: finished jobs are listed again after a restart
+    # B-09: finished jobs are listed again after a restart · Task 3: the full list needs forge.app.background_jobs
+    jobs = Jobs(history=data_dir / "jobs" / "history.json", license_status=service.current_status)
     dataset = DatasetService(projects, jobs)
     tools = DatasetTools(projects, jobs, dataset)
     shapes = ShapeService(projects, dataset)

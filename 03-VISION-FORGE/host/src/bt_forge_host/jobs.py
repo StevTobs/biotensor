@@ -120,8 +120,18 @@ class JobFailed(Exception):
         self.payload = {"code": code, "message": message, **extra}
 
 
+# Task 3 (BT-03.02): the Background Job Manager (every job, finished ones included) is `forge.app.background_jobs`
+# in the licence catalog (Lite: no). Same error codes as the project service's licence checks.
+JOB_MANAGER_FEATURE = "forge.app.background_jobs"
+TASK_NOT_LICENSED = "BT-ENG-2006"
+LICENSE_READ_ONLY = "BT-ENG-2007"
+
+
 class Jobs:
-    def __init__(self, history: Path | None = None) -> None:
+    def __init__(self, history: Path | None = None, license_status: Callable[[], Any] | None = None) -> None:
+        """`license_status` returns the current LicenseStatus (or None); the host always passes it. Left out only by
+        tests of the job mechanics, which then see the manager unchecked."""
+        self._license_status = license_status
         self._jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
         self._history = history
@@ -245,11 +255,28 @@ class Jobs:
                 raise app_error(JOB_NOT_FOUND, "no such job")
             return job.public()
 
+    def _require_manager(self) -> None:
+        """The whole job list is the Background Job Manager: a usable licence that includes it (checked here, in the
+        engine, not only in the UI). Following a job one already has (job.get / job.cancel by id, whose start was
+        checked against its own feature) and the running jobs a page reconnects to (`active: true`, e.g. AI engine
+        set-up, open to every edition) are not the manager and stay open."""
+        if self._license_status is None:
+            return
+        st = self._license_status()
+        if st is None or not st.state.usable:
+            raise app_error(LICENSE_READ_ONLY, "the licence does not allow this now",
+                            state=None if st is None else st.state.value, feature=JOB_MANAGER_FEATURE)
+        if not st.has(JOB_MANAGER_FEATURE):
+            raise app_error(TASK_NOT_LICENSED, "this licence does not include the Background Job Manager",
+                            feature=JOB_MANAGER_FEATURE)
+
     def list(self, params: dict[str, Any]) -> dict[str, Any]:
         """Jobs newest first; `active: true` keeps only running ones."""
         active = params.get("active", False)
         if not isinstance(active, bool) or set(params) - {"active"}:
             raise RpcError(INVALID_PARAMS, "only `active` (bool) is accepted")
+        if not active:
+            self._require_manager()
         self._maybe_flush()
         with self._lock:
             jobs = sorted(self._jobs.values(), key=lambda j: j.started_at, reverse=True)

@@ -2,6 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { JobSummary } from '../../../shared/ipc';
 import { call, percent, workErrorMessage } from '../work/work';
 import { locale, t, useT } from '../i18n';
+import { can, useOptionalLicense } from '../license/LicenseContext';
+
+/** Task 3: the full job list (history included) is this licence feature; the engine host refuses it otherwise. */
+export const JOB_MANAGER_FEATURE = 'forge.app.background_jobs';
+/** Licence refusals of the host (BT-ENG-2006 not in the licence, 2007 licence cannot be used now). */
+const LICENCE_REFUSED = new Set(['BT-ENG-2006', 'BT-ENG-2007']);
 
 /**
  * BT-04.01.13 Background Job Manager: every job the engine host is running or has just finished (import,
@@ -87,15 +93,24 @@ const IDLE_POLL_MS = 4000;
 type Listener = (jobs: JobSummary[]) => void;
 const listeners = new Set<Listener>();
 
-/** Latest job list from the host, polled faster while something runs. Null until the first answer. */
-export function useJobList(): JobSummary[] | null {
+/**
+ * Latest job list from the host, polled faster while something runs. Null until the first answer. Without the
+ * Background Job Manager (`manager` false, or the host refusing it) only running jobs are asked for: those stay
+ * open to every edition so a page can follow its own work.
+ */
+export function useJobList(manager = true): JobSummary[] | null {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   useEffect(() => {
     if (!window.forge?.work) return;
     let stopped = false;
+    let full = manager;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async (): Promise<void> => {
-      const res = await call('job.list', {});
+      let res = await call('job.list', full ? {} : { active: true });
+      if (!res.ok && full && LICENCE_REFUSED.has(res.error.code)) {
+        full = false;
+        res = await call('job.list', { active: true });
+      }
       if (stopped) return;
       let busy = false;
       if (res.ok) {
@@ -110,7 +125,7 @@ export function useJobList(): JobSummary[] | null {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [manager]);
   return jobs;
 }
 
@@ -136,7 +151,10 @@ const time = (s: number | null | undefined): string => {
 const projectName = (path: string | undefined): string => (path ? (path.split(/[\\/]/).pop() ?? '') : '');
 
 export function JobsButton() {
-  const jobs = useJobList();
+  const license = useOptionalLicense();
+  // Outside the licence provider (isolated tests) the full list is asked for: the engine host decides either way.
+  const manager = license ? can(license.status, JOB_MANAGER_FEATURE) : true;
+  const jobs = useJobList(manager);
   const tr = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -175,12 +193,12 @@ export function JobsButton() {
           ? tr(`${String(running)} งานกำลังทำ`, `${String(running)} running`)
           : tr('ไม่มีงานที่กำลังทำ', 'none running')}
       </button>
-      {open && <JobsPanel jobs={jobs} />}
+      {open && <JobsPanel jobs={jobs} manager={manager} />}
     </div>
   );
 }
 
-export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
+export function JobsPanel({ jobs, manager = true }: { jobs: JobSummary[]; manager?: boolean }) {
   const tr = useT();
   const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
   const cancel = async (id: string) => {
@@ -195,10 +213,20 @@ export function JobsPanel({ jobs }: { jobs: JobSummary[] }) {
       aria-label={tr('งานเบื้องหลัง', 'Background jobs')}
     >
       <h2 className="jobs__title">{tr('งานเบื้องหลัง', 'Background jobs')}</h2>
-      {jobs.length === 0 ? (
-        <p className="jobs__empty" data-testid="jobs-empty">
-          {tr('ยังไม่มีงาน', 'No jobs yet')}
+      {!manager && (
+        <p className="jobs__empty bt-caption" data-testid="jobs-locked">
+          {tr(
+            'แสดงเฉพาะงานที่กำลังทำ ประวัติงานและ Background Job Manager มีใน Professional ขึ้นไป',
+            'Only running jobs are shown. Job history and the Background Job Manager come with Professional and up.',
+          )}
         </p>
+      )}
+      {jobs.length === 0 ? (
+        manager && (
+          <p className="jobs__empty" data-testid="jobs-empty">
+            {tr('ยังไม่มีงาน', 'No jobs yet')}
+          </p>
+        )
       ) : (
         <ul className="jobs__list">
           {jobs.map((j) => (

@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { JobInfo } from '../../shared/ipc';
+import type { JobInfo, WorkMethod } from '../../shared/ipc';
 import { JobsButton } from '../../renderer/src/shell/JobsPanel';
+import { LicenseProvider } from '../../renderer/src/license/LicenseContext';
 import { sanitizeWorkParams } from '../../electron/main/work-params';
 import {
   fakeWork,
@@ -82,6 +83,43 @@ describe('BT-04.01.13 Background Job Manager', () => {
     expect(screen.getByTestId('jobs-empty')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByTestId('jobs-panel')).toBeNull();
+  });
+
+  it('Task 3: without the Background Job Manager only running jobs are asked for, with a note', async () => {
+    const lite = status({ state: 'active', usable: true, edition: 'lite', features: {} });
+    const work = workBridge(
+      fakeWork({
+        jobs: new Map([
+          ['a', job({ id: 'a', kind: 'train' })],
+          ['b', job({ id: 'b', kind: 'backup', status: 'completed', progress: 1 })],
+        ]),
+      }),
+    );
+    installBridge(licenseBridge(lite), undefined, projectBridge(), work);
+    render(
+      <LicenseProvider>
+        <JobsButton />
+      </LicenseProvider>,
+    );
+    await userEvent.click(await screen.findByTestId('status-jobs'));
+    const items = within(screen.getByTestId('jobs-panel')).getAllByTestId('jobs-item');
+    expect(items).toHaveLength(1);
+    expect(screen.getByTestId('jobs-locked')).toHaveTextContent('Professional');
+    const lists = work.state.calls.filter((c) => c.method === 'job.list');
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((c) => (c.params as { active?: boolean }).active === true)).toBe(true);
+  });
+
+  it('Task 3: a licence refusal from the host switches to running jobs only', async () => {
+    const work = setup([job({ id: 'a', kind: 'train' }), job({ id: 'b', status: 'completed', progress: 1 })]);
+    const real = work.call;
+    work.call = async (method: WorkMethod, params: Record<string, unknown>) =>
+      method === 'job.list' && params['active'] !== true
+        ? { ok: false, error: { code: 'BT-ENG-2006', message: 'not in this licence' } }
+        : real(method, params as never);
+    render(<JobsButton />);
+    await userEvent.click(await screen.findByTestId('status-jobs'));
+    expect(within(screen.getByTestId('jobs-panel')).getAllByTestId('jobs-item')).toHaveLength(1);
   });
 
   it('renders nothing without the engine bridge', () => {

@@ -46,6 +46,13 @@ async function start(email: string, kind?: 'trial'): Promise<{ app: ElectronAppl
   apps.push(app);
   const page = await mainWindow(app);
   await activate(page, email, server.password, kind);
+  if (kind === 'trial') {
+    // L-3: the trial end date and days left exactly as the License Server issued them; no fixed day count
+    await expect(page.getByTestId('home-license-expiry')).toContainText(/License หมดอายุ .+ \(อีก \d+ วัน\)/);
+    expect(await page.locator('body').innerText()).not.toContain('90 วัน');
+    await page.getByTestId('home-license-expiry').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(SHOTS, 'l3-trial-home-expiry.png') });
+  }
   await page.getByTestId('home-create-project').click();
   await expect(page.getByTestId('project-location')).not.toHaveText('กำลังเตรียม…');
   await page.getByTestId('project-name-input').fill('B-08 ตัวอย่าง');
@@ -88,6 +95,8 @@ async function direct(page: Page): Promise<Record<string, unknown>> {
       fromVersion: await w.call('train.start', { version_id: 1 }),
       frame: await w.predictFrame('Sample-model-20260101-000000', frame),
       pdf: await w.reportPdf(1),
+      jobs: await w.call('job.list', {}),
+      runningJobs: await w.call('job.list', { active: true }),
       camera,
     };
   });
@@ -114,10 +123,15 @@ test('Lite trial is refused the Professional features at the engine; Professiona
     fromVersion: 'forge.dataset.versioning',
     frame: 'forge.eval.live_camera',
     pdf: 'forge.eval.pdf_report',
+    jobs: 'forge.app.background_jobs', // Task 3: the Background Job Manager list, refused by the engine host
   };
   for (const [k, feature] of Object.entries(want))
     expect(code(l[k]), k).toMatchObject({ code: 'BT-ENG-2006', feature });
   expect(l['camera'], 'camera permission').toBe('NotAllowedError');
+  expect(l['runningJobs'], 'running jobs stay open to Lite').toMatchObject({ ok: true });
+  await lite.page.getByTestId('status-jobs').click();
+  await expect(lite.page.getByTestId('jobs-locked')).toBeVisible();
+  await lite.page.screenshot({ path: path.join(SHOTS, 't3-lite-jobs-panel.png') });
   await lite.app.close();
 
   // --- Professional (sample organisation): the same calls are let through the licence
@@ -129,6 +143,7 @@ test('Lite trial is refused the Professional features at the engine; Professiona
   expect(p['analysis']).toMatchObject({ ok: true });
   expect(p['qualityReport']).toMatchObject({ ok: true });
   expect(p['versions']).toMatchObject({ ok: true });
+  expect(p['jobs']).toMatchObject({ ok: true });
   for (const k of ['freeze', 'advanced', 'fromVersion', 'frame', 'pdf'])
     expect(code(p[k])?.code, k).not.toBe('BT-ENG-2006'); // fails later for other reasons (no data / no model)
   expect(p['camera']).toBe('allowed');

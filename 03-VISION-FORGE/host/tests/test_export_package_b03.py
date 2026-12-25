@@ -10,6 +10,7 @@ import dataclasses
 import json
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -55,8 +56,9 @@ def test_package_checks_its_parameters(tmp_path: Path) -> None:
     assert err(e) == MODEL_NOT_FOUND
 
 
-def test_education_is_refused_until_the_package_format_has_it(tmp_path: Path) -> None:
-    tr, _ds, _projects, _jobs, folder = training(tmp_path, licence(ONNX, edition="education"))
+def test_an_edition_the_package_format_does_not_know_is_refused(tmp_path: Path) -> None:
+    # Education is in the format (1.2) and written as itself; an unknown edition is never written as another one
+    tr, _ds, _projects, _jobs, folder = training(tmp_path, licence(ONNX, edition="runtime-pro"))
     (folder / "exports" / "Sample-model1").mkdir(parents=True)
     (folder / "exports" / "Sample-model1" / "native.json").write_text("{}", encoding="utf-8")
     with pytest.raises(RpcError) as e:
@@ -69,9 +71,9 @@ needs_runtime = pytest.mark.skipif(not (RUNTIME_PY.is_file() and SHARED_SRC.is_d
                                    reason="Vision Runtime venv or 07-SHARED source not on this machine")
 
 
-def _trained(tmp_path: Path, task: str) -> tuple[TrainingService, Any, Any, Path, str]:
+def _trained(tmp_path: Path, task: str, edition: str = "professional") -> tuple[TrainingService, Any, Any, Path, str]:
     if task == "classification":
-        tr, ds, projects, jobs, folder = training(tmp_path, licence(ONNX), engine=True)
+        tr, ds, projects, jobs, folder = training(tmp_path, licence(ONNX, edition=edition), engine=True)
         labelled(ds, jobs, tmp_path, {"circle": 12, "square": 12})
         cfg = {"epochs": 2, "batch_size": 8, "image_size": 96}
     else:
@@ -123,4 +125,30 @@ def test_forge_package_opens_in_vision_runtime_with_the_same_results(tmp_path: P
     print("B03", task, json.dumps(report))
     assert report["ok"], report
     assert report["task"] == task and report["pictures"] == len(pictures)
+    projects.close({})
+
+
+@needs_engine
+@needs_runtime
+def test_education_package_says_education_not_for_commercial_use_and_opens_in_runtime(
+        tmp_path: Path, monkeypatch) -> None:
+    """Task 2: Education (forge.export.onnx = true in the catalog) exports as Education, never as Professional."""
+    monkeypatch.setenv("PYTHONPATH", str(SHARED_SRC))
+    tr, projects, jobs, folder, name = _trained(tmp_path, "classification", edition="education")
+    done = wait(jobs, tr.package({"name": name})["job_id"], timeout=900)
+    assert done["status"] == "completed", done
+    pkg = folder / "exports" / name / done["result"]["package"]
+    with zipfile.ZipFile(pkg) as z:
+        manifest = json.loads(z.read("manifest.json"))
+    assert manifest["created_by"]["edition"] == "education"
+    assert manifest["created_by"]["commercial_use"] is False
+    assert manifest["format_version"] == "1.2"
+    pictures = sorted(str(p) for p in (folder / "images").rglob("*.png"))[:3]
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(RUNTIME_SRC), str(SHARED_SRC)]), "PYTHONUTF8": "1"}
+    out = subprocess.run([str(RUNTIME_PY), str(COMPARE), str(pkg), str(folder / "exports" / name),  # noqa: S603
+                          str(ENGINE_PY), str(ENGINE_DIR), "0.05", *pictures],
+                         capture_output=True, text=True, env=env, timeout=600, check=False)
+    lines = [line for line in out.stdout.splitlines() if line.startswith("{")]
+    assert lines, out.stdout[-500:] + out.stderr[-1500:]
+    assert json.loads(lines[-1])["ok"], lines[-1]
     projects.close({})

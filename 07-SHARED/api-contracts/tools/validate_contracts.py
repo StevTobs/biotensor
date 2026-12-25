@@ -70,6 +70,7 @@ bad_cases = {
         ("bad sha256", lambda d: d["models"][0].update(sha256="xyz")),
         ("no classes", lambda d: d.update(classes=[])),
         ("unknown task", lambda d: d.update(task="pose")),
+        ("unknown edition", lambda d: d["created_by"].update(edition="ultimate")),
     ],
     "update-manifest": [
         ("http installer", lambda d: d["latest"]["installer"].update(url="http://example.com/x.exe")),

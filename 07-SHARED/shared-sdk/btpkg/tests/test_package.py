@@ -285,6 +285,22 @@ def test_format_version_rules(tmp_path: Path, parts: tuple[Path, Path]) -> None:
     assert e.value.code == PackageErrorCode.UNSUPPORTED_FORMAT
 
 
+def test_education_edition_is_its_own_edition(tmp_path: Path, parts: tuple[Path, Path]) -> None:
+    """Format 1.2: Education is written as itself (not as Professional), with its licence term of no commercial use."""
+
+    def edu(m: dict[str, Any]) -> None:
+        m.update(format_version="1.2")
+        m["created_by"].update(edition="education", commercial_use=False)
+
+    opened = open_package(_with_manifest(tmp_path, parts, edu))
+    assert opened.manifest["created_by"] == {
+        "app": "vision-forge",
+        "app_version": "0.1.0",
+        "edition": "education",
+        "commercial_use": False,
+    }
+
+
 def test_runtime_too_old(tmp_path: Path, parts: tuple[Path, Path]) -> None:
     pkg = _with_manifest(tmp_path, parts, lambda m: m["runtime"].update(min_version="9.0.0"))
     with pytest.raises(PackageError) as e:
@@ -300,6 +316,8 @@ def test_runtime_too_old(tmp_path: Path, parts: tuple[Path, Path]) -> None:
         lambda m: m.update(task="pose"),
         lambda m: m["models"][0].update(path="../model.onnx"),
         lambda m: m.update(unknown_field=1),
+        lambda m: m["created_by"].update(edition="ultimate"),
+        lambda m: m["created_by"].update(edition="runtime-pro"),
     ],
 )
 def test_invalid_manifests(tmp_path: Path, parts: tuple[Path, Path], change: Any) -> None:

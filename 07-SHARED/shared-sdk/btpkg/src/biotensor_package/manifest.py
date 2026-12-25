@@ -10,7 +10,7 @@ from typing import Any
 from biotensor_package.errors import PackageError, PackageErrorCode
 
 FORMAT = "btpkg"
-FORMAT_VERSION = "1.1"
+FORMAT_VERSION = "1.2"  # newest minor this library reads and writes; 1.2 = created_by.edition "education"
 SUPPORTED_MAJOR = 1
 
 

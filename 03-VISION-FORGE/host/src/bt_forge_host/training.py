@@ -57,9 +57,12 @@ EXPORT_FEATURE = "forge.export.native"
 # B-03: a Vision Runtime package (.btpkg) holds the model as ONNX FP32 (the only format of this release)
 PACKAGE_FEATURE = "forge.export.onnx"
 PACKAGE_VARIANT = "onnx-fp32"
-# `created_by.edition` of the package schema (07-SHARED/api-contracts/model-package.schema.json). Education is
-# not in it yet (owner decision pending, B03 plan §10.3): refused rather than written as another edition.
-PACKAGE_EDITIONS = ("lite", "professional", "enterprise")
+# `created_by.edition` of the package schema (07-SHARED/api-contracts/model-package.schema.json, 1.2). The edition is
+# written as the licence says, never as another one; whether it may export at all is `forge.export.onnx` (Host check).
+PACKAGE_EDITIONS = ("lite", "professional", "enterprise", "education")
+# Licence terms that a package records (FEATURE_MATRIX D-06): Education is not for commercial use (catalog
+# entitlements.v1.json, owner 2026-12-16). Other editions state nothing, as before.
+PACKAGE_COMMERCIAL_USE = {"education": False}
 PACKAGE_NOT_AVAILABLE = "BT-ENG-2209"
 PACKAGE_REFERENCE_PICTURES = 8
 VERSIONING_FEATURE = "forge.dataset.versioning"  # B-08: train on a frozen dataset version
@@ -881,6 +884,7 @@ class TrainingService:
                 f = request("package", {"artifact": str(native), "variants": [PACKAGE_VARIANT],
                                         "output_dir": str(native), "file_name": package.stem, "name": name,
                                         "version": "1.0.0", "edition": edition, "include_examples": False,
+                                        "commercial_use": PACKAGE_COMMERCIAL_USE.get(edition),
                                         "signing_key": None})
                 try:
                     self._run_once(job, "package", "--request", str(f))

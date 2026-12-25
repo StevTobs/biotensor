@@ -50,7 +50,7 @@ class PackageRequest:
     name: str  # display name
     version: str = "1.0.0"
     description: str = ""
-    edition: str = "professional"  # lite | professional | enterprise (who exported it)
+    edition: str = "professional"  # lite | professional | enterprise | education (who exported it)
     commercial_use: bool | None = None  # from the licence terms (FEATURE_MATRIX D-06); None = not stated
     class_colors: Mapping[int, str] = field(default_factory=dict)
     score_threshold: float = 0.5
@@ -175,7 +175,8 @@ def build_package(request: PackageRequest, registry: ArchitectureRegistry) -> Pa
         created_by["commercial_use"] = bool(request.commercial_use)
     manifest: dict[str, Any] = {
         "format": "btpkg",
-        "format_version": "1.1",
+        # 1.2 only where it is needed (an Education package), so every other package still opens in a 1.1 Runtime
+        "format_version": "1.2" if request.edition == "education" else "1.1",
         "package_id": str(uuid.uuid4()),
         "name": request.name,
         "version": request.version,
